@@ -1,10 +1,8 @@
-# Current private desktop 0.1.160
+# Private Playback Test 0.1.161
 
-Current/Playback launchers target **0.1.160**, packaged from source `10462633d6cf329a9191d01a7ec089680a9c30b0`. The 30 November delivery restored the main25-track session paused, with saved positions/gains/core controls and25library previews. Recording was idle and its panel closed. This is the last delivered native observation, not a claim that the app is currently open.
+The Current Test and Playback Test launchers target the local arm64 0.1.161 package. A source checkout does not include that app. This private candidate addresses Simple Sync at tempo markers and import feedback. Playback, output volume and physical equipment still require separate acceptance.
 
-Newer source includes recording/transport ownership, Cue/MASTER handling and Compact layout refinements after the public **0.1.152** preview. See [the update history](../../CHANGELOG.md) and [exact160delivery receipt](DESKTOP_160_CORE_2026-11-30.json). Current-owner listening for musical Sync, pops, visual alignment and matched volume remains open; Hercules later. Keep unattended audio muted. No new desktop build or listening was performed for the11Decemberdocumentation update.
-
-Public downloads remain [Preview0.1.152](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1), using their own profile. Do not treat private160as a newly published installer or switch binaries against a live library. Download needed recordings and preserve original media/backups before any upgrade.
+Keep the private profile separate from [public Preview 0.1.152](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1). Export wanted recordings and back up the closed profile before switching builds. The [previous 0.1.160 delivery](DESKTOP_160_CORE_2026-11-30.json) documents its own stopped restore only.
 
 --- Historical guides below; old current/default statements are superseded ---
 

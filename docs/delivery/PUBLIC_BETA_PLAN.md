@@ -1,23 +1,21 @@
-# Public preview delivered; working-beta gates remain
+# Open Play public beta plan
 
-**13November2026:** [Open Play Preview0.1.152](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1) is the first public Apple Silicon Mac evaluation prerelease. Owner explicitly requested installer publication. Developer ID signatures, accepted notarization, stapled DMG, exact artifact trust and native fresh-profile import/restart are recorded in [the distribution receipt](MAC_PREVIEW_152_2026-11-13.json). Original source is public MIT; contributions and the illustrated manual are available.
+## Current evidence — 11 December 2026
 
-All controls, layouts and library waveform previews remain. The preview uses its own profile; private160and recovery remain separate. No engine/DSP/UI feature rewrite was needed for distribution. No personal music or model weights are bundled; installed Electron/Chromium and source notices are retained. GitHub topics/About, a versioned prerelease tag and linked help make the project discoverable.
+[Open Play Preview 0.1.152](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1) is the public Apple Silicon evaluation build. The [13 November distribution receipt](MAC_PREVIEW_152_2026-11-13.json) records Developer ID signing, notarization, a stapled disk image and a fresh-profile import and restart on one Mac. The preview has its own profile. Keep original music and recordings backed up separately.
 
-## Current source, private candidate and support —11December2026
+[Playback Test 0.1.160](../prototype/DESKTOP_160_CORE_2026-11-30.json) was delivered privately on 30 November. Its recording, transport, Cue, MASTER and Compact improvements postdate the public installer. The 11 December audit found the private 0.1.160 launcher target and 0.1.159 rollback absent from the local build directory. The profile backup cannot replace either app. See [development history](../../CHANGELOG.md).
 
-The latest delivered private candidate is **0.1.160**, with post152recording/transport ownership, Cue/MASTER and Compact-control refinements. It remains separate from the public152download. The [update history](../../CHANGELOG.md) and [delivery receipt](../prototype/DESKTOP_160_CORE_2026-11-30.json) state exact scope. The source remains public MIT at `openplay-dj/open-play`; the organization/community move is pending in draft PR2. Main now requires PRs, blocks force pushes/deletion and enforces admins; solo-maintainer approvals remain0.
+[PR #2](https://github.com/openplay-dj/open-play/pull/2) merged. The [public MIT source](https://github.com/openplay-dj/open-play) requires pull requests on main. [Community support](PUBLIC_COMMUNITY_2026-12-11.json) and the [illustrated manual](HELP_SITE_2026-12-11.json) are live. Screenshots show the 0.1.89 interface.
 
-Public help now includes22articles, current public152/private160status, a searchable update history and the retained89screenshot reference; see [the11Decemberpublication receipt](HELP_SITE_2026-12-11.json). This documentation pass adds no listening, hardware or new installer acceptance.
+## Next decision — can a DJ complete a first mix on a laptop?
 
-## Next core work
+1. **Engineering** addressed Simple Sync at tempo markers and [failed import feedback](../beta/import-result.png) for private 0.1.161. Controlled clocks aligned in both marker roles. A muted browser reopened the saved track with its waveform and zero decks playing. The [laptop transition](../beta/QUICK_START.md) still needs independent use.
+2. **Release engineering** should stage one versioned candidate with a verified rollback. Check the actual Apple Silicon executable, installer trust, fresh install, upgrade from a disposable 0.1.152 profile, safe stop, paused reopen and recovery. Confirm the distribution path on a second Mac.
+3. **Owner** should listen on that candidate when ready. Check paused and playing Sync, audible alignment against the waveform, pops and matched-reference volume. Capture a failure once. Reuse earlier manual tempo, jog, EQ and Cue results where the behavior is unchanged.
+4. **Proposed pilot** after those checks pass and the owner approves. Observe three DJs new to Open Play using local music. Look for at least two unassisted transitions within 15 minutes, three safe stops and paused recoveries, and two voluntary returns within a week. Stop for unexpected playback, data loss, crashes or serious audio problems. Record missing observations as unknown. These results inform a limited rollout only.
 
-1. Owner listening: one current Sync/pop/visual and matched-reference-volume segment. Reuse prior accepted manual/jog/EQ/Cue/stop checks; preserve one concrete failure instead of rerunning clean matrices.
-2. Fix any reproduced core reliability/data-safety issue with one narrow regression and real changed-path check. Keep controls/previews and modular boundaries.
-3. Gather early preview feedback. Broader clean-machine, OS, crash/update/recovery acceptance remains explicit, not inferred from this Mac's new profile.
-4. Hercules/headphone/controller acceptance is later at the owner's request. Automatic updater, full vendor parity, AI features and200-card completion are not preview prerequisites.
-
-The prerelease is not a stable/live-performance product or full-core acceptance. Do not mark broad cards complete from a successful Apple scan or installer launch. No new timing promise is derived from publication alone.
+Keep controller and independent headphone testing separate. Long sessions, wider OS compatibility and crash recovery still need evidence. Defer feature expansion until the first-mix decision.
 
 ## Historical plan and forecast (superseded where current receipt differs)
 

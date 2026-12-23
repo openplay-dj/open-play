@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {AudioEngine} from './engine.js';
 import {synchronizeSimple} from './sync.js';
+import {createBeatgrid} from './beatgrid.js';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {createSmartSync} from './smart-sync.js';
@@ -11,13 +12,13 @@ import {createSlicer} from './slicer.js';
 
 // Actual Simple Sync, Seek/rate/start ownership and transient analysis, with
 // controlled buffer/graph/clock endpoints. No native/PCM/listening acceptance.
-function fixture(){
+function fixture(duration=60){
  const engine=new AudioEngine(),starts=[],retired=[];
- const track=id=>({id,bpm:id==='leader'?126:120,grid:0,duration:60});
+ const track=id=>({id,bpm:id==='leader'?126:120,grid:0,duration});
  const deck={index:1,track:track('incoming'),playing:true,processing:false,position:3,anchorPosition:3,anchorTime:1,rate:1};
  const leader={...deck,index:0,track:track('leader')};
- const data=new Float32Array(60000);for(let n=500;n<data.length;n+=500)data.fill(.5,n,n+32);
- const buffer={duration:60,sampleRate:1000,length:data.length,numberOfChannels:1,getChannelData:()=>data};
+ const data=new Float32Array(duration*1000);for(let n=500;n<data.length;n+=500)data.fill(.5,n,n+32);
+ const buffer={duration,sampleRate:1000,length:data.length,numberOfChannels:1,getChannelData:()=>data};
  engine.ctx={currentTime:1,createGain:()=>({gain:{value:1},connect(){},disconnect(){}}),
   createBufferSource:()=>({playbackRate:{value:1},connect(){},disconnect(){},stop(){},start(when,offset){starts.push({when,offset,rate:this.playbackRate.value});}})};
  engine.nodes[0]={};engine.nodes[1]={};engine.resume=async()=>{};engine.applyChannelFX=async()=>{};
@@ -114,4 +115,50 @@ test('obsolete tempo-only Simple completion cannot engage a newer unmatched Play
  assert.equal(deck.rate,1.05);assert.equal(deck.sync,true);assert.equal(deck.syncRole,'secondary');
  assert.equal(leader.sync,true);assert.equal(leader.syncRole,'primary');assert.equal(notices.length,1);
  assert.equal(engine.voices.get(1),voice);assert.equal(engine.startTokens.get(1),token);
+});
+
+for (const role of ['incoming', 'master']) test(`Simple Sync snaps to the ${role} warp grid at the scheduled handoff`, async () => {
+  const f = fixture(180), {deck, leader, engine} = f;
+  leader.track.bpm = 120;
+  const warped = role === 'incoming' ? deck : leader;
+  warped.track.gridWarpMarkers = [{time: 20, bpm: 120.1}];
+  const a = createBeatgrid(leader.track), b = createBeatgrid(deck.track);
+  // Start on beat 160 on both grids. The voices continue moving during preparation.
+  leader.position = leader.anchorPosition = a.timeAt(160);
+  deck.position = deck.anchorPosition = b.timeAt(160);
+  if (role === 'master') Object.assign(deck, {loop: true, loopIn: 79, loopOut: 81});
+  const oldMaster = engine.voices.get(0);
+  f.release();
+  const result = await f.press();
+  assert.equal(result.kind, 'grid');
+  assert.equal(f.starts.length, 1);
+  const {offset, when, rate} = f.starts[0];
+  const reference = engine.voiceClock(leader, oldMaster)(when);
+  const error = b.beatAt(offset) - a.beatAt(reference);
+  assert.ok(Math.abs(error) < 1e-9, `scheduled phase offset ${error} beats`);
+  assert.ok(Math.abs(b.bpmAt(offset) * rate - a.bpmAt(reference)) < 1e-9);
+  assert.equal(engine.voices.get(0), oldMaster);
+  assert.equal(leader.rate, 1);
+});
+
+test('Simple Sync retains the prior voice if preparation crosses a tempo boundary', async () => {
+  const f = fixture(), old = f.engine.voices.get(1);
+  f.leader.track.gridWarpMarkers = [{time: 3.015, bpm: 127}];
+  f.release();
+  await assert.rejects(f.press(), /tempo marker/i);
+  assert.equal(f.engine.voices.get(1), old);
+  assert.equal(f.deck.rate, 1);
+  assert.equal(f.starts.length, 0);
+});
+
+test('paused Simple Sync matches local warp tempo without seeking or starting', async () => {
+  const f = fixture();
+  f.deck.playing = false;
+  f.engine.voices.delete(1);
+  f.deck.track.gridWarpMarkers = [{time: 2, bpm: 125}];
+  const result = await f.press();
+  assert.equal(result.kind, 'tempo');
+  assert.equal(f.deck.rate, 126 / 125);
+  assert.equal(f.deck.position, 3);
+  assert.equal(f.starts.length, 0);
 });

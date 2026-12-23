@@ -1,11 +1,12 @@
 # Open Play updates
 
-Status reviewed **11 December 2026**. Public download: **0.1.152**. Latest delivered private Playback Test: **0.1.160**. [Readable release notes](https://open-play-help.vercel.app/updates/).
+As of **11 December 2026**, the public download is **0.1.152**. Playback Test **0.1.160** was a private build delivered on 30 November. [Readable release notes](https://open-play-help.vercel.app/updates/).
 
 ## Development after public 0.1.152
 
-These changes are in source/private test builds, not the existing public installer. Each receipt records executed checks and their limits.
+These development changes postdate the public installer. Each receipt records executed checks and their limits.
 
+- **0.1.161 (private candidate):** Simple Sync with Snap uses local tempo and beat phase at warp markers. Import errors stay visible in Files after analysis. The [first-mix guide](help/content/first-mix.md) now explains how to hear the incoming deck on a laptop.
 - **0.1.160:** center wrapped platter captions in the existing shared CSS owner. [Delivery](docs/prototype/DESKTOP_160_CORE_2026-11-30.json).
 - **0.1.159:** preserve prior voices/rates and truthful relative state when a previously unengaged Sync master becomes the reference. [Repair](docs/prototype/CORE_SYNC_MEMBERSHIP_159_2026-11-30.json).
 - **0.1.158:** overlapping temporary/hot-cue holds retain paused/running intent; MASTER changes invalidate obsolete pending Sync. [Repair](docs/prototype/CORE_OWNERSHIP_158_2026-11-30.json), [native Cue](docs/prototype/NATIVE_CUE_158_RESULT_2026-11-30.json), [native Sync](docs/prototype/NATIVE_SYNC_158_RESULT_2026-11-30.json).
@@ -23,4 +24,4 @@ Owner musical Sync, audible pops, waveform alignment and matched-volume acceptan
 
 ## Community and documentation — 11 December 2026
 
-Main is protected: PRs required, force pushes/deletion blocked, administrators included and review conversations resolved; zero required approvals and no required CI contexts. The public MIT source remains under `openplay-dj/open-play`. The organization/feedback setup is prepared in [draft PR #2](https://github.com/openplay-dj/open-play/pull/2), not applied. The manual's ten screenshots retain their explicit 0.1.89 interface reference; status and behavior notes are updated separately.
+[PR #2](https://github.com/openplay-dj/open-play/pull/2) merged after [PR #3](https://github.com/openplay-dj/open-play/pull/3). The public MIT source now lives at [openplay-dj/open-play](https://github.com/openplay-dj/open-play), with protected main and a separate [feedback forum](https://github.com/openplay-dj/open-play-feedback/discussions). Use [source Issues](https://github.com/openplay-dj/open-play/issues/new/choose) for bugs and feature requests. The illustrated manual retains its 0.1.89 screenshot reference.

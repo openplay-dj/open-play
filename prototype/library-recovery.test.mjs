@@ -7,7 +7,7 @@ import {validateBackup,validateMetadata,trackMetadata,createLibraryBackup} from 
 import {createSessionStorage,sessionKey} from './session-storage.js';
 import {snapshotDeckSession} from './deck-session.js';
 import {newDeck} from './fixtures.js';
-import {normalizeStemCrateTrack} from './stem-crate.js';
+import {importAudioBatch,localAudioStatus,bindLocalAudioStatus} from './local-audio-import.js';
 
 const app=fs.readFileSync(new URL('./app.js',import.meta.url),'utf8');
 const panels=fs.readFileSync(new URL('./panels.js',import.meta.url),'utf8');
@@ -18,9 +18,9 @@ const metadata={title:'Recovered song',cues:[{position:5,name:'Saved cue'}],save
 
 function recovery(tags=[{id,...metadata}]){
  const records=new Map(),owner=createSessionStorage({getItem:key=>records.get(key)??null,setItem:(key,value)=>records.set(key,value)});owner.load();
- const s={tracks:[],localTags:{},crates:[],settings:{},decks:Array.from({length:4},(_,i)=>newDeck(i)),deckCount:2,selected:'demo-0',samples:[],analysisSettings:{onImport:false},video:{},fxTempo:[],fxBeatMultipliers:[1,1],mappings:[],prepare:[],history:[],historySessions:[]};
+ const s={tracks:[],localAudio:{},localTags:{},crates:[],settings:{},decks:Array.from({length:4},(_,i)=>newDeck(i)),deckCount:2,selected:'demo-0',samples:[],analysisSettings:{onImport:false},video:{},fxTempo:[],fxBeatMultipliers:[1,1],mappings:[],prepare:[],history:[],historySessions:[]};
  const nodes={'#modal':{open:true},'#restore-library':{isConnected:true}},exports=[];
- const ctx=vm.createContext({validateBackup,validateMetadata,trackMetadata,createLibraryBackup,snapshotDeckSession,normalizeStemCrateTrack,crypto:webcrypto,
+ const ctx=vm.createContext({validateBackup,validateMetadata,trackMetadata,createLibraryBackup,snapshotDeckSession,importAudioBatch,localAudioStatus,crypto:webcrypto,
   s,state:s,sessionStorage:owner,$:id=>nodes[id]??={},trackById:id=>s.tracks.find(t=>t.id===id),a:{trackGain:{refresh(){}},setMasterOutput(){},setMasterVolume(){}},percent:(name,fallback)=>s.settings[name]===undefined?fallback:Number(s.settings[name])/100,
   engine:{position:d=>d.position,buffer:async t=>{t.duration=20;return {duration:20};},setMonitorSettings(){},setMixerSettings(){}},
   snapshotVideoState:x=>x,normalizeFXTempoSettings:x=>x,updateSessionStatus(){},monitorState(){},mixerSettingsFromPreferences(){},refreshChannelFilters(){},applyEQBoost(){},renderCrates(){},renderTracks(){},renderDecks(){},notify(){},colors:['#abcdef'],saveLocalAudio:async t=>{t.storage='saved';return true;},download:(_name,value)=>exports.push(JSON.parse(value)),enqueueAnalysis(){throw Error('Unexpected analysis');}});
@@ -69,4 +69,54 @@ test('backup restore during pending import survives a session-only storage failu
  assert.equal(track.title,metadata.title);assert.deepEqual(JSON.parse(JSON.stringify(track.cues)),metadata.cues);
  assert.deepEqual(JSON.parse(JSON.stringify(track.savedLoops)),metadata.savedLoops);
  assert.equal(run.s.tracks.length,1);assert.deepEqual(run.owner.load().localTags[hash].cues,metadata.cues);
+});
+
+
+test('an entirely failed import reports rejected files and preserves the library',async()=>{
+ const {ctx,s,records}=recovery();
+ const messages=[];
+ ctx.notify=message=>messages.push(message);
+ ctx.engine.buffer=async()=>{throw Error('decode failure');};
+ const imported=await ctx.importLocalFiles([{...file,name:'<bad>.mp3'},{name:'empty.wav',size:0}]);
+ assert.equal(imported.length,0);
+ assert.equal(s.selected,'demo-0');
+ assert.equal(s.tracks.length,0);
+ assert.match(messages.at(-1),/2 failed/);
+ assert.match(messages.at(-1),/<bad>.mp3/);
+ assert.doesNotMatch(messages.at(-1),/return after restart/);
+ assert.equal(records.size,0);
+ assert.match(ctx.$("#files-result").textContent,/empty.wav/);
+});
+
+test('mixed imports expose failures in Files and retrying clears the last failure',async()=>{
+ const {ctx,s,nodes,owner}=recovery();
+ const failed={...file,name:'unreadable.mp3',arrayBuffer:async()=>{throw Error('read failure');}};
+ const temporary={...file,name:'temporary.wav',arrayBuffer:async()=>new Uint8Array([5,6]).buffer};
+ const queued=[],messages=[];
+ ctx.saveLocalAudio=async(track,input)=>{
+   track.storage=input===temporary?'session':'saved';
+   return track.storage==='saved';
+ };
+ s.analysisSettings.onImport=true;
+ ctx.enqueueAnalysis=tracks=>queued.push(...tracks);
+ ctx.notify=message=>messages.push(message);
+ const imported=await ctx.importLocalFiles([file,temporary,failed]);
+ assert.equal(imported.length,2);
+ assert.deepEqual(queued,s.tracks);
+ assert.match(messages.at(-1),/1 saved locally.*1 session-only.*1 failed/);
+ const status=nodes['#files-result'];
+ assert.match(status.textContent,/unreadable.mp3/);
+ assert.match(status.textContent,/Retry local audio storage/);
+ assert.equal(JSON.stringify(owner.load()).includes(failed.name),false);
+ const retry=nodes['#files-save-local']={isConnected:true};
+ bindLocalAudioStatus({...ctx,retryLocalAudio:async()=>{imported[1].storage='saved';return 1;}});
+ assert.match(status.textContent,/temporary.wav/);
+ await retry.onclick();
+ assert.equal(retry.disabled,false);
+ assert.match(status.textContent,/2 imported tracks saved locally · 0 session-only/);
+ assert.match(status.textContent,/unreadable.mp3/);
+ await ctx.importLocalFiles([file]);
+ assert.doesNotMatch(status.textContent,/unreadable.mp3/);
+ assert.equal(s.tracks.length,2);
+ assert.equal(s.tracks[0],imported[0]);
 });

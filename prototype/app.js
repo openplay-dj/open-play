@@ -32,6 +32,7 @@ import {refreshAnalysisControls} from './analysis-presentation.js';
 import {refreshTrackDetails} from './track-details.js';
 import {renderLibraryRows,renderArtworkCards,formatLibraryBPM} from './library-rows.js';
 import {createTempoSlider} from './tempo-slider.js';
+import {importAudioBatch,localAudioStatus} from './local-audio-import.js';
 import {createLocalAudioLibrary} from "./local-audio-library.js";
 import { createStemPreparation } from "./stems.js";
 import {createStemCrate,normalizeStemCrateTrack} from "./stem-crate.js";
@@ -1092,69 +1093,26 @@ async function retryLocalAudio(){
   renderTracks();persist();return savedCount;
 }
 async function importLocalFiles(files) {
-  let n = 0, savedCount=0;
-  const imported = [];
-  for (const file of files) {
-    if (!file.size) continue;
-    const track = {
-      id: "local-" + crypto.randomUUID(),
-      title: file.name.replace(/\.[^.]+$/, ""),
-      artist: "Local file",
-      album: "Imported",
-      bpm: 0,
-      key: "—",
-      duration: 0,
-      type: file.name.split(".").pop().toUpperCase(),
-      rating: 0,
-      plays: 0,
-      color: colors[n % 8],
-      file,
-      cues: [],
-      savedLoops: [],
-      comment: "Local audio. Analysis estimates remain editable.",
-      grid: null,
-      gridMarkers: [],
-    };
-    try {
-      const bytes = await file.arrayBuffer();
-      track.contentHash = Array.from(
-        new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
-        (x) => x.toString(16).padStart(2, "0"),
-      ).join("");
-      track.id = "local-" + track.contentHash;
-      const existing = trackById(track.id);
-      if (existing) {
-        existing.file = file;
-        existing.missing = false;
-        state.selected = existing.id;
-        await engine.buffer(existing);
-        if(await saveLocalAudio(existing,file,bytes))savedCount++;
-        imported.push(existing);
-        n++;
-        continue;
-      }
-      await engine.buffer(track);
-      try{Object.assign(track,validateMetadata(state.localTags[track.contentHash]||{},track));}
-      catch(error){sessionStorage.reject(error);updateSessionStatus();}
-      normalizeStemCrateTrack(track);
-      track.analyzed = true;
-      state.tracks.push(track);
-      if(await saveLocalAudio(track,file,bytes))savedCount++;
-      imported.push(track);
-      state.selected = track.id;
-      n++;
-    } catch {
-      notify(
-        `Cannot decode ${file.name}. Browser format support differs from native Serato.`,
-      );
-    }
+  if (!files.length) return [];
+  const {imported, message} = await importAudioBatch(files, {
+    state, engine, trackById, saveLocalAudio,
+    rejectMetadata(error) {
+      sessionStorage.reject(error);
+      updateSessionStatus();
+    },
+  });
+  const result = $("#files-result");
+  if (result) result.textContent = localAudioStatus(state);
+  // Fast automatic analysis must not erase the import warning.
+  const analyzeImport = imported.length && state.analysisSettings.onImport;
+  state.localAudio.pendingImportWarning = (analyzeImport || state.analysis) &&
+    (state.localAudio.lastImportFailures.length || imported.some(t => t.storage === 'session')) ? message : null;
+  if (imported.length) {
+    renderTracks();
+    persist();
+    if (analyzeImport) void enqueueAnalysis(imported);
   }
-  renderTracks();
-  notify(
-    `${n} local audio file${n === 1 ? "" : "s"} imported; ${savedCount} saved locally.${n>savedCount?` ${n-savedCount} session-only: open Files to retry saving.`:" Audio will return after restart."}`,
-  );
-  persist();
-  if (state.analysisSettings.onImport) void enqueueAnalysis(imported);
+  notify(message);
   return imported;
 }
 const analysisQueue = [];
@@ -1311,7 +1269,9 @@ async function enqueueAnalysis(tracks, replacements = {}) {
   updateAnalysisStatus(
     `${cancelled ? "Cancelled" : "Finished"}: ${completed} measured, ${failed} failed. Existing/manual metadata and locked grids preserved unless replacement was requested.`,
   );
-  notify(state.analysisStatus);
+  const warning = state.localAudio?.pendingImportWarning;
+  if (warning) state.localAudio.pendingImportWarning = null;
+  notify(warning ? `${warning} Analysis: ${completed} measured, ${failed} failed${cancelled ? ' (cancelled)' : ''}.` : state.analysisStatus);
 }
 function analyze(replacements = {}) {
   if (state.analysis) return cancelAnalysis();
@@ -1814,7 +1774,11 @@ $("#art-grid").onclick = (e) => {
 $("#new-crate").onclick = () => panels.newCrate(false);
 $("#new-smart").onclick = () => panels.newCrate(true);
 $("#import").onclick = () => $("#audio-files").click();
-$("#audio-files").onchange = (e) => importFiles(e.target.files);
+$("#audio-files").onchange = (e) => {
+  const job = importFiles(e.target.files);
+  e.target.value = "";
+  return job;
+};
 $("#analyze").onclick = () => analyze();
 $("#columns").onclick = () => panels.columns();
 $("#library-tools").onclick = () => panels.libraryTools();

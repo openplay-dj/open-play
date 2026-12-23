@@ -1,30 +1,30 @@
 # Your first mix in Open Play
 
-The public Apple Silicon evaluation preview is **0.1.152**; the latest delivered private Playback Test is **0.1.160**. Use the [versioned public download](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1) or the exact private build supplied by the maintainer, and check its window-title version. New private fixes do not update an older installer. Read the [current limitations](KNOWN_ISSUES.md) and [release notes](https://open-play-help.vercel.app/updates/).
+[Download Open Play Preview 0.1.152 for Apple Silicon](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1). Check the version in the window title. The 0.1.160 Playback Test was a separate private build. See [current limitations](KNOWN_ISSUES.md) and [release notes](https://open-play-help.vercel.app/updates/).
 
 ## Prepare two songs
 
 1. Lower your output volume. Choose **2 decks**. Open **Layout and display settings** or **Settings → Layouts** for layout, Compact/Full decks and waveform orientation.
-2. Click **Import**, choose two local songs and keep the originals backed up.
-3. Open **Files**. For **session-only** tracks, click **Retry local audio storage** before quitting. If saving fails, keep the original and note the warning; the imported copy may not survive restart.
+2. Click **Import** and choose two familiar local songs with clear beats and similar tempos. Keep the originals backed up.
+3. Check that both songs are in the library. If a song is missing, try importing a different file. Open **Files** and use **Retry local audio storage** for **session-only** tracks before quitting.
 4. Select a row and click the left deck’s **Load**; load the other song on the right. Wait for preparation.
 5. The library’s **Preview** column shows the full song. In supported layouts, toggle **Columns → Preview waveform**. Wait for **Preparing waveform…**; use the retry button if it reports **Preview unavailable**.
 
 ## Make a manual transition
 
-1. Disengage Sync on both decks with **OFF**. Smart Sync’s first OFF can retain relative tempo; the second restores controller pitch. Reset both **TEMPO** faders to 0%.
-2. Assign the left channel to crossfader **A**, right to **B**. Move it left. Start with neutral EQ, centred FILTER and a low master level.
-3. Press the left deck’s green **Play**. Check that its timer advances and music is audible.
-4. Start the right deck and adjust its TEMPO toward the left BPM. Equal displayed BPM does not guarantee aligned beats.
-5. Click a non-input area of the right deck, then briefly hold **G** to slow it or **H** to speed it up. Release to return to its set tempo.
-6. Listen through a left → right → centre crossfade. LOW, MID, HIGH and FILTER affect their own channel. In rekordbox/Traktor-flat views, double-click those EQ/filter knobs to reset them.
+1. Turn Sync **OFF** on both decks. In Smart Sync, press **OFF** again if the deck stays in relative tempo. Reset both **TEMPO** faders to **0%**.
+2. Assign the left channel to crossfader **A** and the right to **B**. Keep the master low, raise both channel faders gradually and centre the EQ knobs. If **FILTER** is visible, centre it too.
+3. Move the crossfader fully left. Press **Play** on A. You should hear A alone.
+4. Turn down B’s **LOW** to leave room for A’s bass. Adjust B’s **TEMPO** until the displayed BPM is close to A’s. Start B on a beat, then ease the crossfader towards the centre **until you hear both songs**.
+5. Click B’s track title to leave the tempo control. If B’s beats arrive early, briefly hold **G** to slow B down. If they arrive late, use **H** to speed B up. Release to return to the tempo you set.
+6. Listen for a steady beat over several bars. If the songs drift apart, adjust B’s **TEMPO**. Once they stay together, lower A’s **LOW** as you bring B’s **LOW** back to centre. Finish the fade to B and pause A.
 
 ## Use Sync deliberately
 
-Keep the outgoing song as **MASTER** and press **Sync** on the incoming deck. The selected mode matters:
+For another transition, keep the playing deck as **MASTER** and press **Sync** on the incoming deck.
 
-- **Simple Sync:** paused decks match tempo only. With both playing, Sync attempts beat/transient alignment; jog may still be needed.
-- **Smart Sync:** requires a beatgrid and can arm a paused deck’s aligned launch. Inaccurate grids can still produce a musical offset.
+- **Simple Sync** matches tempo only on a paused deck. Start it on a beat. With both decks playing, Sync attempts to align beats or transients. Adjust with jog if needed.
+- **Smart Sync** can arm an aligned launch on a valid beatgrid. Look for **SYNC ARMED** before pressing **Play**. An inaccurate grid can still leave the music out of time.
 
 The white **NOW** line marks playback. Short ticks are beats; long numbered ticks are bars. Different bar numbers can be normal. Listen as well as watching.
 
@@ -42,6 +42,7 @@ Mixer **headphone CUE** selects a monitor channel, separately from deck Cue. Com
 - Before **Restore backup**, pause all decks/samples and export the current metadata. Restore updates matching entries; import unmatched audio separately. A session-only result will not survive restart.
 - In **Recording**, select **Master mix**, then **Start recording**. **Stop recording** and **Download capture** before quitting. Mic/Aux choices are simulated; actual capture is the master mix.
 - Pause all decks, including hidden C/D decks, and stop Sampler playback. Confirm stopped timers and a silent master meter. A lowered fader does not stop playback.
+- Quit normally and reopen the app. Check that both saved songs are in the library and playback is paused.
 
 ## Essential keyboard controls
 
