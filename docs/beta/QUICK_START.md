@@ -1,13 +1,15 @@
 # Your first mix in Open Play
 
-[Download Open Play Preview 0.1.152 for Apple Silicon](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1). Check the version in the window title. The 0.1.160 Playback Test was a separate private build. See [current limitations](KNOWN_ISSUES.md) and [release notes](https://open-play-help.vercel.app/updates/).
+[Download Open Play Preview 0.1.152 for Apple Silicon](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1). Check the version in the window title. See [current limitations](KNOWN_ISSUES.md) and [release notes](https://open-play-help.vercel.app/updates/).
+
+**Coming from Serato?** Try **Settings → Layouts → Serato hybrid** for library waveform previews. Plain Serato style hides that column. The [layout observations](acceptance/observations.md) cover the development workspace. Start with two local songs. Existing Serato crates, cues and grids do not have a verified migration path.
 
 ## Prepare two songs
 
 1. Lower your output volume. Choose **2 decks**. Open **Layout and display settings** or **Settings → Layouts** for layout, Compact/Full decks and waveform orientation.
 2. Click **Import** and choose two familiar local songs with clear beats and similar tempos. Keep the originals backed up.
 3. Check that both songs are in the library. If a song is missing, try importing a different file. Open **Files** and use **Retry local audio storage** for **session-only** tracks before quitting.
-4. Select a row and click the left deck’s **Load**; load the other song on the right. Wait for preparation.
+4. Select a row and click the left deck’s **Load**. Load the other song on the right. Wait for preparation.
 5. The library’s **Preview** column shows the full song. In supported layouts, toggle **Columns → Preview waveform**. Wait for **Preparing waveform…**; use the retry button if it reports **Preview unavailable**.
 
 ## Make a manual transition

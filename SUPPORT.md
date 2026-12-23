@@ -12,7 +12,7 @@ Report a one-off event as a one-off. You do not need to keep replaying clean cas
 
 Use [Q&A](https://github.com/openplay-dj/open-play-feedback/discussions/categories/q-a) for installation or controls, [General](https://github.com/openplay-dj/open-play-feedback/discussions/categories/general) for open-ended feedback, and the [feature form](https://github.com/openplay-dj/open-play/issues/new?template=feature_request.md) for a concrete change. Code and documentation contributions use pull requests in the [source repository](https://github.com/openplay-dj/open-play).
 
-The public Mac installer remains 0.1.152; the latest delivered private candidate is 0.1.160. Include which one you used. No response deadline, controller certification or complete competitor parity is promised.
+Report the version in the window title. The public Mac preview is 0.1.152. Private Playback Test 0.1.161 and [newer source changes](docs/delivery/PUBLIC_BETA_PLAN.md) have separate evidence. No response deadline, controller certification or complete competitor parity is promised.
 
 ## Protect your music and data
 

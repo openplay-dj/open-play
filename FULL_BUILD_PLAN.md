@@ -1,4 +1,12 @@
-## Current private core candidate 0.1.160 — 30 November 2026
+# Open Play · Current laptop beta
+
+Start with the [release decision](docs/delivery/PUBLIC_BETA_PLAN.md) and [acceptance tracker](docs/beta/acceptance/brief.md). Keep the public installer, private test bundle and unbundled source distinct. Check FADER-NATIVE on the next package before the owner session.
+
+## Historical record
+
+The dated checkpoints below describe their own builds. Earlier references to “current” or “default” apply only to their checkpoint.
+
+## Private core candidate 0.1.160 — 30 November 2026
 
 Private160/source1046263 is current/default and open stopped. A reproduced four-deck Compact caption defect is corrected with text-align:center in the existing shared platter owner. In the actual isolated muted browser, wrapped REL center error changed from29.27 to0.008CSSpx with geometry/text retained;235controls and7ready preview nodes retained. Ordinary two-deck caption remains centered. This is source-browser geometry, not native REL-state/all-layout or musical acceptance. No engine/DSP/control/preview change, new test file, broad suite or soak.
 

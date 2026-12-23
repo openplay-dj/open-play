@@ -4,14 +4,22 @@
 
 [Open Play Preview 0.1.152](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1) is the public Apple Silicon evaluation build. The [13 November distribution receipt](MAC_PREVIEW_152_2026-11-13.json) records Developer ID signing, notarization, a stapled disk image and a fresh-profile import and restart on one Mac. The preview has its own profile. Keep original music and recordings backed up separately.
 
-[Playback Test 0.1.160](../prototype/DESKTOP_160_CORE_2026-11-30.json) was delivered privately on 30 November. Its recording, transport, Cue, MASTER and Compact improvements postdate the public installer. The 11 December audit found the private 0.1.160 launcher target and 0.1.159 rollback absent from the local build directory. The profile backup cannot replace either app. See [development history](../../CHANGELOG.md).
+| Channel | What to use | Evidence boundary |
+|---|---|---|
+| Public | [Preview 0.1.152](../beta/QUICK_START.md) | Evaluation only. Separate profile. |
+| Private | [Playback Test 0.1.161](../prototype/desktop-0.1.161-playback-first-mix.json) | Both generic test launchers point here. Six package checks. No new native session or listening sign-off. |
+| Development | [Shared pitch correction](../beta/acceptance/observations.md) after 161 | Controlled timing now matches after moving either fader. Build and verify before the owner session. |
 
-[PR #2](https://github.com/openplay-dj/open-play/pull/2) merged. The [public MIT source](https://github.com/openplay-dj/open-play) requires pull requests on main. [Community support](PUBLIC_COMMUNITY_2026-12-11.json) and the [illustrated manual](HELP_SITE_2026-12-11.json) are live. Screenshots show the 0.1.89 interface.
+### First mix from Serato
+
+Use **Serato hybrid** for library waveform previews, then Import → select row → Load. No Serato library transfer is needed. The [acceptance brief](../beta/acceptance/brief.md) links the [eight journeys](../beta/acceptance/acceptance-criteria.md), [editable checks](../beta/acceptance/checks.csv) and [reference index](../beta/acceptance/reference-index.csv).
+
+The browser launcher opens the web prototype. The numbered 150, 159 and 160 shortcuts are in [historical launchers](../../desktop/historical-launchers). Their bundles are absent here. Keep a runnable fallback and its matching backup before switching profiles.
 
 ## Next decision — can a DJ complete a first mix on a laptop?
 
-1. **Engineering** addressed Simple Sync at tempo markers and [failed import feedback](../beta/import-result.png) for private 0.1.161. Controlled clocks aligned in both marker roles. A muted browser reopened the saved track with its waveform and zero decks playing. The [laptop transition](../beta/QUICK_START.md) still needs independent use.
-2. **Release engineering** built [private 0.1.161](../prototype/desktop-0.1.161-playback-package.json) from `771dbd8`. The [six archive checks](../prototype/desktop-0.1.161-playback-first-mix.json), arm64 executable and local signature verification passed. This proves package integrity only. Establish a runnable rollback before changing profiles. Check the actual Apple Silicon executable, installer trust, fresh install, upgrade from a disposable 0.1.152 profile, safe stop, paused reopen and recovery. Confirm the distribution path on a second Mac.
+1. **Engineering** should package the reviewed correction, then check FADER-NATIVE, pending starts and paused reopen with disposable data. Keep the existing 161 bundle for comparison. [Import feedback](../beta/import-result.png) was observed in a muted browser.
+2. **Release engineering** should verify a runnable rollback, installer trust, fresh install and upgrade from a disposable 0.1.152 profile on a second Mac.
 3. **Owner** should listen on that candidate when ready. Check paused and playing Sync, audible alignment against the waveform, pops and matched-reference volume. Capture a failure once. Reuse earlier manual tempo, jog, EQ and Cue results where the behavior is unchanged.
 4. **Proposed pilot** after those checks pass and the owner approves. Observe three DJs new to Open Play using local music. Look for at least two unassisted transitions within 15 minutes, three safe stops and paused recoveries, and two voluntary returns within a week. Stop for unexpected playback, data loss, crashes or serious audio problems. Record missing observations as unknown. These results inform a limited rollout only.
 

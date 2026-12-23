@@ -2,7 +2,7 @@
 
 Independent DJ software for mixing local music. Two or four decks, readable frequency-colored waveforms, a central mixer and a library with waveform previews.
 
-[Mac preview](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1) · [Try locally](#run-locally) · [User manual](https://open-play-help.vercel.app/) · [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/openplay-dj/open-play/issues/new/choose) · [MIT license](LICENSE)
+[Mac preview](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1) · [Try locally](#run-locally) · [User manual](https://open-play-help.vercel.app/) · [Beta checklist](docs/beta/acceptance/brief.md) · [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/openplay-dj/open-play/issues/new/choose) · [MIT license](LICENSE)
 
 ![Open Play with two compact decks, a central mixer and library waveform previews](help/assets/screenshots/workspace-two-decks.jpg)
 
