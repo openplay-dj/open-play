@@ -1,3 +1,4 @@
+import {gridBPM} from './beatgrid.js';
 import {cancelSimpleSync} from './sync.js';
 export function createSyncTempoRequests({engine,state,smartSync,slicer,participants,master=()=>null,cancelGUI=()=>{}}){
  let queue=null;const loadOwners=new WeakMap();
@@ -28,10 +29,18 @@ export function createSyncTempoRequests({engine,state,smartSync,slicer,participa
       if(next.deck.track===next.track&&next.deck.sync){
        priorTempo=smartSync.captureTempo();const smart=state.settings['Sync Mode']==='Smart Sync';
        const priorOwner=smart&&smartSync.captureTempoOwner();
-       const bpm=smart?smartSync.tempo(next.deck,next.rate):next.track.bpm*next.rate;
+       // Sample the local grid once per gesture, just as Simple Sync does on engagement.
+       const snap=!smart&&state.settings['Snap to Beatgrid'];
+       const tempos=new Map();
+       for(const d of state.decks){
+        if(!d.sync||!d.track)continue;
+        const warped=snap&&d.track.gridWarpMarkers?.length&&d.track.bpm>0;
+        tempos.set(d,warped?gridBPM(d.track,engine.position(d)):d.track.bpm);
+       }
+       const bpm=smart?smartSync.tempo(next.deck,next.rate):tempos.get(next.deck)*next.rate;
        if(smart){tempoOwner=smartSync.captureTempoOwner();advanceOwner(priorOwner);}
        if(!Number.isFinite(bpm)||bpm<=0)throw Error('Set a valid BPM before changing synced tempo.');
-       const changes=state.decks.filter(d=>d.sync&&d.track).map(d=>({deck:d,rate:bpm/d.track.bpm}));
+       const changes=Array.from(tempos,([deck,tempo])=>({deck,rate:bpm/tempo}));
        if(changes.some(x=>!Number.isFinite(x.rate)||x.rate<.25||x.rate>4))throw Error('Matched tempo is outside a synced deck transport range.');
        await slicer.changeRates(changes,()=>engine.setSyncedRates(changes,{participants:participants(bpm)}));
       }

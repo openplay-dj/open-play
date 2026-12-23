@@ -162,3 +162,29 @@ test('paused Simple Sync matches local warp tempo without seeking or starting', 
   assert.equal(f.deck.position, 3);
   assert.equal(f.starts.length, 0);
 });
+
+test('Simple Sync keeps the local marker tempo on the next fader move from either deck', async () => {
+  const f = fixture(), {engine, deck, leader} = f;
+  deck.playing = false;
+  engine.voices.delete(deck.index);
+  deck.track.gridWarpMarkers = [{time: 2, bpm: 125}];
+  await f.press();
+  const state = {decks: [leader, deck], settings: {'Sync Mode': 'Simple Sync', 'Snap to Beatgrid': true}};
+  leader.sync = deck.sync = true;
+  engine.onRateRequest = createSyncTempoRequests({
+    state, engine, smartSync: createSmartSync({engine, state}), slicer: createSlicer({engine}),
+    master: () => leader, participants: () => []
+  });
+  const check = bpm => {
+    assert.ok(Math.abs(leader.rate * 126 - bpm) < 1e-8, 'master at ' + leader.rate * 126);
+    assert.ok(Math.abs(deck.rate * 125 - bpm) < 1e-8, 'follower at ' + deck.rate * 125);
+    assert.equal(deck.position, 3);
+    assert.equal(deck.playing, false);
+    assert.equal(f.starts.length, 0);
+  };
+  check(126);
+  await engine.setRate(leader, 1.01);
+  check(127.26);
+  await engine.setRate(deck, 1);
+  check(125);
+});
