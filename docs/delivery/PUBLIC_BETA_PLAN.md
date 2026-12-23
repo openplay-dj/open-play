@@ -1,6 +1,6 @@
 # Open Play public beta plan
 
-## Current evidence — 11 December 2026
+## Current evidence
 
 [Open Play Preview 0.1.152](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1) is the public Apple Silicon evaluation build. The [13 November distribution receipt](MAC_PREVIEW_152_2026-11-13.json) records Developer ID signing, notarization, a stapled disk image and a fresh-profile import and restart on one Mac. The preview has its own profile. Keep original music and recordings backed up separately.
 
@@ -11,7 +11,7 @@
 ## Next decision — can a DJ complete a first mix on a laptop?
 
 1. **Engineering** addressed Simple Sync at tempo markers and [failed import feedback](../beta/import-result.png) for private 0.1.161. Controlled clocks aligned in both marker roles. A muted browser reopened the saved track with its waveform and zero decks playing. The [laptop transition](../beta/QUICK_START.md) still needs independent use.
-2. **Release engineering** should stage one versioned candidate with a verified rollback. Check the actual Apple Silicon executable, installer trust, fresh install, upgrade from a disposable 0.1.152 profile, safe stop, paused reopen and recovery. Confirm the distribution path on a second Mac.
+2. **Release engineering** built [private 0.1.161](../prototype/desktop-0.1.161-playback-package.json) from `771dbd8`. The [six archive checks](../prototype/desktop-0.1.161-playback-first-mix.json), arm64 executable and local signature verification passed. This proves package integrity only. Establish a runnable rollback before changing profiles. Check the actual Apple Silicon executable, installer trust, fresh install, upgrade from a disposable 0.1.152 profile, safe stop, paused reopen and recovery. Confirm the distribution path on a second Mac.
 3. **Owner** should listen on that candidate when ready. Check paused and playing Sync, audible alignment against the waveform, pops and matched-reference volume. Capture a failure once. Reuse earlier manual tempo, jog, EQ and Cue results where the behavior is unchanged.
 4. **Proposed pilot** after those checks pass and the owner approves. Observe three DJs new to Open Play using local music. Look for at least two unassisted transitions within 15 minutes, three safe stops and paused recoveries, and two voluntary returns within a week. Stop for unexpected playback, data loss, crashes or serious audio problems. Record missing observations as unknown. These results inform a limited rollout only.
 
