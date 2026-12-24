@@ -2,7 +2,7 @@
 
 [Download Open Play Preview 0.1.152 for Apple Silicon](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1). Check the version in the window title. See [current limitations](KNOWN_ISSUES.md) and [release notes](https://open-play-help.vercel.app/updates/).
 
-**Coming from Serato?** Try **Settings → Layouts → Serato hybrid** for library waveform previews. Plain Serato style hides that column. The [layout observations](acceptance/observations.md) cover the development workspace. Start with two local songs. Existing Serato crates, cues and grids do not have a verified migration path.
+**Coming from Serato?** Try **Settings → Layouts → Serato hybrid** for library waveform previews. In [development source after 0.1.162](acceptance/observations.md#library-after-162), plain Serato style also offers previews. Drop a folder on **CRATES** to create a crate, files on a manual crate to append them, or one file on an idle deck to load it paused. Click a column three times in a manual crate to restore saved order. The [layout observations](acceptance/observations.md) cover the development workspace. Start with two local songs. Existing Serato crates, cues and grids do not have a verified migration path.
 
 ## Prepare two songs
 

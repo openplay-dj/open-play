@@ -1,7 +1,7 @@
 Feature,Title,Reference IDs,Laptop scope links,Disposition
 LIB-001,Local import and supported formats,REQ-061 REQ-063 REQ-067,OP-IMPORT OP-REJECT OP-RETRY OP-ORIGINAL OP-DROP,Scoped examples only
 LIB-002,Metadata and artwork,REQ-097 REQ-098 REQ-099,,Later parity
-LIB-003,"Search, filter, sorting and columns",REQ-081 REQ-083 REQ-095 REQ-096 REQ-227 REQ-228 REQ-510,OP-SEARCH,Scoped examples only
+LIB-003,"Search, filter, sorting and columns",REQ-081 REQ-083 REQ-095 REQ-096 REQ-227 REQ-228 REQ-510,OP-SEARCH OP-CRATE,Scoped examples only
 LIB-004,Crates and playlists,REQ-062 REQ-086 REQ-092,OP-CRATE OP-DROP,Scoped examples only
 LIB-005,Smart crates,REQ-087 REQ-088,,Later parity
 LIB-006,Missing files and external volumes,REQ-065 REQ-079 REQ-080,,Later parity
@@ -16,7 +16,7 @@ ANA-003,Beat grids and editing,REQ-161 REQ-162 REQ-163 REQ-164 REQ-165 REQ-166 R
 ANA-004,Musical key analysis,REQ-359 REQ-360 REQ-361,,Later parity
 ANA-005,Gain/loudness analysis,REQ-017,OP-VOLUME,Scoped examples only
 ANA-006,Analysis queues and cancellation,REQ-075,,Later parity
-DEK-001,"Load, unload and deck focus",REQ-009 REQ-020 REQ-021 REQ-111 REQ-112,OP-LOAD OP-LOCK OP-UNLOCK OP-START,Scoped examples only
+DEK-001,"Load, unload and deck focus",REQ-009 REQ-020 REQ-021 REQ-111 REQ-112,OP-LOAD OP-LOCK OP-UNLOCK OP-START OP-DROP,Scoped examples only
 DEK-002,"Play, pause, seek and end-of-track",REQ-012 REQ-013 REQ-018 REQ-113 REQ-147,OP-STOP OP-PENDING,Scoped examples only
 DEK-003,Cue and hot cues,REQ-011 REQ-121 REQ-122 REQ-123 REQ-124 REQ-127,,Later parity
 DEK-004,"Manual, automatic and saved loops",REQ-130 REQ-131 REQ-132 REQ-133 REQ-134 REQ-135 REQ-267,,Later parity

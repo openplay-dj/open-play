@@ -16,7 +16,7 @@ The source is available to study, fork, modify and contribute under MIT. It is n
 
 ## Latest development and support
 
-The public installer remains **0.1.152**. Private Playback Test **0.1.161** targets Simple Sync on tempo changes and clearer reporting of failed imports. It builds on the recording, queued-start, Cue, MASTER and Compact control changes through 0.1.160. Those changes are in development source; they are not a replacement public installer. See the [update history](https://open-play-help.vercel.app/updates/) and [CHANGELOG](CHANGELOG.md) for scope and remaining listening/device gates.
+The public installer remains **0.1.152**. Private Playback Test **0.1.162** includes shared pitch correction after tempo changes. [Development source](docs/beta/acceptance/observations.md#library-after-162) adds waveform previews to plain Serato style, remembers that layout, preserves manual crate order and routes dropped files to idle decks or crates. See the [CHANGELOG](CHANGELOG.md) for what each version includes.
 
 The canonical repository is **[openplay-dj/open-play](https://github.com/openplay-dj/open-play)**. The original repository has moved with its history and releases preserved; old links redirect. Use the separate [community Q&A and feedback space](https://github.com/openplay-dj/open-play-feedback/discussions) for questions, and [source Issues](https://github.com/openplay-dj/open-play/issues/new/choose) for bugs and concrete feature requests. See [SUPPORT.md](SUPPORT.md).
 

@@ -1,6 +1,6 @@
 # Open Play · Current laptop beta
 
-Start with the [release decision](docs/delivery/PUBLIC_BETA_PLAN.md) and [acceptance tracker](docs/beta/acceptance/brief.md). Keep the public installer, private test bundle and unbundled source distinct. Check FADER-NATIVE on the next package before the owner session.
+Start with the [release decision](docs/delivery/PUBLIC_BETA_PLAN.md) and [acceptance tracker](docs/beta/acceptance/brief.md). Keep the public installer, private test bundle and unbundled source distinct. Private 162 has isolated fader and recovery evidence. Keep 161 available. Check the standalone app separately. The later library changes need a package before native Finder acceptance.
 
 ## Historical record
 

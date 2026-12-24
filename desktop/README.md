@@ -2,7 +2,7 @@
 
 [Download public preview0.1.152](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1) for Apple Silicon. This is a Developer ID signed, notarized evaluation prerelease with known listening/device/reliability limits; use the [installation manual](https://open-play-help.vercel.app/installation/).
 
-Open Play Preview has a separate profile on port 18776. The private launchers target Playback Test **0.1.161** on port 18775. They require a local package. See the [previous 0.1.160 delivery](../docs/prototype/DESKTOP_160_CORE_2026-11-30.json) and [development history](../CHANGELOG.md). The public installer remains 0.1.152.
+Open Play Preview has a separate profile on port 18776. The private launchers target Playback Test **0.1.162** on port 18775. They require a local package. See the [isolated recovery record](../docs/prototype/desktop-0.1.162-playback-recovery.json) and [development history](../CHANGELOG.md). The public installer remains 0.1.152.
 
 Maintainers: [current release procedure](RELEASE.md) documents immutable packaging, exact certificate selection, Keychain notarization, the signed DMG and clean-up boundaries. The current packager needs its generated fixture references; this is not a fresh-clone one-command build.
 

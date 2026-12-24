@@ -6,7 +6,7 @@
 
 ## Order of work
 
-1. **Now — engineering.** Review the source change after private 0.1.161. Prepare one matching build and a known-good rollback. Use a disposable profile to check launch, hot cue, saved songs and stopped reopen. Verify the fader example on the new build.
+1. **Now — engineering.** Private 162 has isolated renderer evidence for shared pitch, paused reopen and fallback. Check standalone startup and visible controls with a disposable profile. The later workspace changes still need packaging and a real Finder drop.
 2. **Next — owner.** Only when ready, check paused and playing Sync, the bass exchange, timing, clicks and volume against the same section in Serato. Stop every deck. Keep the hardware session separate.
 3. **Later — distribution.** Prove signed install and upgrade on an independent Mac, then seek owner approval for a three-person pilot. Hold after any serious failure. Four-deck endurance, controller routing, AI and full vendor compatibility are outside this first decision.
 

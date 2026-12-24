@@ -4,8 +4,8 @@
 
 [Brief](brief.md) · [Coverage](coverage.csv) · [Editable tracker](checks.csv)
 
-41 checks across 8 journeys. 19 included areas.
-20 open · 15 blocked · 1 failed · 5 passed
+53 checks across 8 journeys. 19 included areas.
+22 open · 14 blocked · 2 failed · 15 passed
 
 Structural checks do not establish runtime results or owner approval.
 
@@ -23,10 +23,10 @@ No structural gaps detected. Compare with the source requirements before sign-of
 - **OP-REJECT · include** Mixed import identifies the failed file after analysis. (LIB-001 UI-005) · Checks: REJECT Laptop beta scope
 - **OP-RETRY · include** A failed song can be corrected without losing the saved song. (LIB-001) · Checks: RETRY Laptop beta scope
 - **OP-ORIGINAL · include** Import leaves original files unchanged. (LIB-001 LIB-009 REQ-061) · Checks: ORIGINAL Laptop beta scope
-- **OP-CRATE · include** A session crate holds the selected tracks. (LIB-004 REQ-086) · Checks: CRATE Laptop beta scope
+- **OP-CRATE · include** Manual crates retain distinct tracks in insertion order across temporary sorts. (LIB-004 LIB-003 REQ-086 REQ-095) · Checks: CRATE, ORDER, CRATE-PARENT Laptop beta scope
 - **OP-SEARCH · include** An empty filter is reversible. (LIB-003 REQ-081) · Checks: SEARCH Laptop beta scope
-- **OP-PREVIEW · include** Serato hybrid shows a full-track library thumbnail on prepared rows. (LIB-RB-01 UI-007) · Checks: PREVIEW Laptop beta scope
-- **OP-SWITCH · include** Layout changes preserve the library and stopped state. (LIB-RB-01 UI-007) · Checks: SWITCH Laptop beta scope
+- **OP-PREVIEW · include** Serato hybrid and plain Serato style offer library waveform previews. (LIB-RB-01 UI-007) · Checks: PREVIEW, PREVIEW-PLAIN Laptop beta scope
+- **OP-SWITCH · include** Layout changes retain rows and stopped transport. The selected style survives reload. (LIB-RB-01 UI-007) · Checks: SWITCH, STYLE-BASE, STYLE-RETURN Laptop beta scope
 - **OP-LOAD · include** A selected song loads paused on the chosen deck. (DEK-001) · Checks: LOAD Laptop beta scope
 - **OP-LOCK · include** Lock Playing Deck prevents replacement of a playing source. (DEK-001 REQ-009) · Checks: LOCK Laptop beta scope
 - **OP-UNLOCK · include** After pause a deliberate replacement succeeds. (DEK-001 REQ-009) · Checks: UNLOCK Laptop beta scope
@@ -37,7 +37,7 @@ No structural gaps detected. Compare with the source requirements before sign-of
 - **OP-NUDGE · include** Focus loss releases a held nudge. (DEK-009 UI-002 REQ-116) · Checks: NUDGE Laptop beta scope
 - **OP-MIX · include** An audible bass exchange and transition complete with Sync off. (MIX-002 MIX-003 REQ-154 REQ-156) · Checks: MIX Laptop beta scope
 - **OP-PAUSED · include** Paused Simple Sync matches tempo without arming a start. (DEK-008 CORE-FIX-07) · Checks: PAUSED Laptop beta scope
-- **OP-FADER · include** A shared pitch change preserves local BPM equality after a warp marker. (DEK-008 ANA-003 REQ-029 REQ-162 REQ-169) · Checks: FADER-BASE, FADER-NATIVE, FADER Laptop beta scope
+- **OP-FADER · include** A shared pitch change preserves local BPM equality after a warp marker. (DEK-008 ANA-003 REQ-029 REQ-162 REQ-169) · Checks: FADER-BASE, FADER-NATIVE, FADER, FADER-ASAR Laptop beta scope
 - **OP-CLICK · include** Sync on a paused follower preserves the outgoing signal without a click. (CORE-FIX-01) · Checks: CLICK Laptop beta scope
 - **OP-BEAT · include** One playing Sync aligns audible beats through the handoff. (DEK-008 CORE-FIX-07 REQ-151) · Checks: BEAT Laptop beta scope
 - **OP-VOLUME · include** The same passage yields usable output on the same route as Serato. (CORE-FIX-75 MIX-005 ANA-005 REQ-017 REQ-144) · Checks: VOLUME Laptop beta scope
@@ -45,19 +45,19 @@ No structural gaps detected. Compare with the source requirements before sign-of
 - **OP-STALL · include** A library refresh leaves the moving waveform readable. (ANA-001 AUD-006) · Checks: STALL Laptop beta scope
 - **OP-STOP · include** Stopping a session silences all decks and samples. (DEK-002 CORE-001) · Checks: STOP Laptop beta scope
 - **OP-PENDING · include** An outstanding launch cannot restart playback after stop. (DEK-002 CORE-FIX-60) · Checks: PENDING Laptop beta scope
-- **OP-REOPEN · include** Reopening restores the saved library and cue with transport paused. (SYS-002 LIB-011) · Checks: REOPEN Laptop beta scope
+- **OP-REOPEN · include** Reopening restores the saved library and cue with transport paused. (SYS-002 LIB-011) · Checks: REOPEN, REOPEN-ASAR Laptop beta scope
 - **OP-SAVE · include** A wanted capture can be saved before quitting. (REC-001) · Checks: SAVE Laptop beta scope
 - **OP-HELP · include** A DJ can reach help for Sync without sharing a track. (DOC-001 UI-009) · Checks: HELP Laptop beta scope
 - **OP-REPORT · include** A failure can be described without private media or paths. (SYS-005) · Checks: REPORT Laptop beta scope
 - **OP-INSTALL · include** An independent Apple Silicon Mac accepts the identified signed release artifact. (BETA-REL-01 SYS-004) · Checks: INSTALL Laptop beta scope
 - **OP-UPGRADE · include** An upgrade retains saved work on a disposable preview profile. (SYS-002 BETA-REL-01) · Checks: UPGRADE Laptop beta scope
-- **OP-ROLLBACK · include** The prior build and its compatible closed backup can be recovered together. (SYS-002 LIB-011) · Checks: ROLLBACK Laptop beta scope
+- **OP-ROLLBACK · include** The prior build and its compatible closed backup can be recovered together. (SYS-002 LIB-011) · Checks: ROLLBACK, ROLLBACK-ASAR Laptop beta scope
 - **OP-FIRST-MIX · include** Two of three new DJs finish an unassisted first mix within 15 minutes. (CORE-001 BETA-REL-01) · Checks: FIRST-MIX Laptop beta scope
 - **OP-SAFE · include** All three trial sessions stop and reopen safely. (CORE-001 SYS-002) · Checks: SAFE Laptop beta scope
 - **OP-RETURN-USE · include** Two DJs voluntarily mix again within seven days. (BETA-REL-01) · Checks: RETURN-USE Laptop beta scope
 - **OP-HOLD · include** A serious failure suspends exposure immediately. (BETA-REL-01) · Checks: HOLD Laptop beta scope
 - **OP-MIGRATE · later** Import third-party cues, loops, grids or crates. (LIB-009 REQ-102) · Checks: none Needs explicit format and preservation decisions. No vendor library in this trial.
-- **OP-DROP · later** Create a crate from Finder or load a dropped file straight to a deck. (LIB-004 LIB-001 REQ-062 REQ-063) · Checks: none Use Import then Load in this slice. Target-specific drop behavior needs its own acceptance.
+- **OP-DROP · include** Drop a folder on CRATES or one local audio file on an idle deck. (LIB-004 LIB-001 DEK-001 REQ-062 REQ-063) · Checks: DROP-FOLDER, DROP-DECK, DROP-STALE, DROP-FINDER Workspace source. Native Finder remains a separate check.
 - **OP-START · later** Resolve Play from Start, first cue and downbeat precedence. (DEK-001 REQ-020) · Checks: none First slice uses tracks without stored load overrides. Confirm the downbeat rule before claiming it.
 
 ## First useful release
@@ -69,10 +69,19 @@ No structural gaps detected. Compare with the source requirements before sign-of
 - **RETRY** Both songs appear with one copy of the first
 - **ORIGINAL** Both source files keep their original content
 - **CRATE** Only those two tracks appear in the crate
+- **ORDER** Two distinct additions in saved order
+- **CRATE-PARENT** Crate stays reachable
+- **DROP-FOLDER** Named crate with both rows
 - **SEARCH** Both rows return in the same crate
 - **PREVIEW** A visible row shows a full-track thumbnail
+- **PREVIEW-PLAIN** Header hides then previews return
 - **SWITCH** Row count stays eight with zero decks playing even when Preview hides
+- **STYLE-BASE** Serato style returns
+- **STYLE-RETURN** Style and thumbnail return paused
 - **LOAD** Each deck has its intended song paused
+- **DROP-DECK** Each deck loads only its requested file paused
+- **DROP-STALE** Older request cannot replace B
+- **DROP-FINDER** Named crate and only B loaded paused
 - **LOCK** Original continues without replacement
 - **UNLOCK** Replacement appears paused
 - **CUE** Audition ends paused at the cue
@@ -84,11 +93,13 @@ No structural gaps detected. Compare with the source requirements before sign-of
 - **PAUSED** B matches 126 without moving or starting
 - **FADER-BASE** Both read 127.26 then 125 BPM and B stays paused
 - **FADER** Both read 127.26 then 125 BPM and B stays paused
+- **FADER-ASAR** Equal local tempos without starting
 - **CLICK** A holds speed with no audible click
 - **BEAT** Kicks stay together through eight bars without another Sync press
 - **STOP** Silence, still clocks and no running deck for ten seconds
 - **PENDING** No late restart
 - **REOPEN** Same songs and cue return with playback stopped
+- **REOPEN-ASAR** Same files and cue remain paused
 
 ## Start on a Mac
 
@@ -179,6 +190,66 @@ FIND · first · success · OP-CRATE
 
 **Proof needed** Crate membership after reselection
 
+### ORDER · DJ · passed
+
+FIND · first · alternative · OP-CRATE
+
+**Given** Existing manual crate
+
+**When** Drop Zed, Alfa, Zed and click Song three times, then reload
+
+**Then** Two distinct additions in saved order
+
+**Proof needed** Row titles at each step
+
+**Candidate** 924902a muted browser
+
+**Reviewer** Automated observation
+
+**Actual** Zed then Alfa, reversed on ascending, back on descending and saved order. Reload retained Zed then Alfa.
+
+**Evidence** observations.md
+
+### CRATE-PARENT · DJ · passed
+
+FIND · first · boundary · OP-CRATE
+
+**Given** Visible top-level crate
+
+**When** Drag it onto Prepare
+
+**Then** Crate stays reachable
+
+**Proof needed** Crate button
+
+**Candidate** 924902a muted browser
+
+**Reviewer** Automated observation
+
+**Actual** Still visible after rejected drop and reachable after reload.
+
+**Evidence** observations.md
+
+### DROP-FOLDER · DJ · passed
+
+FIND · first · success · OP-DROP
+
+**Given** Nested folder with two WAVs
+
+**When** Drop on CRATES and reselect after reload
+
+**Then** Named crate with both rows
+
+**Proof needed** Count and waveform labels
+
+**Candidate** 924902a muted browser
+
+**Reviewer** Automated observation
+
+**Actual** Session crate restored both local rows with previews.
+
+**Evidence** observations.md
+
 ### SEARCH · DJ · open
 
 FIND · first · alternative · OP-SEARCH
@@ -211,6 +282,26 @@ DISPLAY · first · success · OP-PREVIEW
 
 **Evidence** observations.md
 
+### PREVIEW-PLAIN · DJ · passed
+
+DISPLAY · first · alternative · OP-PREVIEW
+
+**Given** Plain Serato style with prepared rows
+
+**When** Toggle Columns → Preview waveform with Space off and on
+
+**Then** Header hides then previews return
+
+**Proof needed** Image dimensions and visible count
+
+**Candidate** 924902a muted browser
+
+**Reviewer** Automated observation
+
+**Actual** 150 × 22 CSS pixels. Ten images visible after returning to All music.
+
+**Evidence** observations.md
+
 ### SWITCH · DJ · passed
 
 DISPLAY · first · alternative · OP-SWITCH
@@ -231,6 +322,48 @@ DISPLAY · first · alternative · OP-SWITCH
 
 **Evidence** observations.md
 
+### STYLE-BASE · DJ · failed
+
+DISPLAY · first · failure · OP-SWITCH
+
+**Given** Plain Serato style selected
+
+**When** Reload the workspace
+
+**Then** Serato style returns
+
+**Proof needed** Workspace attribute
+
+**Candidate** Pre-repair browser during library work
+
+**Reviewer** Automated observation
+
+**Actual** Reopened in rekordbox style.
+
+**Evidence** observations.md
+
+**Follow Up** See STYLE-RETURN after allowing valid session layouts.
+
+### STYLE-RETURN · DJ · passed
+
+DISPLAY · first · recovery · OP-SWITCH
+
+**Given** Plain Serato style selected
+
+**When** Reload the workspace
+
+**Then** Style and thumbnail return paused
+
+**Proof needed** DOM, saved setting and in-memory setting
+
+**Candidate** 924902a muted browser
+
+**Reviewer** Automated observation
+
+**Actual** All three read serato on both sides. Preview visible with no voices.
+
+**Evidence** observations.md
+
 
 ## Cue and mix
 
@@ -245,6 +378,58 @@ CORE · first · success · OP-LOAD
 **Then** Each deck has its intended song paused
 
 **Proof needed** Titles and stopped clocks
+
+### DROP-DECK · DJ · passed
+
+CORE · first · alternative · OP-DROP
+
+**Given** Idle decks and two diagnostic WAVs
+
+**When** Drop one file per deck, then check stopped transport
+
+**Then** Each deck loads only its requested file paused
+
+**Proof needed** Deck titles and voices
+
+**Candidate** 924902a muted browser
+
+**Reviewer** Automated observation
+
+**Actual** Alfa on A and Zed on B with no voices. Multiple files left B unchanged.
+
+**Evidence** observations.md
+
+### DROP-STALE · DJ · passed
+
+CORE · first · boundary · OP-DROP
+
+**Given** B holds Zed
+
+**When** Delay Alfa read, explicitly reload Zed, release read and drain imports
+
+**Then** Older request cannot replace B
+
+**Proof needed** B identity after next queued drop on A
+
+**Candidate** 924902a muted browser
+
+**Reviewer** Automated observation
+
+**Actual** B retained Zed while A loaded Alfa.
+
+**Evidence** observations.md
+
+### DROP-FINDER · DJ · open
+
+CORE · first · alternative · OP-DROP
+
+**Given** Standalone app with library changes
+
+**When** Drop a folder from Finder onto CRATES and one file on B
+
+**Then** Named crate and only B loaded paused
+
+**Proof needed** Native file drop and two deck states
 
 ### LOCK · DJ · open
 
@@ -391,9 +576,9 @@ SYNC · first · boundary · OP-FADER
 
 **Evidence** observations.md
 
-**Follow Up** Repaired in source at 188498e. Retain the old failure and check the next package.
+**Follow Up** Original failure retained. See FADER and FADER-ASAR for scoped repairs.
 
-### FADER-NATIVE · DJ · blocked
+### FADER-NATIVE · DJ · open
 
 SYNC · release · boundary · OP-FADER
 
@@ -405,7 +590,7 @@ SYNC · release · boundary · OP-FADER
 
 **Proof needed** Private build digest and two fader readouts
 
-**Follow Up** Package the reviewed fix before native acceptance.
+**Follow Up** 162 renderer checked. Confirm visible fader readouts in the standalone app.
 
 ### FADER · DJ · passed
 
@@ -424,6 +609,26 @@ SYNC · first · boundary · OP-FADER
 **Reviewer** Automated observation
 
 **Actual** Both 127.26 then both 125 with no start.
+
+**Evidence** observations.md
+
+### FADER-ASAR · DJ · passed
+
+SYNC · first · boundary · OP-FADER
+
+**Given** A at 126, B at 3 s past a 125 BPM marker
+
+**When** Send A +1% then B reset through tempo inputs
+
+**Then** Equal local tempos without starting
+
+**Proof needed** Archive digest, local BPM pairs and transport
+
+**Candidate** 0.1.162 private ASAR in isolated Electron
+
+**Reviewer** Automated observation
+
+**Actual** 126 → 127.26 → 125 on both decks, stopped.
 
 **Evidence** observations.md
 
@@ -546,6 +751,26 @@ RETURN · first · success · OP-REOPEN
 
 **Proof needed** Before and after IDs, cue position and transport
 
+### REOPEN-ASAR · DJ · passed
+
+RETURN · first · success · OP-REOPEN
+
+**Given** Disposable saved 161 files and hot cue
+
+**When** Open in 162 and restart the isolated renderer host
+
+**Then** Same files and cue remain paused
+
+**Proof needed** File hashes, lengths, cue and positions
+
+**Candidate** 0.1.162 private ASAR in isolated Electron
+
+**Reviewer** Automated observation
+
+**Actual** Two WAVs restored at 0 and 3 s, B cue at 3 s. Both paused.
+
+**Evidence** observations.md
+
 
 ## Find help
 
@@ -624,7 +849,27 @@ RECOVER · release · recovery · OP-ROLLBACK
 
 **Proof needed** Prior digest and restored data comparison
 
-**Follow Up** Release maintainer needs a disposable install and verified fallback.
+**Follow Up** Private renderer rollback observed. Verify the signed public fallback with its own backup.
+
+### ROLLBACK-ASAR · Release maintainer · passed
+
+RECOVER · release · recovery · OP-ROLLBACK
+
+**Given** Byte-matched copy of closed 161 test profile
+
+**When** Open restored copy with 161 renderer after 162 check
+
+**Then** Prior data and paused transport match seed
+
+**Proof needed** Prior archive digest, two hashes, cue and transport
+
+**Candidate** 0.1.161 private ASAR in isolated Electron
+
+**Reviewer** Automated observation
+
+**Actual** Both hashes, sizes, positions and cue matched. No playback.
+
+**Evidence** observations.md
 
 
 ## Decide on expansion

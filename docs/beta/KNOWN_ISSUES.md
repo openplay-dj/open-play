@@ -6,7 +6,7 @@ Earlier computer-audio acceptance does not cover every current mode, song, devic
 
 ## Current development status
 
-Private Playback Test **0.1.161** includes the initial Simple Sync marker correction. A subsequent shared tempo change can still separate the decks after a tempo marker. The [source repair](acceptance/observations.md) needs verification in the next package. Public Preview **0.1.152** remains unchanged. See [release readiness](../delivery/PUBLIC_BETA_PLAN.md).
+Private Playback Test **0.1.162** includes shared pitch correction past a tempo marker. The [muted checks](acceptance/observations.md) cover the packaged renderer. Listening and visible controls in a standalone launch remain open. Plain Serato previews and targeted drops are newer source changes. Public Preview **0.1.152** remains unchanged.
 
 ## Sync pops and musical alignment
 

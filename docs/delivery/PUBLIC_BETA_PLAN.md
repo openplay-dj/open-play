@@ -7,8 +7,8 @@
 | Channel | What to use | Evidence boundary |
 |---|---|---|
 | Public | [Preview 0.1.152](../beta/QUICK_START.md) | Evaluation only. Separate profile. |
-| Private | [Playback Test 0.1.161](../prototype/desktop-0.1.161-playback-first-mix.json) | Both generic test launchers point here. Six package checks. No new native session or listening sign-off. |
-| Development | [Shared pitch correction](../beta/acceptance/observations.md) after 161 | Controlled timing now matches after moving either fader. Build and verify before the owner session. |
+| Private | [Playback Test 0.1.162](../prototype/desktop-0.1.162-playback-shared-pitch.json) | Both generic test launchers target 162. Six package checks and [isolated renderer recovery](../prototype/desktop-0.1.162-playback-recovery.json). |
+| Development | [Library after 162](../beta/acceptance/observations.md#library-after-162) | Plain Serato previews, layout recall, ordered crates and file drops in the browser. |
 
 ### First mix from Serato
 
@@ -18,7 +18,7 @@ The browser launcher opens the web prototype. The numbered 150, 159 and 160 shor
 
 ## Next decision — can a DJ complete a first mix on a laptop?
 
-1. **Engineering** should package the reviewed correction, then check FADER-NATIVE, pending starts and paused reopen with disposable data. Keep the existing 161 bundle for comparison. [Import feedback](../beta/import-result.png) was observed in a muted browser.
+1. **Engineering** should check standalone startup, pending starts and visible fader readouts in a disposable profile. Keep 161 as the fallback. Package the library changes before checking Finder drops. The [muted evidence](../beta/acceptance/observations.md) separates private renderer and browser results.
 2. **Release engineering** should verify a runnable rollback, installer trust, fresh install and upgrade from a disposable 0.1.152 profile on a second Mac.
 3. **Owner** should listen on that candidate when ready. Check paused and playing Sync, audible alignment against the waveform, pops and matched-reference volume. Capture a failure once. Reuse earlier manual tempo, jog, EQ and Cue results where the behavior is unchanged.
 4. **Proposed pilot** after those checks pass and the owner approves. Observe three DJs new to Open Play using local music. Look for at least two unassisted transitions within 15 minutes, three safe stops and paused recoveries, and two voluntary returns within a week. Stop for unexpected playback, data loss, crashes or serious audio problems. Record missing observations as unknown. These results inform a limited rollout only.

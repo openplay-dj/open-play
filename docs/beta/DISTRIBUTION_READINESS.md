@@ -2,7 +2,7 @@
 
 ## Current channels
 
-The [beta plan](../delivery/PUBLIC_BETA_PLAN.md) tracks public Preview 0.1.152, private Playback Test 0.1.161 and the pending source correction. See the [public distribution receipt](../delivery/MAC_PREVIEW_152_2026-11-13.json), [installation guide](https://open-play-help.vercel.app/installation/) and [distribution checks](acceptance/acceptance-criteria.md#distribute-safely).
+The [beta plan](../delivery/PUBLIC_BETA_PLAN.md) tracks public Preview 0.1.152, private Playback Test 0.1.162 and subsequent library source changes. See the [public distribution receipt](../delivery/MAC_PREVIEW_152_2026-11-13.json), [installation guide](https://open-play-help.vercel.app/installation/) and [distribution checks](acceptance/acceptance-criteria.md#distribute-safely).
 
 ## Historical private preflights
 

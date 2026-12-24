@@ -1,6 +1,6 @@
-# Private Playback Test 0.1.161
+# Private Playback Test 0.1.162
 
-The Current Test and Playback Test launchers target the local arm64 0.1.161 package. A source checkout does not include that app. This private candidate addresses Simple Sync at tempo markers and import feedback. Playback, output volume and physical equipment still require separate acceptance.
+The Current Test and Playback Test launchers target the local arm64 0.1.162 package. A source checkout does not include that app. This build includes shared pitch correction after tempo markers. [Isolated recovery](desktop-0.1.162-playback-recovery.json) used a closed 161 test backup. Later library source changes are outside this build. Playback, output volume and physical equipment still require separate acceptance.
 
 Keep the private profile separate from [public Preview 0.1.152](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1). Export wanted recordings and back up the closed profile before switching builds. The [previous 0.1.160 delivery](DESKTOP_160_CORE_2026-11-30.json) documents its own stopped restore only.
 

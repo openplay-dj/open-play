@@ -1,12 +1,13 @@
 # Open Play updates
 
-As of **11 December 2026**, the public download is **0.1.152**. Playback Test **0.1.160** was a private build delivered on 30 November. [Readable release notes](https://open-play-help.vercel.app/updates/).
+The public download is **0.1.152**. Playback Test **0.1.160** was a private build delivered on 30 November. [Readable release notes](https://open-play-help.vercel.app/updates/).
 
 ## Development after public 0.1.152
 
 These development changes postdate the public installer. Each receipt records executed checks and their limits.
 
-- **Unpackaged source after 0.1.161** — Simple Sync with Snap uses local tempo for shared fader gestures after a beat warp marker. See [controlled results and native limits](docs/beta/acceptance/observations.md).
+- **Development source after 0.1.162** adds plain Serato waveform previews, layout recall, idle-deck drops and folder-to-crate import. Manual crates keep insertion order across sorting. [Workspace evidence](docs/beta/acceptance/observations.md#library-after-162).
+- **0.1.162 (private)** includes the Simple Sync shared pitch repair after a tempo marker. [Paused renderer checks](docs/prototype/desktop-0.1.162-playback-recovery.json) cover both faders, saved tracks and cues, restart and a 161 fallback.
 - **0.1.161 (private candidate):** Simple Sync with Snap uses local tempo and beat phase at warp markers. Import errors stay visible in Files after analysis. The [first-mix guide](help/content/first-mix.md) now explains how to hear the incoming deck on a laptop.
 - **0.1.160:** center wrapped platter captions in the existing shared CSS owner. [Delivery](docs/prototype/DESKTOP_160_CORE_2026-11-30.json).
 - **0.1.159:** preserve prior voices/rates and truthful relative state when a previously unengaged Sync master becomes the reference. [Repair](docs/prototype/CORE_SYNC_MEMBERSHIP_159_2026-11-30.json).

@@ -5,10 +5,10 @@ OP-IMPORT,Two supported local files can be imported.,LIB-001 REQ-067,include,Lap
 OP-REJECT,Mixed import identifies the failed file after analysis.,LIB-001 UI-005,include,Laptop beta scope
 OP-RETRY,A failed song can be corrected without losing the saved song.,LIB-001,include,Laptop beta scope
 OP-ORIGINAL,Import leaves original files unchanged.,LIB-001 LIB-009 REQ-061,include,Laptop beta scope
-OP-CRATE,A session crate holds the selected tracks.,LIB-004 REQ-086,include,Laptop beta scope
+OP-CRATE,Manual crates retain distinct tracks in insertion order across temporary sorts.,LIB-004 LIB-003 REQ-086 REQ-095,include,Laptop beta scope
 OP-SEARCH,An empty filter is reversible.,LIB-003 REQ-081,include,Laptop beta scope
-OP-PREVIEW,Serato hybrid shows a full-track library thumbnail on prepared rows.,LIB-RB-01 UI-007,include,Laptop beta scope
-OP-SWITCH,Layout changes preserve the library and stopped state.,LIB-RB-01 UI-007,include,Laptop beta scope
+OP-PREVIEW,Serato hybrid and plain Serato style offer library waveform previews.,LIB-RB-01 UI-007,include,Laptop beta scope
+OP-SWITCH,Layout changes retain rows and stopped transport. The selected style survives reload.,LIB-RB-01 UI-007,include,Laptop beta scope
 OP-LOAD,A selected song loads paused on the chosen deck.,DEK-001,include,Laptop beta scope
 OP-LOCK,Lock Playing Deck prevents replacement of a playing source.,DEK-001 REQ-009,include,Laptop beta scope
 OP-UNLOCK,After pause a deliberate replacement succeeds.,DEK-001 REQ-009,include,Laptop beta scope
@@ -39,5 +39,5 @@ OP-SAFE,All three trial sessions stop and reopen safely.,CORE-001 SYS-002,includ
 OP-RETURN-USE,Two DJs voluntarily mix again within seven days.,BETA-REL-01,include,Laptop beta scope
 OP-HOLD,A serious failure suspends exposure immediately.,BETA-REL-01,include,Laptop beta scope
 OP-MIGRATE,"Import third-party cues, loops, grids or crates.",LIB-009 REQ-102,later,Needs explicit format and preservation decisions. No vendor library in this trial.
-OP-DROP,Create a crate from Finder or load a dropped file straight to a deck.,LIB-004 LIB-001 REQ-062 REQ-063,later,Use Import then Load in this slice. Target-specific drop behavior needs its own acceptance.
+OP-DROP,Drop a folder on CRATES or one local audio file on an idle deck.,LIB-004 LIB-001 DEK-001 REQ-062 REQ-063,include,Workspace source. Native Finder remains a separate check.
 OP-START,"Resolve Play from Start, first cue and downbeat precedence.",DEK-001 REQ-020,later,First slice uses tracks without stored load overrides. Confirm the downbeat rule before claiming it.
