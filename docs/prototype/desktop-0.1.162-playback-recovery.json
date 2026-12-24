@@ -1,0 +1,153 @@
+{
+  "scope": "Private arm64 ASAR renderers served by their packaged server in separate hidden Electron 44.9.0 processes. Audio disabled and monitor muted. No deck played.",
+  "method": [
+    "Import two diagnostic WAVs into an isolated 161 profile. Load both, seek B to 3 s and store hot cue 1. Quit and verify a byte-identical closed profile copy.",
+    "Open 162 on the original disposable profile. Read back both files. Use paused A at 126 and B at 120 with a 125 BPM marker at 2 s. Set A master and sync B. Send A +1% then B reset through tempo controls. Pairs are effective BPM from local grid and rate.",
+    "Reopen 162. Separately open 161 on the restored copy. Compare saved file identities, sizes, positions, cue and stopped transport."
+  ],
+  "limits": "Excludes native app entry point, user profile, public installer upgrade, physical gestures, listening and controller checks.",
+  "runs": [
+    {
+      "mode": "seed",
+      "version": "0.1.161",
+      "source": "771dbd845ea6148994d30ab077b3f3c3e75bffad",
+      "archive": "32f8e2d8f257c10f86ed6791980f662fe13776bf59da4acb12dcec5b49cc06a7",
+      "muted": true,
+      "hidden": true,
+      "tracks": [
+        {
+          "hash": "7cdd612829a79c7044f19edebdba2104758d594bae0e11273ad0e31219a0ce12",
+          "bytes": 2822444,
+          "position": 0,
+          "cue": null
+        },
+        {
+          "hash": "00f9f25ef3e7e0f3585d63094022e282d5d3995500b2f2f011351abd38219361",
+          "bytes": 2822444,
+          "position": 3,
+          "cue": 3
+        }
+      ],
+      "rates": [
+        1,
+        1
+      ],
+      "sync": [
+        false,
+        false
+      ],
+      "paused": true,
+      "physicalMuted": true
+    },
+    {
+      "mode": "upgrade",
+      "version": "0.1.162",
+      "source": "2f99fba1643136142f9bfafcc57160bd229917ad",
+      "archive": "b8bbb44365fe89511940c9e1164cb3f0aa56e8e3b65df9d471f9c6ced1fcd077",
+      "muted": true,
+      "hidden": true,
+      "tracks": [
+        {
+          "hash": "7cdd612829a79c7044f19edebdba2104758d594bae0e11273ad0e31219a0ce12",
+          "bytes": 2822444,
+          "position": 0,
+          "cue": null
+        },
+        {
+          "hash": "00f9f25ef3e7e0f3585d63094022e282d5d3995500b2f2f011351abd38219361",
+          "bytes": 2822444,
+          "position": 3,
+          "cue": 3
+        }
+      ],
+      "rates": [
+        1,
+        1
+      ],
+      "sync": [
+        false,
+        false
+      ],
+      "paused": true,
+      "physicalMuted": true,
+      "fader": [
+        [
+          126,
+          126
+        ],
+        [
+          127.26,
+          127.26
+        ],
+        [
+          125,
+          125
+        ]
+      ]
+    },
+    {
+      "mode": "reopen",
+      "version": "0.1.162",
+      "source": "2f99fba1643136142f9bfafcc57160bd229917ad",
+      "archive": "b8bbb44365fe89511940c9e1164cb3f0aa56e8e3b65df9d471f9c6ced1fcd077",
+      "muted": true,
+      "hidden": true,
+      "tracks": [
+        {
+          "hash": "7cdd612829a79c7044f19edebdba2104758d594bae0e11273ad0e31219a0ce12",
+          "bytes": 2822444,
+          "position": 0,
+          "cue": null
+        },
+        {
+          "hash": "00f9f25ef3e7e0f3585d63094022e282d5d3995500b2f2f011351abd38219361",
+          "bytes": 2822444,
+          "position": 3,
+          "cue": 3
+        }
+      ],
+      "rates": [
+        1,
+        1
+      ],
+      "sync": [
+        false,
+        false
+      ],
+      "paused": true,
+      "physicalMuted": true
+    },
+    {
+      "mode": "rollback",
+      "version": "0.1.161",
+      "source": "771dbd845ea6148994d30ab077b3f3c3e75bffad",
+      "archive": "32f8e2d8f257c10f86ed6791980f662fe13776bf59da4acb12dcec5b49cc06a7",
+      "muted": true,
+      "hidden": true,
+      "tracks": [
+        {
+          "hash": "7cdd612829a79c7044f19edebdba2104758d594bae0e11273ad0e31219a0ce12",
+          "bytes": 2822444,
+          "position": 0,
+          "cue": null
+        },
+        {
+          "hash": "00f9f25ef3e7e0f3585d63094022e282d5d3995500b2f2f011351abd38219361",
+          "bytes": 2822444,
+          "position": 3,
+          "cue": 3
+        }
+      ],
+      "rates": [
+        1,
+        1
+      ],
+      "sync": [
+        false,
+        false
+      ],
+      "paused": true,
+      "physicalMuted": true
+    }
+  ]
+}
