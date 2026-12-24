@@ -12,9 +12,9 @@ test('Packaging allows one current bundle but blocks before a third, preserving 
   await add('0.1.1');await mkdir(path.join(root,'profile-backups'));await writeFile(path.join(root,'profile-backups','keep'),'session');
   assert.equal((await assertBuildRetention(root,name)).length,1);
   await add('0.1.2');await assert.rejects(assertBuildRetention(root,name),/Clean up superseded Open Play builds/);
-  const source=await readFile(new URL('./package-playback.mjs',import.meta.url),'utf8'),prefix=source.slice(source.indexOf('const version='),source.indexOf('const stage='));
+  const source=await readFile(new URL('./package-playback.mjs',import.meta.url),'utf8'),prefix=source.slice(source.indexOf('const publicPreview='),source.indexOf('const stage='));
   const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
-  await assert.rejects(new AsyncFunction('root','path','assertBuildRetention',prefix)(workspace,path,assertBuildRetention),/Clean up superseded Open Play builds/);
+  await assert.rejects(new AsyncFunction('root','path','assertBuildRetention','process',prefix)(workspace,path,assertBuildRetention,{argv:[]}),/Clean up superseded Open Play builds/);
   assert.equal(await readFile(path.join(root,'profile-backups','keep'),'utf8'),'session');
   await rm(path.join(root,'0.1.1'),{recursive:true});assert.equal((await assertBuildRetention(root,name)).length,1);
  }finally{await rm(workspace,{recursive:true,force:true});}

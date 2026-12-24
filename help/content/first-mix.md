@@ -2,27 +2,27 @@
 
 ## Prepare two songs
 
-1. Open your supplied private build and lower the computer output volume.
+1. Lower the computer volume and open **Open Play Preview**. On an Apple Silicon Mac, follow the [installation guide](/installation/) if you need the app.
 2. Choose **2 decks**. For a familiar starting point, use **Settings → Layouts → rekordbox style**, Horizontal waveforms and Compact decks.
-3. Click **Import**, choose two local songs and retain your original files separately.
-4. Open **Files** and check storage. If a track is **session-only**, use **Retry local audio storage**. Do not assume a session-only import will survive quitting.
+3. Click **Import** and choose two familiar local songs with clear beats and similar tempos. Keep the originals backed up.
+4. Check that both songs appear in the library. If a song is missing, try importing a different file. Open **Files** and use **Retry local audio storage** for **session-only** tracks before quitting.
 5. Select a library row and click the left deck’s **Load**. Select the other song and load the right deck. Wait for audio preparation.
 6. The library **Preview** column is a full-song waveform. [Previews have their own preparation and retry states](/library/#waveform-previews).
 
 ## Make a manual transition
 
-1. Turn Sync **OFF** on both decks. Smart Sync may require a second OFF to leave relative tempo. Explicitly reset each TEMPO fader to **0%**.
-2. Route the left channel to crossfader **A**, the right to **B**. Centre EQ and FILTER, raise the channel levels sensibly, and keep master output low.
-3. Move the crossfader left and start the left deck. Its timer should advance and you should hear it.
-4. Start the right deck. Adjust its TEMPO toward the left BPM; the outgoing left song should retain its speed.
-5. Click the right track title to leave the tempo input. Briefly hold **G** to slow the right song or **H** to speed it up. Release to return to its selected tempo.
-6. Listen to the beats, then move the crossfader left → right → centre. Matching displayed BPM alone is not a successful beatmatch.
+1. Turn Sync **OFF** on both decks. In Smart Sync, press **OFF** again if the deck stays in relative tempo. Reset both **TEMPO** faders to **0%**.
+2. Assign the left channel to crossfader **A** and the right to **B**. Keep the master low, raise both channel faders gradually and centre the EQ knobs. If **FILTER** is visible, centre it too.
+3. Move the crossfader fully left. Press **Play** on A. You should hear A alone.
+4. Turn down B’s **LOW** to leave room for A’s bass. Adjust B’s **TEMPO** until the displayed BPM is close to A’s. Start B on a beat, then ease the crossfader towards the centre **until you hear both songs**.
+5. Click B’s track title to leave the tempo control. If B’s beats arrive early, briefly hold **G** to slow B down. If they arrive late, use **H** to speed B up. Release to return to the tempo you set.
+6. Listen for a steady beat over several bars. If the songs drift apart, adjust B’s **TEMPO**. Once they stay together, lower A’s **LOW** as you bring B’s **LOW** back to centre. Finish the fade to B and pause A.
 
 Laptop speakers let you hear both songs through the master. Auditioning the incoming song privately needs a [separate headphone output](/mixer/#headphone-cue).
 
 ## Try Sync
 
-Keep the outgoing deck as **MASTER** and press Sync on the incoming deck. [Simple and Smart Sync differ](/sync/): paused Simple Sync matches tempo; Smart Sync can arm an aligned launch using a valid beatgrid.
+For another transition, keep the playing deck as **MASTER**. Press **Sync** on the incoming deck. With [Simple Sync](/sync/), a paused deck matches tempo only. Start it on a beat. With both decks playing, Simple Sync attempts to align the beats. **Smart Sync** can arm an aligned launch on a valid beatgrid. Look for **SYNC ARMED** before pressing **Play**.
 
 The white **NOW** line marks playback. Long numbered marks are bars, short marks are beats. Different bar numbers can be normal. If it sounds off, use your ears and inspect the grid instead of repeatedly pressing Sync.
 
@@ -31,5 +31,7 @@ The white **NOW** line marks playback. Long numbered marks are bars, short marks
 - Pause all decks, including hidden C/D decks, and stop any Sampler slots. Check stopped timers and a silent master meter.
 - If you recorded, **Stop recording → Download capture** before quitting.
 - Export a [metadata backup](/backup/) and retain the original songs. A metadata backup contains no music or recordings.
+
+After quitting normally, reopen the app and check that both saved songs are in the library and playback is paused.
 
 For play/pause, jog and Cue keys, see [Keyboard shortcuts](/keyboard/). For pops or stalls, preserve one actual failure and follow [Troubleshooting](/troubleshooting/).

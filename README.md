@@ -2,7 +2,7 @@
 
 Independent DJ software for mixing local music. Two or four decks, readable frequency-colored waveforms, a central mixer and a library with waveform previews.
 
-[Mac preview](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1) · [Try locally](#run-locally) · [User manual](https://open-play-help.vercel.app/) · [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/openplay-dj/open-play/issues/new/choose) · [MIT license](LICENSE)
+[Mac preview](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1) · [Try locally](#run-locally) · [User manual](https://open-play-help.vercel.app/) · [Beta checklist](docs/beta/acceptance/brief.md) · [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/openplay-dj/open-play/issues/new/choose) · [MIT license](LICENSE)
 
 ![Open Play with two compact decks, a central mixer and library waveform previews](help/assets/screenshots/workspace-two-decks.jpg)
 
@@ -16,7 +16,7 @@ The source is available to study, fork, modify and contribute under MIT. It is n
 
 ## Latest development and support
 
-The public installer remains **0.1.152**. The latest delivered private Playback Test is **0.1.160** (30 November 2026), including newer recording/queued-start safety, overlapping Cue, MASTER ownership and Compact control fixes. Those changes are in development source; they are not a replacement public installer. See the [update history](https://open-play-help.vercel.app/updates/) and [CHANGELOG](CHANGELOG.md) for scope and remaining listening/device gates.
+The public installer remains **0.1.152**. Private Playback Test **0.1.162** includes shared pitch correction after tempo changes. [Development source](docs/beta/acceptance/observations.md#library-after-162) adds waveform previews to plain Serato style, remembers that layout, preserves manual crate order and routes dropped files to idle decks or crates. See the [CHANGELOG](CHANGELOG.md) for what each version includes.
 
 The canonical repository is **[openplay-dj/open-play](https://github.com/openplay-dj/open-play)**. The original repository has moved with its history and releases preserved; old links redirect. Use the separate [community Q&A and feedback space](https://github.com/openplay-dj/open-play-feedback/discussions) for questions, and [source Issues](https://github.com/openplay-dj/open-play/issues/new/choose) for bugs and concrete feature requests. See [SUPPORT.md](SUPPORT.md).
 

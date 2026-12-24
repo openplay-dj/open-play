@@ -1,5 +1,6 @@
-// Independent Simple Sync: match tempo and the nearest audible transient pair.
-// Smart Sync's beat/bar/warp state machine remains a separate, unaccepted path.
+import {createBeatgrid, gridBPM} from './beatgrid.js';
+
+// Simple Sync matches once. Smart Sync owns continuous warp tracking.
 const transientCache = new WeakMap();
 const simpleRequests = new WeakMap();
 export const isSimpleSyncPending = deck => simpleRequests.has(deck);
@@ -46,6 +47,31 @@ function gridTimes(track, position) {
   const beat = 60 / track.bpm, at = Math.floor((position - track.grid) / beat);
   return Array.from({length: 5}, (_, i) => track.grid + (at + i - 1) * beat).filter(t => t >= 0 && t <= track.duration);
 }
+function checkedRate(rate) {
+  if (!positive(rate) || rate < .25 || rate > 4) throw new Error('The matched tempo is outside the current transport range.');
+  return rate;
+}
+
+// Match beat phase in grid coordinates. A time offset between neighboring
+// transients is not proportional to beat distance across a tempo marker.
+function warpedMatch(ownTrack, leaderTrack, ownLoop, leaderRate) {
+  const own = createBeatgrid(ownTrack), primary = createBeatgrid(leaderTrack);
+  if (!own || !primary) throw new Error('Add a beatgrid before using Snap to Beatgrid.');
+  const from = ownLoop?.start ?? 0, to = ownLoop?.end ?? ownTrack.duration;
+  return (ownPosition, leaderPosition) => {
+    const beat = primary.beatAt(leaderPosition), phase = beat - Math.floor(beat);
+    const first = Math.ceil(own.beatAt(from) - phase), last = Math.ceil(own.beatAt(to) - phase) - 1;
+    const at = Math.floor(own.beatAt(ownPosition) - phase);
+    const positions = [at, at + 1].map(n => own.timeAt(Math.min(last, Math.max(first, n)) + phase))
+      .filter(time => time >= from && time < to);
+    positions.sort((a, b) => Math.abs(a - ownPosition) - Math.abs(b - ownPosition));
+    if (!positions.length) throw new Error('No matching beat phase in this track or active loop.');
+    const position = positions[0];
+    const rate = checkedRate(primary.bpmAt(leaderPosition) * leaderRate / own.bpmAt(position));
+    return {position, rate};
+  };
+}
+
 function checkedLoop(loop,duration){
   if(!loop)return null;
   if(!Number.isFinite(loop.start)||!Number.isFinite(loop.end)||loop.start<0||loop.end>duration||loop.end<=loop.start)throw new RangeError('Invalid active loop bounds.');
@@ -92,10 +118,13 @@ export async function synchronizeSimple({engine, deck, leader, snapToGrid = fals
   });
   const valid = () => simpleRequests.get(deck)===request && deck.track === ownTrack && leader.track === leaderTrack && Object.is(ownTrack.bpm,ownBPM) && Object.is(ownTrack.grid,ownGrid) && ownTrack.metadataRevision===ownRevision && transportSignature(deck)===ownTransport && transportSignature(leader)===leaderTransport;
   const prepared = () => valid() && unchanged.every(check=>check());
-  const leaderRate = engine.audibleRate(leader), rate = leaderTrack.bpm * leaderRate / ownTrack.bpm;
-  if (!positive(rate) || rate < .25 || rate > 4) throw new Error('The matched tempo is outside the current transport range.');
+  const leaderRate = engine.audibleRate(leader);
+  const warped = snapToGrid && (ownTrack.gridWarpMarkers?.length || leaderTrack.gridWarpMarkers?.length);
+  const nominalRate = warped ? null : checkedRate(leaderTrack.bpm * leaderRate / ownTrack.bpm);
   const wasPlaying = deck.playing, leaderPlaying = leader.playing;
   if (!wasPlaying || !leaderPlaying) {
+    const rate = nominalRate ?? checkedRate(
+      gridBPM(leaderTrack, engine.position(leader)) * leaderRate / gridBPM(ownTrack, engine.position(deck)));
     const pending=engine.setRate(deck, rate, {syncInternal: true});
     request.token=engine.startTokens?.get(deck.index);request.controller=engine.transforms?.get(deck.index);
     const owner=engine.rateOwners?.get(deck);
@@ -109,10 +138,21 @@ export async function synchronizeSimple({engine, deck, leader, snapToGrid = fals
   if (!prepared() || !deck.playing || !leader.playing) throw cancelled();
   if (!snapToGrid && (!ownTimes.length || !leaderTimes.length)) throw new Error('No usable transients found. Use tracks with clear beats or enable Snap to Beatgrid.');
   const priorVoice = engine.voices.get(deck.index), priorClock = engine.voiceClock(deck, priorVoice);
+  const match = warped ? warpedMatch(ownTrack, leaderTrack, ownLoop, leaderRate) : null;
+  const leaderClock = when => engine.voiceClock(leader, engine.voices.get(leader.index))(when);
+  const now = engine.ctx?.currentTime ?? 0;
+  const rate = nominalRate ?? match(priorClock(now), leaderClock(now)).rate;
   let alignment;
   const pending = engine.synchronize(deck, {rate, priorClock, positionAt: when => {
     if (!valid() || !unchanged[1]() || !leader.playing || Math.abs(engine.voiceRateAt(leader, engine.voices.get(leader.index), when) - leaderRate) > 1e-7) throw cancelled();
-    const leaderPosition = engine.voiceClock(leader, engine.voices.get(leader.index))(when), ownPosition = priorClock(when);
+    const leaderPosition = leaderClock(when), ownPosition = priorClock(when);
+    // The engine prepares pitch at a fixed rate before it provides the
+    // scheduled start. Reject a changed rate before committing the new voice.
+    if (match) {
+      alignment = match(ownPosition, leaderPosition);
+      if (alignment.rate !== rate) throw new Error('Sync crossed a tempo marker during preparation. Try Sync again.');
+      return alignment.position;
+    }
     alignment = alignedPosition({ownTimes: snapToGrid ? gridTimes(ownTrack, ownPosition) : ownTimes, leaderTimes: snapToGrid ? gridTimes(leaderTrack, leaderPosition) : leaderTimes, ownPosition, leaderPosition, ownRate: rate, leaderRate, duration: ownTrack.duration,ownLoop,leaderLoop});
     return alignment.position;
   }});

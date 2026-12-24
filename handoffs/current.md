@@ -1,4 +1,12 @@
-## Current private core candidate 0.1.160 — 30 November 2026
+# Open Play · Current laptop beta
+
+Start with the [release decision](../docs/delivery/PUBLIC_BETA_PLAN.md) and [acceptance tracker](../docs/beta/acceptance/brief.md). Keep the public installer, private test bundle and unbundled source distinct. Private 162 has isolated fader and recovery evidence. Keep 161 available. Check the standalone app separately. The later library changes need a package before native Finder acceptance.
+
+## Historical record
+
+The dated checkpoints below describe their own builds. Earlier references to “current” or “default” apply only to their checkpoint.
+
+## Private core candidate 0.1.160 — 30 November 2026
 
 Documentation follow-through11December2026: public help22articles, release history/support/contribution guidance refreshed; public152and private160stay distinct. GitHub About/release documentation updated with unchanged assets. Source changes use protected-main PR3. The original source has now moved to openplay-dj; public feedback Discussions and the organization profile are published through the community follow-through in PR2. Main protections and original release assets are retained. No new desktop/audio acceptance. [Publication receipt](../docs/delivery/HELP_SITE_2026-12-11.json).
 

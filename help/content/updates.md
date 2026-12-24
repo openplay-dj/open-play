@@ -3,14 +3,14 @@
 | Channel | Version | Meaning |
 |---|---|---|
 | Public Mac evaluation preview | **0.1.152** | [Download the signed Apple Silicon prerelease](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1). Developer ID signed, notarized and stapled; manual updates. |
-| Latest delivered private Playback Test | **0.1.160** | Contains the newer fixes below. This is a separate maintainer test build, not a new public installer. |
-| Manual screenshots and interface reference | **0.1.89** | Ten existing screenshots illustrate the controls. They have not been recaptured as 0.1.160 screenshots. |
+| Private Playback Test | **0.1.161** | Built for maintainer checks. Listening and installer verification are still pending. |
+| Manual screenshots and interface reference | **0.1.89** | Ten existing screenshots illustrate the controls. They predate the current builds. |
 
-Status reviewed **11 December 2026**. The private candidate was delivered on **30 November 2026**; the public preview was published on **13 November 2026**. Your app's window title identifies the build you are using. The [source repository](https://github.com/openplay-dj/open-play) includes subsequent development work, while a downloaded installer stays on its packaged version.
+The public preview was published on **13 November 2026**. Your app's window title identifies the build you are using. The [source repository](https://github.com/openplay-dj/open-play) includes subsequent development work, while a downloaded installer stays on its packaged version.
 
 ## Changes after the public preview
 
-These changes are included in development source and the private 0.1.160 candidate. **They are not a claim that the 0.1.152 download has been updated.** Existing controls, layouts and waveform previews are preserved.
+The private 0.1.161 candidate includes the changes below. The public download remains at 0.1.152. Existing controls, layouts and waveform previews are preserved.
 
 | Private build | Change | Scope of recorded checks |
 |---|---|---|
@@ -22,6 +22,7 @@ These changes are included in development source and the private 0.1.160 candida
 | 0.1.158 | Overlapping temporary Cue and hot-cue holds preserve paused/running intent. Changing MASTER revokes obsolete pending Smart Sync work. | Controlled checks and isolated muted native Cue/Sync paths; actual physical overlap and listening remain separate. |
 | 0.1.159 | Selecting a previously unengaged master leaves unmatched earlier decks in truthful relative-tempo state, retaining their current voices/rates. | Focused regression and isolated muted native path; a Sync label or equal BPM is not musical acceptance. |
 | 0.1.160 | Wrapped platter captions are centered in the shared platter rule. | Actual source-browser four-deck caption geometry and stopped native session restore; not an all-layout acceptance claim. |
+| 0.1.161 | With Snap enabled, playing Simple Sync uses local tempo and beat position at warp markers. Files identifies failed imports even when other songs were saved. | Controlled timing checks, muted browser import and reopen, and private Mac package inspection. No listening result yet. |
 
 For technical provenance, see the repository's [versioned delivery receipts](https://github.com/openplay-dj/open-play/tree/main/docs/prototype) and [current handoff](https://github.com/openplay-dj/open-play/blob/main/handoffs/current.md).
 

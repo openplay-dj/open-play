@@ -1,3 +1,4 @@
+import {bindLocalAudioStatus} from './local-audio-import.js';
 import {createMixRecordingFeedback} from './mix-recording-feedback.js';
 import {showHelp} from './help-panel.js';
 import {createPerformancePanelNavigation} from './performance-panel-navigation.js';
@@ -1448,9 +1449,8 @@ export function createPanels(a) {
   function files() {
     $("#panel").innerHTML =
       head("Files", "LOCAL AUDIO LIBRARY", true) +
-      `<div class="panel-controls"><button id="files-import">Choose local audio</button><button id="files-save-local">Retry local audio storage</button><button id="files-rescan">Re-scan / relocate</button><label>Volume state <select id="volume-state">${options(["Connected", "Disconnected", "Read-only"], s.volume || "Connected")}</select></label><button id="files-copy">Copy / move fixture</button><span class="muted">USB storage is distinct from USB audio and MIDI. Copy/move/relocate controls are fixtures and do not rewrite original files. Imported audio is stored separately in local browser storage.</span></div><p id="files-result" class="muted">${s.tracks.filter(t=>t.storage==='saved').length} imported tracks saved locally; ${s.tracks.filter(t=>t.storage==='session').length} session-only. Saved audio returns after restart. Keep your original files; browser storage may be cleared or limited by available disk space.${s.localAudio?.error?` Saving warning: ${esc(s.localAudio.error)}`:''}</p>`;
-    $("#files-import").onclick = () => $("#audio-files").click();
-    $("#files-save-local").onclick=async()=>{const button=$("#files-save-local");button.disabled=true;try{const count=await a.retryLocalAudio();notify(s.localAudio.error||`${count} session tracks saved locally; local catalog refreshed.`);files();}catch(error){notify(error.message);}finally{if(button.isConnected)button.disabled=false;}};
+      `<div class="panel-controls"><button id="files-import">Choose local audio</button><button id="files-save-local">Retry local audio storage</button><button id="files-rescan">Re-scan / relocate</button><label>Volume state <select id="volume-state">${options(["Connected", "Disconnected", "Read-only"], s.volume || "Connected")}</select></label><button id="files-copy">Copy / move fixture</button><span class="muted">USB storage is distinct from USB audio and MIDI. Copy/move/relocate controls are fixtures and do not rewrite original files. Imported audio is stored separately in local browser storage.</span></div><p id="files-result" class="muted" role="status"></p>`;
+    bindLocalAudioStatus(a);
     $("#files-rescan").onclick = libraryTools;
     $("#volume-state").onchange = (e) => {
       s.volume = e.target.value;

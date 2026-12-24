@@ -1,23 +1,29 @@
-# Public preview delivered; working-beta gates remain
+# Open Play public beta plan
 
-**13November2026:** [Open Play Preview0.1.152](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1) is the first public Apple Silicon Mac evaluation prerelease. Owner explicitly requested installer publication. Developer ID signatures, accepted notarization, stapled DMG, exact artifact trust and native fresh-profile import/restart are recorded in [the distribution receipt](MAC_PREVIEW_152_2026-11-13.json). Original source is public MIT; contributions and the illustrated manual are available.
+## Current evidence
 
-All controls, layouts and library waveform previews remain. The preview uses its own profile; private160and recovery remain separate. No engine/DSP/UI feature rewrite was needed for distribution. No personal music or model weights are bundled; installed Electron/Chromium and source notices are retained. GitHub topics/About, a versioned prerelease tag and linked help make the project discoverable.
+[Open Play Preview 0.1.152](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1) is the public Apple Silicon evaluation build. The [13 November distribution receipt](MAC_PREVIEW_152_2026-11-13.json) records Developer ID signing, notarization, a stapled disk image and a fresh-profile import and restart on one Mac. The preview has its own profile. Keep original music and recordings backed up separately.
 
-## Current source, private candidate and support —11December2026
+| Channel | What to use | Evidence boundary |
+|---|---|---|
+| Public | [Preview 0.1.152](../beta/QUICK_START.md) | Evaluation only. Separate profile. |
+| Private | [Playback Test 0.1.162](../prototype/desktop-0.1.162-playback-shared-pitch.json) | Both generic test launchers target 162. Six package checks and [isolated renderer recovery](../prototype/desktop-0.1.162-playback-recovery.json). |
+| Development | [Library after 162](../beta/acceptance/observations.md#library-after-162) | Plain Serato previews, layout recall, ordered crates and file drops in the browser. |
 
-The latest delivered private candidate is **0.1.160**, with post152recording/transport ownership, Cue/MASTER and Compact-control refinements. It remains separate from the public152download. The [update history](../../CHANGELOG.md) and [delivery receipt](../prototype/DESKTOP_160_CORE_2026-11-30.json) state exact scope. The source remains public MIT at `openplay-dj/open-play`; the organization/community move is pending in draft PR2. Main now requires PRs, blocks force pushes/deletion and enforces admins; solo-maintainer approvals remain0.
+### First mix from Serato
 
-Public help now includes22articles, current public152/private160status, a searchable update history and the retained89screenshot reference; see [the11Decemberpublication receipt](HELP_SITE_2026-12-11.json). This documentation pass adds no listening, hardware or new installer acceptance.
+Use **Serato hybrid** for library waveform previews, then Import → select row → Load. No Serato library transfer is needed. The [acceptance brief](../beta/acceptance/brief.md) links the [eight journeys](../beta/acceptance/acceptance-criteria.md), [editable checks](../beta/acceptance/checks.csv) and [reference index](../beta/acceptance/reference-index.csv).
 
-## Next core work
+The browser launcher opens the web prototype. The numbered 150, 159 and 160 shortcuts are in [historical launchers](../../desktop/historical-launchers). Their bundles are absent here. Keep a runnable fallback and its matching backup before switching profiles.
 
-1. Owner listening: one current Sync/pop/visual and matched-reference-volume segment. Reuse prior accepted manual/jog/EQ/Cue/stop checks; preserve one concrete failure instead of rerunning clean matrices.
-2. Fix any reproduced core reliability/data-safety issue with one narrow regression and real changed-path check. Keep controls/previews and modular boundaries.
-3. Gather early preview feedback. Broader clean-machine, OS, crash/update/recovery acceptance remains explicit, not inferred from this Mac's new profile.
-4. Hercules/headphone/controller acceptance is later at the owner's request. Automatic updater, full vendor parity, AI features and200-card completion are not preview prerequisites.
+## Next decision — can a DJ complete a first mix on a laptop?
 
-The prerelease is not a stable/live-performance product or full-core acceptance. Do not mark broad cards complete from a successful Apple scan or installer launch. No new timing promise is derived from publication alone.
+1. **Engineering** should check standalone startup, pending starts and visible fader readouts in a disposable profile. Keep 161 as the fallback. Package the library changes before checking Finder drops. The [muted evidence](../beta/acceptance/observations.md) separates private renderer and browser results.
+2. **Release engineering** should verify a runnable rollback, installer trust, fresh install and upgrade from a disposable 0.1.152 profile on a second Mac.
+3. **Owner** should listen on that candidate when ready. Check paused and playing Sync, audible alignment against the waveform, pops and matched-reference volume. Capture a failure once. Reuse earlier manual tempo, jog, EQ and Cue results where the behavior is unchanged.
+4. **Proposed pilot** after those checks pass and the owner approves. Observe three DJs new to Open Play using local music. Look for at least two unassisted transitions within 15 minutes, three safe stops and paused recoveries, and two voluntary returns within a week. Stop for unexpected playback, data loss, crashes or serious audio problems. Record missing observations as unknown. These results inform a limited rollout only.
+
+Keep controller and independent headphone testing separate. Long sessions, wider OS compatibility and crash recovery still need evidence. Defer feature expansion until the first-mix decision.
 
 ## Historical plan and forecast (superseded where current receipt differs)
 

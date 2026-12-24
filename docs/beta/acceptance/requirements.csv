@@ -1,0 +1,43 @@
+id,requirement,source,decision,reason
+OP-DOWNLOAD,A first-time DJ can identify the evaluation installer and its platform.,BETA-REL-01 SYS-004,include,Laptop beta scope
+OP-LAUNCH,A fresh local session opens stopped without account or controller.,CORE-001 SYS-001,include,Laptop beta scope
+OP-IMPORT,Two supported local files can be imported.,LIB-001 REQ-067,include,Laptop beta scope
+OP-REJECT,Mixed import identifies the failed file after analysis.,LIB-001 UI-005,include,Laptop beta scope
+OP-RETRY,A failed song can be corrected without losing the saved song.,LIB-001,include,Laptop beta scope
+OP-ORIGINAL,Import leaves original files unchanged.,LIB-001 LIB-009 REQ-061,include,Laptop beta scope
+OP-CRATE,Manual crates retain distinct tracks in insertion order across temporary sorts.,LIB-004 LIB-003 REQ-086 REQ-095,include,Laptop beta scope
+OP-SEARCH,An empty filter is reversible.,LIB-003 REQ-081,include,Laptop beta scope
+OP-PREVIEW,Serato hybrid and plain Serato style offer library waveform previews.,LIB-RB-01 UI-007,include,Laptop beta scope
+OP-SWITCH,Layout changes retain rows and stopped transport. The selected style survives reload.,LIB-RB-01 UI-007,include,Laptop beta scope
+OP-LOAD,A selected song loads paused on the chosen deck.,DEK-001,include,Laptop beta scope
+OP-LOCK,Lock Playing Deck prevents replacement of a playing source.,DEK-001 REQ-009,include,Laptop beta scope
+OP-UNLOCK,After pause a deliberate replacement succeeds.,DEK-001 REQ-009,include,Laptop beta scope
+OP-CUE,Releasing temporary Cue returns paused to its marker.,DEK-015 REQ-128,include,Laptop beta scope
+OP-LATCH,Cue plus Play continues through release.,DEK-015 REQ-128,include,Laptop beta scope
+OP-STALE,A revoked audition cannot start a replacement.,CORE-FIX-05 DEK-015,include,Laptop beta scope
+OP-MANUAL,Manual pitch edits affect the incoming track only.,DEK-006 REQ-115,include,Laptop beta scope
+OP-NUDGE,Focus loss releases a held nudge.,DEK-009 UI-002 REQ-116,include,Laptop beta scope
+OP-MIX,An audible bass exchange and transition complete with Sync off.,MIX-002 MIX-003 REQ-154 REQ-156,include,Laptop beta scope
+OP-PAUSED,Paused Simple Sync matches tempo without arming a start.,DEK-008 CORE-FIX-07,include,Laptop beta scope
+OP-FADER,A shared pitch change preserves local BPM equality after a warp marker.,DEK-008 ANA-003 REQ-029 REQ-162 REQ-169,include,Laptop beta scope
+OP-CLICK,Sync on a paused follower preserves the outgoing signal without a click.,CORE-FIX-01,include,Laptop beta scope
+OP-BEAT,One playing Sync aligns audible beats through the handoff.,DEK-008 CORE-FIX-07 REQ-151,include,Laptop beta scope
+OP-VOLUME,The same passage yields usable output on the same route as Serato.,CORE-FIX-75 MIX-005 ANA-005 REQ-017 REQ-144,include,Laptop beta scope
+OP-LEVEL-UNKNOWN,Incomparable gain settings cannot justify a volume change.,MIX-005,include,Laptop beta scope
+OP-STALL,A library refresh leaves the moving waveform readable.,ANA-001 AUD-006,include,Laptop beta scope
+OP-STOP,Stopping a session silences all decks and samples.,DEK-002 CORE-001,include,Laptop beta scope
+OP-PENDING,An outstanding launch cannot restart playback after stop.,DEK-002 CORE-FIX-60,include,Laptop beta scope
+OP-REOPEN,Reopening restores the saved library and cue with transport paused.,SYS-002 LIB-011,include,Laptop beta scope
+OP-SAVE,A wanted capture can be saved before quitting.,REC-001,include,Laptop beta scope
+OP-HELP,A DJ can reach help for Sync without sharing a track.,DOC-001 UI-009,include,Laptop beta scope
+OP-REPORT,A failure can be described without private media or paths.,SYS-005,include,Laptop beta scope
+OP-INSTALL,An independent Apple Silicon Mac accepts the identified signed release artifact.,BETA-REL-01 SYS-004,include,Laptop beta scope
+OP-UPGRADE,An upgrade retains saved work on a disposable preview profile.,SYS-002 BETA-REL-01,include,Laptop beta scope
+OP-ROLLBACK,The prior build and its compatible closed backup can be recovered together.,SYS-002 LIB-011,include,Laptop beta scope
+OP-FIRST-MIX,Two of three new DJs finish an unassisted first mix within 15 minutes.,CORE-001 BETA-REL-01,include,Laptop beta scope
+OP-SAFE,All three trial sessions stop and reopen safely.,CORE-001 SYS-002,include,Laptop beta scope
+OP-RETURN-USE,Two DJs voluntarily mix again within seven days.,BETA-REL-01,include,Laptop beta scope
+OP-HOLD,A serious failure suspends exposure immediately.,BETA-REL-01,include,Laptop beta scope
+OP-MIGRATE,"Import third-party cues, loops, grids or crates.",LIB-009 REQ-102,later,Needs explicit format and preservation decisions. No vendor library in this trial.
+OP-DROP,Drop a folder on CRATES or one local audio file on an idle deck.,LIB-004 LIB-001 DEK-001 REQ-062 REQ-063,include,Workspace source. Native Finder remains a separate check.
+OP-START,"Resolve Play from Start, first cue and downbeat precedence.",DEK-001 REQ-020,later,First slice uses tracks without stored load overrides. Confirm the downbeat rule before claiming it.

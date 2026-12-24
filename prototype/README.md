@@ -1,12 +1,18 @@
 # Open Play HTML review candidate
 
-## Current core status —30 October2026
+## Start here
 
-Private desktop **0.1.124** is current/default, source1306423. Public grid publication revokes related pending Simple alignment before metadata changes; delayed Loop Roll release checks its own transport token before follow-up Seek so a newer saved-loop recall wins. Two focused source RED→GREEN checks pass. Package5/5/private seal and paused native recovery observed:30.097/34.086s,16tracks/12visible previews/core controls. Relevant changed native races, PCM and listening remain pending. Goal active, audio muted. Genericpop/stall/startup60 and hardware gates remain OPEN. [Delivery and limits](../docs/prototype/CORE_GRID_ROLL_RELEASE_124_NATIVE_2026-10-30.json). No full-core/public-beta claim.
+Use the [local setup](../README.md#run-locally) for the browser workspace or [Open Play Preview 0.1.152](https://github.com/openplay-dj/open-play/releases/tag/v0.1.152-preview.1) for the public Apple Silicon build. See the [first-mix guide](../docs/beta/QUICK_START.md) and [beta plan](../docs/delivery/PUBLIC_BETA_PLAN.md) for current scope and remaining checks.
 
-## Historical0.1.94 checkpoint
+The [0.1.160 delivery](../docs/prototype/DESKTOP_160_CORE_2026-11-30.json) records a private build. Its launcher requires a locally packaged app. Earlier references to current builds, goals and test results below describe their original dates.
 
-**Current/default0.1.94**, sourceaa07a04: both CORE-FIX-44queue layers included, archive/source/controlled-host5/5. Actual native settled startup restores Constant Change/DJ W!LD paused50.716/62.715s,16tracks,2Play/tempo,6EQ and12materialized library previews; master−10.04344/silent UI meter.256-file120945306Bclosed92profile hash/mtime revalidated before launch. No main Play/Sync/REC Start or profile restore. [Native delivery and limits](../docs/prototype/DESKTOP_CORE_094_2026-10-28.md).
+## Historical 0.1.124 checkpoint — 30 October 2026
+
+Private desktop **0.1.124** was the default at source 1306423. Public grid publication revokes related pending Simple alignment before metadata changes; delayed Loop Roll release checks its own transport token before follow-up Seek so a newer saved-loop recall wins. Two focused source RED→GREEN checks pass. Package5/5/private seal and paused native recovery observed:30.097/34.086s,16tracks/12visible previews/core controls. Relevant changed native races, PCM and listening remain pending. Goal active, audio muted. Genericpop/stall/startup60 and hardware gates remain OPEN. [Delivery and limits](../docs/prototype/CORE_GRID_ROLL_RELEASE_124_NATIVE_2026-10-30.json). No full-core/public-beta claim.
+
+## Historical 0.1.94 checkpoint
+
+**0.1.94** was the default at source aa07a04. both CORE-FIX-44queue layers included, archive/source/controlled-host5/5. Actual native settled startup restores Constant Change/DJ W!LD paused50.716/62.715s,16tracks,2Play/tempo,6EQ and12materialized library previews; master−10.04344/silent UI meter.256-file120945306Bclosed92profile hash/mtime revalidated before launch. No main Play/Sync/REC Start or profile restore. [Native delivery and limits](../docs/prototype/DESKTOP_CORE_094_2026-10-28.md).
 
 Current/playback/named starters94syntax checked; exact bundle launch observed separately. Inactive92hash/version/process verified and retired with its versioned starter; only94bundle retained. Mac locked again after the settled capture; final native read blocked. Keep current native failure/playing/listening/pop/stall/physical gates OPEN. Reuse prior53manual/jog/EQ/Cue/stop evidence. [Ordered requirement audit](../docs/prototype/CORE_DJ_REENTRY_2026-10-28.md).
 

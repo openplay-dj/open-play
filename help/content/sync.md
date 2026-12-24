@@ -18,6 +18,8 @@ Explicit MASTER selection lets you choose the reference. Activating a previously
 - With both tracks playing, Sync attempts beat/transient alignment.
 - A small manual jog correction can still be needed. Equal displayed numbers do not establish musical alignment.
 
+**Preview 0.1.152** can land slightly off beat on a track with tempo changes. Check by ear after a Beat Warp Marker and nudge if needed. The [private 0.1.161 candidate](/updates/) changes how Simple Sync with Snap reads those markers. Paused Simple Sync still matches tempo only.
+
 ## Smart Sync
 
 Smart Sync uses the track’s beatgrid and can arm a paused incoming deck for aligned launch. **SYNC ARMED** means the next Play will align to a playing master. Moving a paused, forward deck’s play position keeps that launch armed. **BEAT SYNC** means grid phase is aligned; **TEMPO SYNC** keeps speed matched while allowing a phase offset after a playing seek or jog. Press Sync again to realign. Forward playback can follow tempo changes defined by Beat Warp Markers.

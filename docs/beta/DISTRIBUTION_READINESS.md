@@ -1,10 +1,8 @@
 # Mac beta distribution readiness
 
-## Current published preview — status reviewed11December2026
+## Current channels
 
-Public **0.1.152** for Apple Silicon was published13November2026 with Developer ID signatures, accepted notarization, a stapled DMG and verified release-asset digest. Native fresh-profile generated-file import/stopped restart was executed on this Mac; broader OS/clean-machine/update/recovery and musical/device acceptance remain open. [Distribution receipt](../delivery/MAC_PREVIEW_152_2026-11-13.json) · [Installation](https://open-play-help.vercel.app/installation/).
-
-The latest delivered private test is **0.1.160**. It is not a newer public release. See [current private delivery](../prototype/DESKTOP_160_CORE_2026-11-30.json) and [updates](../../CHANGELOG.md). Main now requires PRs and blocks force pushes/deletion, including admins. No distribution or audio work was performed for this documentation update.
+The [beta plan](../delivery/PUBLIC_BETA_PLAN.md) tracks public Preview 0.1.152, private Playback Test 0.1.162 and subsequent library source changes. See the [public distribution receipt](../delivery/MAC_PREVIEW_152_2026-11-13.json), [installation guide](https://open-play-help.vercel.app/installation/) and [distribution checks](acceptance/acceptance-criteria.md#distribute-safely).
 
 ## Historical private preflights
 

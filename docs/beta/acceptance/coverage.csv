@@ -1,0 +1,29 @@
+area,question,decision,reason
+ENTRY,How does the intended user discover the product and reach first value?,include,Reach the correct Mac download without a private launcher.
+SETUP,What must first use and returning setup preserve or let the user skip?,include,Fresh launch and existing profiles have different risks.
+IDENTITY,How do people sign in recover access and sign out?,exclude,No account for this local workflow.
+ROLES,Who may see change approve or delegate each action?,exclude,Single local operator. Release approval belongs to the maintainer.
+CORE,What primary job must the user finish and what proves it succeeded?,include,"Two tracks, one audible handoff and a safe stop."
+INPUT,How are empty invalid duplicate and valid alternative inputs handled?,include,A failed song must remain identifiable beside successful imports.
+CHANGE,How does someone edit cancel undo or resolve a conflicting change?,include,Revoking an audition must cancel pending work.
+FIND,How do search navigation filtering and empty results work?,include,"Find songs in a crate, including empty search."
+RETURN,What survives interruption restart a new session or a device switch?,include,A saved song and its cues must survive normal restart.
+RECOVER,What happens during offline use failure timeout or retry?,include,Test rollback with a disposable copy before widening access.
+ACCESS,Can people complete key journeys with assistive technology and different input methods?,include,Verify keyboard focus and release in the laptop workflow. Wider assistive technology coverage is separate.
+DISPLAY,What layouts appearance settings text sizes and devices must work?,include,Serato hybrid is the first layout for DJs who need library previews.
+SPEED,What response thresholds and load conditions matter for the user?,include,Find whether the DJ can finish without a stalled display.
+DATA,What is collected shared retained exported or deleted and with whose consent?,include,Keep original audio and reference libraries intact.
+SHARING,How do collaboration handoffs invitations and private information behave?,exclude,No public playlists or shared projects in this pilot.
+MESSAGES,Who receives notices when and how can they opt out or recover a missed notice?,exclude,No push or email campaign in the desktop task.
+CONNECT,How do integrations handle wrong accounts stale data and revoked access?,later,"Physical Hercules, split headphones, link and streaming require separate sessions."
+AUTOMATE,Which events may trigger work and how are overlaps pauses and duplicate effects prevented?,include,Deferred starts must not escape a stop.
+AI,How do agents handle missing evidence unsupported claims uncertainty and independent checks?,later,Playlist generation adds no evidence about the first mix.
+BUDGET,How are limits reservations cancellations and paid fallback enforced?,exclude,Local playback requires no metered service.
+SELL,How do prices plans trials purchase failures refunds and cancellations affect entitlements?,exclude,Free evaluation has no checkout or entitlement change.
+LOCAL,Which languages units time zones and regional conventions change behavior?,later,Start with the English guide. Translation coverage needs its own review.
+SUPPORT,How can users get help report problems and follow up without disclosing private data?,include,Make failure reporting useful without leaking music.
+RELEASE,Which candidate is reviewed and how are changes released or rolled back?,include,Verify exact installer and recovery on independent hardware.
+EXIT,How does someone leave or remove the product without losing protected work?,include,Stop hidden decks and preserve wanted recordings.
+OUTCOME,Which real customer event counts as value and what misleading signals must be excluded?,include,Observe transitions and voluntary returns independently of downloads.
+SYNC,Does Sync respect the local beatgrid as the DJ changes tempo?,include,"Timing, musical alignment and clicks need different proof."
+LEVEL,Is the output usable against the same source in Serato?,include,Test matched settings before changing gain defaults.

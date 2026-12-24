@@ -9,7 +9,8 @@ export function installLibraryWaveforms({state,engine}){
   const records=new Map(),observed=new WeakSet();
   let enabled=true,busy=false,scheduled=false,decoder;
   try{enabled=localStorage.getItem(preference)!=='hidden';}catch{}
-  const active=()=>enabled&&['rekordbox','serato-hybrid','traktor-flat'].includes(document.body.dataset.workspace)&&!document.hidden;
+  const supportsPreviews=()=>document.body.dataset.previewShell==='flat'||document.body.dataset.workspace==='serato';
+  const active=()=>enabled&&supportsPreviews()&&!document.hidden;
   const keyFor=track=>track.contentHash||`${track.id}:${track.seed}:${track.bpm}:${track.freq}`;
   const requestFor=key=>new Request(new URL('/__openplay-waveform-cache/'+encodeURIComponent(key),location.origin));
   const cache=globalThis.caches?.open(cacheName).then(async value=>{await caches.delete('openplay-library-waveforms-rgb-v1');return value;}).catch(()=>null)||Promise.resolve(null);
@@ -52,8 +53,9 @@ export function installLibraryWaveforms({state,engine}){
     if(!head.querySelector('.library-wave-preview')){
       const th=document.createElement('th');th.className='library-wave-preview';th.scope='col';th.textContent='Preview';head.children[0].after(th);
     }
+    const byId=new Map(state.tracks.map(track=>[track.id,track]));
     for(const row of rows()){
-      const track=state.tracks.find(t=>t.id===row.dataset.track);if(!track)continue;
+      const track=byId.get(row.dataset.track);if(!track)continue;
       let cell=row.querySelector('.library-wave-preview');
       if(!cell){cell=document.createElement('td');cell.className='library-wave-preview';row.children[0].after(cell);}
       paintCell(cell,track,records.get(keyFor(track)));
@@ -90,9 +92,10 @@ export function installLibraryWaveforms({state,engine}){
     if(busy||!active())return;busy=true;
     try{
       while(active()){
-        const row=rows().find(row=>{const t=state.tracks.find(t=>t.id===row.dataset.track);return t&&!records.has(keyFor(t))&&onScreen(row);});
+        const byId=new Map(state.tracks.map(track=>[track.id,track]));
+        const row=rows().find(row=>{const t=byId.get(row.dataset.track);return t&&!records.has(keyFor(t))&&onScreen(row);});
         if(!row)break;
-        const track=state.tracks.find(t=>t.id===row.dataset.track),key=keyFor(track);
+        const track=byId.get(row.dataset.track),key=keyFor(track);
         records.set(key,{phase:'loading'});refresh();
         try{records.set(key,{phase:'ready',...await thumbnail(track)});}
         catch(error){records.set(key,{phase:'error',error:error.message||'Cannot decode this audio file.'});}
@@ -104,10 +107,14 @@ export function installLibraryWaveforms({state,engine}){
     }finally{busy=false;}
   }
   const visibility=new IntersectionObserver(()=>void pump(),{root});
-  const tree=new MutationObserver(schedule);tree.observe(root,{childList:true,subtree:true});
+  // Thumbnail state changes are already painted. Only library changes need another row pass.
+  const tree=new MutationObserver(changes=>{
+    if(changes?.every(change=>change.target.closest('.library-wave-preview')))return;
+    schedule();
+  });tree.observe(root,{childList:true,subtree:true});
   const workspace=new MutationObserver(schedule);workspace.observe(document.body,{attributes:true,attributeFilter:['data-workspace']});
   const dialogs=new MutationObserver(()=>{
-    if(!['rekordbox','serato-hybrid','traktor-flat'].includes(document.body.dataset.workspace)||document.querySelector('#modal-title').textContent!=='Library columns'||modal.querySelector('[data-preview-column]'))return;
+    if(!supportsPreviews()||document.querySelector('#modal-title').textContent!=='Library columns'||modal.querySelector('[data-preview-column]'))return;
     const settings=modal.querySelector('.settings-grid');if(!settings)return;
     const label=document.createElement('label');label.className='setting';label.textContent='Preview waveform';
     const input=document.createElement('input');input.type='checkbox';input.dataset.previewColumn='';input.checked=enabled;
