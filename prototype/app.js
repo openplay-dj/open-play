@@ -51,7 +51,8 @@ import { analyzeBuffer } from "./analysis.js";
 import { createSlicer } from "./slicer.js";
 import { createCueHolds } from "./holds.js";
 import { createFlipAutomation } from "./flip.js";
-import { crateMembers, descendantIds } from "./library.js";
+import { crateMembers, librarySort, cycleLibrarySort, resetCrateSort } from "./library.js";
+import { installLibraryDrop } from "./library-drop.js";
 import { AudioEngine } from "./engine.js";
 import {
   demoTracks,
@@ -286,17 +287,20 @@ function filtered() {
         .includes(q),
     ),
   );
+  const {sort, sortDir} = librarySort(state);
+  if (!sort) return a;
   return a.sort((a, b) => {
-    const x = a[state.sort],
-      y = b[state.sort];
+    const x = a[sort],
+      y = b[sort];
     return (
       (typeof x === "number"
         ? x - y
-        : String(x || "").localeCompare(String(y || ""))) * state.sortDir
+        : String(x || "").localeCompare(String(y || ""))) * sortDir
     );
   });
 }
 function selectCrate(id){
+  resetCrateSort(state);
   state.crate=id;state.search="";$("#search").value="";renderCrates();renderTracks();
 }
 function renderCrates() {
@@ -336,7 +340,7 @@ function renderCrates() {
       ? '<div class="crate-section">FAVORITES</div>' +
         favorites.map((c) => row(c, 0, true)).join("")
       : "") +
-    '<div class="crate-section">CRATES</div>' +
+    '<div class="crate-section" title="Drop a music folder here to create a crate">CRATES</div>' +
     tree() +
     (state.settings["Show Streaming Services"]
       ? '<div class="crate-section">STREAMING · SIMULATION</div>' +
@@ -369,9 +373,10 @@ function updateStemStatus(track){
 }
 function focusSelectedTrack(){($(`[data-track="${CSS.escape(state.selected)}"]`)||$('#tracks')).focus({preventScroll:true});}
 function renderTracks() {
+  const {manual, sort, sortDir} = librarySort(state);
   const a = filtered();
   if(state.grid) renderArtworkCards($("#tracks"),a.map((t) => `<button class="art-card ${state.selected === t.id ? "active" : ""}" data-track="${t.id}" draggable="true"><div class="art-cover" style="--art:${esc(t.color)}">◉</div><strong>${esc(t.title)}</strong>${stemStatusMarkup(t)}<small>${esc(t.artist)} · ${formatLibraryBPM(t.bpm)} BPM</small></button>`));
-  else renderLibraryRows($("#tracks"), `<th style="width:50px"><button title="File status" aria-label="File status">${uiIcons.file}</button></th>${state.columns.map((c) => `<th><button data-sort="${c}">${{ duration: "LENGTH", title: "SONG" }[c] || c.toUpperCase()} ${state.sort === c ? (state.sortDir === 1 ? uiIcons.up : uiIcons.down) : ""}</button></th>`).join("")}`, state.columns.join(","), a.map((t) => `<tr tabindex="0" draggable="true" data-track="${t.id}" class="${t.id === state.selected ? "selected" : ""}" aria-selected="${t.id === state.selected}"><td class="${t.missing ? "problem" : ""}" title="${t.missing ? "Missing file" : t.locked ? "Beatgrid locked" : "Local audio"}">${t.missing ? uiIcons.warning : t.locked ? uiIcons.locked : uiIcons.music}${stemStatusMarkup(t)}</td>${state.columns.map((c) => `<td title="${esc(analysisFieldHint(t, c))}" class="${c === "key" ? "key" : ""}">${esc(c === "duration" ? time(t.duration) : c === "rating" ? "★".repeat(t.rating) : c === "bpm" ? formatLibraryBPM(t.bpm) : (t[c] ?? "—"))}</td>`).join("")}</tr>`));
+  else renderLibraryRows($("#tracks"), `<th style="width:50px"><button title="File status" aria-label="File status">${uiIcons.file}</button></th>${state.columns.map((c) => `<th aria-sort="${sort === c ? (sortDir === 1 ? 'ascending' : 'descending') : 'none'}"><button data-sort="${c}"${manual ? ' title="Sort ascending, descending, then restore crate order"' : ''}>${{ duration: "LENGTH", title: "SONG" }[c] || c.toUpperCase()} ${sort === c ? (sortDir === 1 ? uiIcons.up : uiIcons.down) : ""}</button></th>`).join("")}`, state.columns.join(","), a.map((t) => `<tr tabindex="0" draggable="true" data-track="${t.id}" class="${t.id === state.selected ? "selected" : ""}" aria-selected="${t.id === state.selected}"><td class="${t.missing ? "problem" : ""}" title="${t.missing ? "Missing file" : t.locked ? "Beatgrid locked" : "Local audio"}">${t.missing ? uiIcons.warning : t.locked ? uiIcons.locked : uiIcons.music}${stemStatusMarkup(t)}</td>${state.columns.map((c) => `<td title="${esc(analysisFieldHint(t, c))}" class="${c === "key" ? "key" : ""}">${esc(c === "duration" ? time(t.duration) : c === "rating" ? "★".repeat(t.rating) : c === "bpm" ? formatLibraryBPM(t.bpm) : (t[c] ?? "—"))}</td>`).join("")}</tr>`));
   if (!a.length)
     $("#tracks").innerHTML =
       '<div class="empty">No tracks here.<br><br>Import local audio, add tracks to this crate, or clear the search.</div>';
@@ -1073,8 +1078,8 @@ async function deckAction(action, index, el, event = {}) {
   renderDecks();
 }
 let importTail=Promise.resolve();
-function importFiles(files){
-  const snapshot=Array.from(files),job=importTail.catch(()=>{}).then(()=>importLocalFiles(snapshot));
+function importFiles(files, options){
+  const snapshot=Array.from(files),job=importTail.catch(()=>{}).then(()=>importLocalFiles(snapshot, options));
   importTail=job;return job;
 }
 async function saveLocalAudio(track,file,bytes){
@@ -1092,10 +1097,10 @@ async function retryLocalAudio(){
   localAudioWarning();
   renderTracks();persist();return savedCount;
 }
-async function importLocalFiles(files) {
+async function importLocalFiles(files, {preserveSelection = false} = {}) {
   if (!files.length) return [];
   const {imported, message} = await importAudioBatch(files, {
-    state, engine, trackById, saveLocalAudio,
+    state, engine, trackById, saveLocalAudio, preserveSelection,
     rejectMetadata(error) {
       sessionStorage.reject(error);
       updateSessionStatus();
@@ -1481,9 +1486,10 @@ document.addEventListener("click", async (e) => {
       return;
     }
     if (el.dataset.sort) {
-      state.sortDir = state.sort === el.dataset.sort ? -state.sortDir : 1;
-      state.sort = el.dataset.sort;
+      const column = el.dataset.sort;
+      cycleLibrarySort(state, column);
       renderTracks();
+      $(`[data-sort="${CSS.escape(column)}"]`)?.focus({preventScroll:true});
       return;
     }
     if (el.dataset.track) {
@@ -1659,69 +1665,11 @@ document.addEventListener("pointerdown",e=>{
 document.addEventListener('pointerup',e=>loopOperation(loopPads.release('pointer:'+e.pointerId)));
 document.addEventListener('pointercancel',e=>loopOperation(loopPads.release('pointer:'+e.pointerId)));
 window.addEventListener('blur',()=>loopOperation(loopPads.releaseAll()));
-document.addEventListener("dragstart", (e) => {
-  const t = e.target.closest("[data-track]");
-  if (t) {
-    e.dataTransfer.setData("text/plain", t.dataset.track);
-    e.dataTransfer.effectAllowed = "copyMove";
-  }
-  const c = e.target.closest("[data-crate]");
-  if (c) {
-    e.dataTransfer.setData("application/x-openplay-crate", c.dataset.crate);
-    e.dataTransfer.effectAllowed = "move";
-  }
-});
-function allowLibraryDrop(e) {
-  if (
-    e.target.closest(
-      "[data-drop-deck],[data-crate],#tracks,[data-sample-drop],[data-scratch-drop]",
-    )
-  ) {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = [...e.dataTransfer.types].includes("application/x-openplay-crate") ? "move" : "copy";
-  }
-}
-// Accept as soon as a pointer enters, including a fast release before the next
-// throttled dragover event.
-document.addEventListener("dragenter", allowLibraryDrop);
-document.addEventListener("dragover", allowLibraryDrop);
-document.addEventListener("drop", (e) => {
-  const deck = e.target.closest("[data-drop-deck]"),
-    crate = e.target.closest("[data-crate]");
-  if (deck || crate || e.target.closest("#tracks")) {
-    e.preventDefault();
-    if (e.dataTransfer.files.length) {
-      importFiles(e.dataTransfer.files);
-      return;
-    }
-    const moved = e.dataTransfer.getData("application/x-openplay-crate");
-    if (moved && crate) {
-      const c = state.crates.find((x) => x.id === moved);
-      if (c && !descendantIds(state.crates, c.id).has(crate.dataset.crate)) {
-        c.parent = crate.dataset.crate;
-        persist();
-        renderCrates();
-        renderTracks();
-      } else notify("A crate cannot be its own descendant.");
-      return;
-    }
-    const id = e.dataTransfer.getData("text/plain");
-    if (deck) load(Number(deck.dataset.dropDeck), id);
-    if (crate) {
-      if (crate.dataset.crate === "stems" && trackById(id)) {
-        void stemCrate.add(trackById(id)).catch(error => notify(error.message));
-        renderTracks();
-        return;
-      }
-      const c = state.crates.find((c) => c.id === crate.dataset.crate);
-      if (c && !c.smart && trackById(id)) {
-        if (!c.tracks.includes(id)) c.tracks.push(id);
-        persist();
-        renderTracks();
-        notify(`Added to ${c.name}`);
-      }
-    }
-  }
+installLibraryDrop({
+  state, engine, load, deckLoadRequests, trackById, importFiles, stemCrate,
+  renderCrates, renderTracks, persist, notify,
+  busy: d => playRequests.has(d) || autoplayRequests.has(d) || instantDouble.pending(d)
+    || deckScratchControls.diagnostics().active.some(g => g.deck === d.index),
 });
 $("#search").oninput = (e) => {
   state.search = e.target.value;

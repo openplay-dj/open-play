@@ -171,10 +171,10 @@ body[data-preview-shell=flat][data-library-focus=true][data-rb-mixer=false].four
 body[data-preview-shell=flat][data-orientation] .rb-cross-controls .crossfader input{width:100%;margin-inline:0;box-sizing:border-box}
 /* Full-track source thumbnails belong to each library row, not a deck. */
 .library-wave-preview{display:none}
-body[data-preview-shell=flat][data-library-waveforms=true] .library-wave-preview{display:table-cell;width:160px;min-width:160px;max-width:160px;padding:0 5px;vertical-align:middle}
-body[data-preview-shell=flat] .library-wave-preview img{display:block;width:150px;height:22px;object-fit:fill;background:var(--dj-semantic-recessed)}
-body[data-preview-shell=flat] .library-wave-preview span{color:var(--dj-semantic-text-muted);white-space:nowrap}
-body[data-preview-shell=flat] .library-wave-preview button{min-height:22px;height:22px;padding:1px 5px;margin-left:3px}
+body:is([data-preview-shell=flat],[data-workspace=serato])[data-library-waveforms=true] .library-wave-preview{display:table-cell;width:160px;min-width:160px;max-width:160px;padding:0 5px;vertical-align:middle}
+body:is([data-preview-shell=flat],[data-workspace=serato]) .library-wave-preview img{display:block;width:150px;height:22px;object-fit:fill;background:var(--dj-semantic-recessed)}
+body:is([data-preview-shell=flat],[data-workspace=serato]) .library-wave-preview span{color:var(--dj-semantic-text-muted);white-space:nowrap}
+body:is([data-preview-shell=flat],[data-workspace=serato]) .library-wave-preview button{min-height:22px;height:22px;padding:1px 5px;margin-left:3px}
 /* Screenshot203: four aligned rotary rows; no FILTER row in this view. */
 /* The two-deck vertical reference has EQ beside trim/CUE/fader, mirrored. */
 /* Native-style monitor knobs beside the centered crossfader. */

@@ -118,7 +118,13 @@ export function validateSavedState(data){
   safeJSON(data);check(object(data),'saved session');const result={...data};
   if(data.deckSession!==undefined)validateDeckSession(data.deckSession);
   if(data.crates!==undefined)result.crates=crates(data.crates);
-  if(data.settings!==undefined)result.settings=validateSettings(data.settings);
+  if(data.settings!==undefined){
+    result.settings=validateSettings(data.settings);
+    // Session-only layout lives outside the Setup form. Ignore obsolete values.
+    const layout=data.settings['Workspace Layout'];
+    if(['serato','traktor','hybrid','traktor-flat','serato-hybrid','rekordbox'].includes(layout))
+      result.settings['Workspace Layout']=layout;
+  }
   for(const key of ['tags','localTags'])if(data[key]!==undefined){check(object(data[key]),key);result[key]=Object.fromEntries(Object.entries(data[key]).map(([id,tag])=>[id,validateMetadata(tag,key==='tags'?demoTracks.find(t=>t.id===id):undefined)]));}
   if(data.prepare!==undefined)check(list(string)(data.prepare),'prepare');
   if(data.history!==undefined)historyEvents(data.history);

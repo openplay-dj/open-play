@@ -57,7 +57,7 @@ export async function importAudioBatch(files, context) {
     const track = admitTrack(candidate, context);
     if (await context.saveLocalAudio(track, file, bytes)) saved++;
     imported.push(track);
-    context.state.selected = track.id;
+    if (!context.preserveSelection) context.state.selected = track.id;
   }
   context.state.localAudio.lastImportFailures = failures;
   const counts = [`${imported.length} imported`, `${saved} saved locally`];

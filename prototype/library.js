@@ -87,5 +87,29 @@ export function crateMembers(crate, tracks, crates, includeChildren = false) {
         for (const track of child.tracks) members.add(track);
     }
   }
-  return tracks.filter((t) => members.has(t.id));
+  const available = new Map();
+  for (const track of tracks)
+    if (members.has(track.id)) available.set(track.id, track);
+  return Array.from(members, (id) => available.get(id)).filter(Boolean);
+}
+
+// Column sorting in a manual crate is temporary. Keep the library sort and
+// the saved track sequence intact so switching views never rewrites either.
+export function librarySort(state) {
+  const manual = state.crates.some((c) => c.id === state.crate && !c.smart);
+  if (!manual) return { manual, sort: state.sort, sortDir: state.sortDir };
+  const order = state.crateSort?.id === state.crate ? state.crateSort : null;
+  return { manual, sort: order?.sort ?? null, sortDir: order?.sortDir ?? 1 };
+}
+
+export function resetCrateSort(state) {
+  state.crateSort = null;
+}
+
+export function cycleLibrarySort(state, column) {
+  const { manual, sort, sortDir } = librarySort(state);
+  if (manual && sort === column && sortDir === -1) return resetCrateSort(state);
+  const next = { sort: column, sortDir: sort === column ? -sortDir : 1 };
+  if (manual) state.crateSort = { id: state.crate, ...next };
+  else Object.assign(state, next);
 }
