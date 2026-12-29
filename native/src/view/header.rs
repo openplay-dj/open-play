@@ -2,22 +2,24 @@ use super::*;
 pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     let (x, y, end) = (rect.left() + 16., rect.top(), rect.right());
     let compact = rect.width() < 1080.;
-    let mode_width = if compact { 57. } else { 67. };
-    let mode_x = x + if compact { 113. } else { 126. };
-    let zoom_x = x + if compact { 239. } else { 282. };
-    let phase_x = zoom_x + if compact { 101. } else { 111. };
+    let mode_width = if compact { 57. } else { 61. };
+    let mode_x = x + if compact { 84. } else { 126. };
+    let zoom_x = x + if compact { 239. } else { 294. };
+    let phase_x = zoom_x + 101.;
     let master_x = end - if compact { 276. } else { 303. };
     ui.painter().rect_filled(rect, 0., PANEL);
-    for (i, h) in [8., 15., 21., 13., 6.].into_iter().enumerate() {
-        ui.painter()
-            .rect_filled(r(x + i as f32 * 4., y + 22. - h / 2., 2.5, h), 1., ON);
+    if !compact {
+        for (i, h) in [8., 15., 21., 13., 6.].into_iter().enumerate() {
+            ui.painter()
+                .rect_filled(r(x + i as f32 * 4., y + 22. - h / 2., 2.5, h), 1., ON);
+        }
     }
     text(
         ui,
-        pos2(x + 28., y + 21.),
+        pos2(x + if compact { 0. } else { 28. }, y + 21.),
         Align2::LEFT_CENTER,
         "openplay",
-        19.,
+        if compact { 17. } else { 19. },
         INK,
     );
     for (i, n) in [2, 4].into_iter().enumerate() {
@@ -40,6 +42,14 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
             app.set_count(n);
         }
     }
+    direction(
+        ui,
+        app,
+        Rect::from_center_size(
+            pos2(zoom_x - if compact { 18. } else { 22. }, y + 22.),
+            vec2(30., 28.),
+        ),
+    );
     if button(ui, r(zoom_x, y + 8., 27., 28.), "out", "−", INK, CTRL).clicked() {
         app.zoom = (app.zoom * 2.).min(16.);
     }
@@ -139,5 +149,63 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
         && ui.input(|i| i.pointer.primary_pressed());
     if pressed || (pause.clicked() && !pointer_click) {
         app.stop_all();
+    }
+}
+
+fn direction(ui: &mut Ui, app: &mut Studio, area: Rect) {
+    let vertical = app.library.vertical_waves;
+    let response = ui.interact(area, ui.id().with("wave direction"), Sense::click());
+    response.widget_info(|| {
+        WidgetInfo::selected(
+            WidgetType::Button,
+            response.enabled(),
+            vertical,
+            "Vertical waveforms",
+        )
+    });
+    let p = ui.painter();
+    p.rect_filled(
+        area,
+        3.,
+        if vertical {
+            BLUE
+        } else if response.hovered() {
+            HOVER
+        } else {
+            CTRL
+        },
+    );
+    if response.has_focus() {
+        p.rect_stroke(area, 3., (1.5, INK), StrokeKind::Inside);
+    }
+    let center = area.center();
+    let point = |time: f32, cross: f32| {
+        center
+            + if vertical {
+                vec2(cross, time)
+            } else {
+                vec2(time, cross)
+            }
+    };
+    for offset in [-5., 5.] {
+        for (i, h) in [1., 2., 3.5, 1.5, 2.5, 1., 3., 1., 2.]
+            .into_iter()
+            .enumerate()
+        {
+            let t = (i as f32 - 4.) * 2.;
+            p.line_segment([point(t, offset - h), point(t, offset + h)], (1.25, INK));
+        }
+    }
+    if response
+        .on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_text(if vertical {
+            "Vertical waveforms · Switch to horizontal"
+        } else {
+            "Horizontal waveforms · Switch to vertical"
+        })
+        .clicked()
+    {
+        app.library.vertical_waves = !vertical;
+        app.mark_settings_dirty();
     }
 }

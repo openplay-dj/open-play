@@ -194,3 +194,74 @@ fn scratch_tempo_circle_still_clicks_and_rotates_two_deck() {
     std::fs::remove_file(path).unwrap();
     std::fs::remove_file(file).unwrap();
 }
+
+#[test]
+fn orientation_vertical_drag_and_keys_release_on_axis_change() {
+    let path = std::env::temp_dir().join(format!(
+        "openplay-vertical-scratch-{}.wav",
+        std::process::id()
+    ));
+    std::fs::write(&path, fixture_wav()).unwrap();
+    let mut app = Studio::new(4, None, false).unwrap();
+    app.import(vec![path.clone(); 4], true);
+    settle(&mut app);
+    std::fs::remove_file(path).unwrap();
+    app.library.vertical_waves = true;
+    app.audio.edit(|e| e.decks[3].seek(0.5));
+    let ctx = Context::default();
+    style(&ctx);
+    let mut now = 0.;
+    let mut frame = |app: &mut Studio, events| {
+        now += 0.02;
+        let _ = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360., 900.))),
+                time: Some(now),
+                focused: true,
+                events,
+                ..Default::default()
+            },
+            |ctx| app.draw(ctx),
+        );
+    };
+    let begin = pos2(1180., 145.);
+    let side = begin + vec2(45., 0.);
+    let position = |app: &Studio| app.audio.edit(|e| e.decks[3].display_position());
+    frame(&mut app, vec![]);
+    frame(&mut app, pointer(begin, true, Modifiers::SHIFT));
+    assert!(app.scratch.active(3));
+    frame(&mut app, vec![Event::PointerMoved(side)]);
+    assert_eq!(position(&app), 40000.);
+    frame(
+        &mut app,
+        pointer(side - vec2(0., 48.), false, Modifiers::NONE),
+    );
+    let moved = position(&app);
+    assert!(!app.scratch.active(3));
+    let height = (900. - 46.) * 0.235 - 2.;
+    assert!(
+        (moved - (5. + 48. * 0.4 / height) * 8000.).abs() < 1.,
+        "{moved}"
+    );
+    frame(&mut app, vec![]);
+    frame(&mut app, key(Key::ArrowDown, true));
+    assert!(app.scratch.active(3));
+    frame(&mut app, vec![]);
+    frame(&mut app, key(Key::ArrowDown, false));
+    assert!(position(&app) > moved);
+    assert!(!app.scratch.active(3));
+    frame(&mut app, pointer(begin, true, Modifiers::NONE));
+    assert!(app.scratch.active(3));
+    let before = position(&app);
+    app.library.vertical_waves = false;
+    frame(
+        &mut app,
+        pointer(begin + vec2(70., 20.), false, Modifiers::NONE),
+    );
+    assert!(!app.scratch.active(3));
+    assert_eq!(position(&app), before);
+    assert!(
+        app.audio
+            .edit(|e| e.decks.iter().all(|d| !d.playing && !d.scratching()))
+    );
+}

@@ -3,6 +3,7 @@ mod browser;
 mod controls;
 mod decks;
 mod header;
+mod lanes;
 mod mixer;
 mod monitor;
 mod performance;
@@ -92,18 +93,7 @@ macro_rules! timed {
 fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     let (x, y, w, h) = (rect.left(), rect.top(), rect.width(), rect.height());
     let lanes_h = (h * 0.235).clamp(150., 300.);
-    let lane_h = lanes_h / app.count as f32;
-    timed!(lanes, {
-        for d in 0..app.count {
-            let mut lane = r(x, y + d as f32 * lane_h, w, lane_h - 1.);
-            if app.phase && s.decks.iter().any(|ch| ch.track.is_some()) {
-                phase::draw(ui, s, d, lane.with_min_x(lane.right() - 180.));
-                lane.max.x -= 180.;
-            }
-            decks::lane(ui, lane, d, &s.decks[d], app.zoom, &mut app.lanes[d]);
-            scratch::lane(ui, app, lane, d, &s.decks[d]);
-        }
-    });
+    timed!(lanes, lanes::draw(ui, app, r(x, y, w, lanes_h), s));
     let deck_y = y + lanes_h + 3.;
     let board_h = (h * 0.44).clamp(if app.count == 4 { 282. } else { 246. }, 392.);
     let middle = if app.count == 4 { 224. } else { 134. };

@@ -1,5 +1,8 @@
 use super::*;
+use crate::wave::Lane;
+mod input;
 mod platter;
+use input::{pointer, pointer_state};
 pub(super) use platter::dial;
 
 #[derive(Default)]
@@ -16,8 +19,26 @@ struct Hold {
 
 enum Source {
     Rotary(platter::Spin),
-    Pointer { anchor: f64, x: f32, scale: f64 },
-    Key { id: Id, key: Key },
+    Pointer {
+        anchor: f64,
+        origin: Pos2,
+        scale: f64,
+        vertical: bool,
+    },
+    Key {
+        id: Id,
+        key: Key,
+        vertical: bool,
+    },
+}
+
+impl Source {
+    fn stale_axis(&self, current: bool) -> bool {
+        match self {
+            Self::Pointer { vertical, .. } | Self::Key { vertical, .. } => *vertical != current,
+            Self::Rotary(_) => false,
+        }
+    }
 }
 
 impl Gesture {
@@ -34,8 +55,8 @@ impl Gesture {
 
 fn direction(key: Key) -> f64 {
     match key {
-        Key::ArrowLeft => -1.,
-        Key::ArrowRight => 1.,
+        Key::ArrowLeft | Key::ArrowUp => -1.,
+        Key::ArrowRight | Key::ArrowDown => 1.,
         _ => 0.,
     }
 }
@@ -48,15 +69,22 @@ impl Hold {
             return None;
         }
         let (position, released) = match self.source {
-            Source::Pointer { anchor, x, scale } => {
+            Source::Pointer {
+                anchor,
+                origin,
+                scale,
+                vertical,
+            } => {
                 let (pos, released) = pointer(ctx)?;
-                (anchor + f64::from(x - pos.x) * scale, released)
+                let delta = origin - pos;
+                let offset = if vertical { delta.y } else { delta.x };
+                (anchor + f64::from(offset) * scale, released)
             }
             Source::Rotary(ref mut spin) => {
                 let (pos, released) = pointer(ctx)?;
                 (self.position + spin.turn(pos), released)
             }
-            Source::Key { id, key } => {
+            Source::Key { id, key, .. } => {
                 if dt > 0.120
                     || !ctx.memory(|m| m.has_focus(id))
                     || !ctx.input(|i| i.key_down(key) && !i.key_released(key))
@@ -83,6 +111,7 @@ pub(super) fn release_stale(ctx: &Context, app: &mut Studio) {
         return;
     }
     if d < app.count
+        && !hold.source.stale_axis(app.library.vertical_waves)
         && app.pending[d].is_none()
         && !app.held[d]
         && app.restore_summary().is_none()
@@ -100,54 +129,20 @@ pub(super) fn release_stale(ctx: &Context, app: &mut Studio) {
     ctx.request_repaint();
 }
 
-fn pointer_state(response: &Response, span: f64) -> Option<Source> {
-    let focused = response.has_focus();
-    let pointer = response.is_pointer_button_down_on();
-    let rect = response.rect;
-    response.ctx.input(|i| {
-        if i.events.iter().any(|e| matches!(e, Event::Ime(_))) {
-            return None;
-        }
-        i.events.iter().find_map(|e| match *e {
-            Event::PointerButton {
-                button: PointerButton::Primary,
-                pressed: true,
-                modifiers,
-                pos,
-            } if pointer
-                && rect.contains(pos)
-                && i.pointer.primary_down()
-                && !modifiers.command
-                && !modifiers.ctrl
-                && !modifiers.alt
-                && !modifiers.mac_cmd =>
-            {
-                Some(Source::Pointer {
-                    anchor: 0.,
-                    x: pos.x,
-                    scale: span / f64::from(rect.width()) * if modifiers.shift { 0.1 } else { 1. },
-                })
-            }
-            Event::Key {
-                key: key @ (Key::ArrowLeft | Key::ArrowRight | Key::Space | Key::Enter),
-                modifiers,
-                pressed: true,
-                repeat: false,
-                ..
-            } if focused && modifiers.is_none() && i.key_down(key) => Some(Source::Key {
-                id: response.id,
-                key,
-            }),
-            _ => None,
-        })
-    })
-}
-
-pub(super) fn lane(ui: &mut Ui, app: &mut Studio, area: Rect, d: usize, state: &Channel) {
+pub(super) fn lane(ui: &mut Ui, app: &mut Studio, lane: Lane, d: usize, state: &Channel) {
     let Some(track) = &state.track else { return };
-    let rect = area.shrink2(vec2(42., 1.));
+    let rect = lane.rect;
+    // The header can switch axes later in the same frame as release_stale.
+    if app
+        .scratch
+        .0
+        .as_ref()
+        .is_some_and(|h| h.deck == d && h.source.stale_axis(lane.vertical))
+    {
+        app.end_scratch(d);
+    }
     if !ui.is_enabled()
-        || rect.width() <= 0.
+        || !rect.is_positive()
         || app.pending[d].is_some()
         || app.held[d]
         || app.restore_summary().is_some()
@@ -158,8 +153,15 @@ pub(super) fn lane(ui: &mut Ui, app: &mut Studio, area: Rect, d: usize, state: &
     let response = ui.interact(rect, id, Sense::click_and_drag());
     response.widget_info(|| {
         let deck = NAMES[d];
-        let name=format!("Deck {deck} scratch waveform. Hold Left or Right to move, Space or Enter to hold still.");
-        WidgetInfo::labeled(WidgetType::Button,true,name)
+        let arrows = if lane.vertical {
+            "Up or Down"
+        } else {
+            "Left or Right"
+        };
+        let name = format!(
+            "Deck {deck} scratch waveform. Hold {arrows} to move, Space or Enter to hold still."
+        );
+        WidgetInfo::labeled(WidgetType::Button, true, name)
     });
     if response.has_focus() {
         ui.memory_mut(|m| {
@@ -167,13 +169,14 @@ pub(super) fn lane(ui: &mut Ui, app: &mut Studio, area: Rect, d: usize, state: &
                 id,
                 EventFilter {
                     horizontal_arrows: true,
+                    vertical_arrows: lane.vertical,
                     ..Default::default()
                 },
             )
         });
     }
     if app.scratch.0.is_none() && ui.input(|i| i.focused && !i.key_pressed(Key::Escape)) {
-        let source = pointer_state(&response, app.zoom * state.rate * (1. + state.bend));
+        let source = pointer_state(&response, lane, app.zoom * state.rate * (1. + state.bend));
         if let Some(mut source) = source
             && let Some(position) = app.begin_scratch(d)
         {
@@ -211,31 +214,13 @@ pub(super) fn lane(ui: &mut Ui, app: &mut Studio, area: Rect, d: usize, state: &
         response.on_hover_cursor(CursorIcon::Grabbing);
     } else {
         response.on_hover_cursor(CursorIcon::Grab)
-            .on_hover_text("Drag left to advance or right to rewind · Shift for fine movement · ←/→ to scratch · Space to hold · Esc to release");
+            .on_hover_text(if lane.vertical {
+                "Drag up to advance or down to rewind · Shift for fine movement · ↑/← earlier · ↓/→ later · Space to hold · Esc to release"
+            }else{
+                "Drag left to advance or right to rewind · Shift for fine movement · ←/→ to scratch · Space to hold · Esc to release"
+            });
     }
 }
 
 #[cfg(test)]
 mod tests;
-
-fn pointer(ctx: &Context) -> Option<(Pos2, bool)> {
-    ctx.input(|i| {
-        // A pointer-up can be the only event carrying the final displacement.
-        let release = i.events.iter().find_map(|e| match e {
-            Event::PointerButton {
-                button: PointerButton::Primary,
-                pressed: false,
-                pos,
-                ..
-            } => Some(*pos),
-            _ => None,
-        });
-        let pos = release.or_else(|| i.pointer.interact_pos())?;
-        if !pos.is_finite()
-            || (release.is_none() && (!i.pointer.primary_down() || i.pointer.hover_pos().is_none()))
-        {
-            return None;
-        }
-        Some((pos, release.is_some()))
-    })
-}

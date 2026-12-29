@@ -3,52 +3,6 @@ use super::{Channel, controls::*};
 use crate::{engine::Deck, studio::Studio, wave};
 use eframe::egui::*;
 
-pub fn lane(ui: &Ui, area: Rect, d: usize, state: &Channel, zoom: f64, scroll: &mut wave::Scroll) {
-    let p = ui.painter();
-    let draw = area.shrink2(vec2(42., 1.));
-    p.rect_filled(area, 0., Color32::BLACK);
-    if let Some(track) = &state.track {
-        scroll.draw(
-            p,
-            draw,
-            track,
-            state.position,
-            zoom * (state.rate * (1. + state.bend)),
-            !state.playing,
-        );
-        super::timing::ticks(p, draw, state, track, zoom);
-    } else {
-        p.hline(draw.x_range(), draw.center().y, (1., CTRL));
-        p.vline(draw.center().x, draw.y_range(), (1., HOVER));
-    }
-    let color = CHANNEL[d];
-    super::pitch::lane_label(ui, area, d, state);
-    let badge = if state.censoring {
-        "CNS"
-    } else if state.slip_reverse || state.slip_loop {
-        "SLIP"
-    } else if state.reverse {
-        "REV"
-    } else {
-        ""
-    };
-    if !badge.is_empty() {
-        text(
-            ui,
-            area.right_center() + vec2(-19., 6.),
-            Align2::CENTER_CENTER,
-            badge,
-            12.,
-            GOLD,
-        );
-    }
-    p.circle_filled(
-        area.right_center() - vec2(19., if badge.is_empty() { 0. } else { 7. }),
-        3.,
-        if state.playing { color } else { CTRL },
-    );
-}
-
 fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rect) -> Rect {
     let x = strip.left();
     let y = strip.center().y;

@@ -1,4 +1,4 @@
-use super::{Context, Duration, Instant, Studio, click, frame, view};
+use super::{Context, Duration, Instant, Studio, click, egui, frame, view};
 use std::{sync::Arc, thread::sleep};
 
 #[test]
@@ -47,7 +47,7 @@ fn muted_four_deck_replacement() {
         .shapes
         .iter()
         .filter_map(|item| match &item.shape {
-            eframe::egui::Shape::Text(t) => Some(t.galley.text()),
+            egui::Shape::Text(t) => Some(t.galley.text()),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -111,15 +111,36 @@ fn muted_four_deck_replacement() {
     let mut worst = Duration::ZERO;
     let mut stages = Default::default();
     let mut previous = start;
+    let switch = std::env::var_os("OPEN_PLAY_SWITCH_LANES").is_some();
     while app.busy() {
+        let n = times.len();
+        let events = if switch && n < 2 {
+            let pos = egui::pos2(288., 22.);
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: n == 0,
+                    modifiers: Default::default(),
+                },
+            ]
+        } else {
+            vec![]
+        };
         super::cost::take();
         let cpu = super::cost::cpu_time();
         let now = Instant::now();
-        let output = frame(&mut app, &ctx, vec![]);
+        let output = frame(&mut app, &ctx, events);
         let ui = now.elapsed();
         let mesh = ctx.tessellate(output.shapes, output.pixels_per_point);
         let total = now.elapsed();
         times.push(total);
+        if switch && n == 1 {
+            assert_eq!(app.pending[3], Some(0), "D finished before the lane switch");
+            assert!(app.library.vertical_waves);
+            println!("Horizontal to vertical during D decode: {total:?}");
+        }
         if total > worst {
             worst = total;
             let used = cpu

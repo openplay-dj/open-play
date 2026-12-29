@@ -7,45 +7,99 @@ use crate::{
 use eframe::egui::*;
 pub(crate) use review::DriftCheck;
 
-pub(super) fn ticks(p: &Painter, rect: Rect, s: &Channel, t: &Track, zoom: f64) {
-    let Some(grid) = &s.grid else { return };
-    let span = zoom * t.rate as f64 * s.rate * (1. + s.bend);
+pub(super) fn ticks(p: &Painter, lane: crate::wave::Lane, s: &Channel, t: &Track, seconds: f64) {
+    let rect = lane.rect;
+    let p = p.with_clip_rect(rect);
+    let span = seconds * f64::from(t.rate);
     if !span.is_finite() || span <= 0. {
         return;
     }
     let start = s.position - span * 0.5;
-    let first = grid.beat_at(start.max(0.)).ceil() as i64;
-    let p = p.with_clip_rect(rect);
-    // Wide pitch ranges can put more than 128 beats inside a 16-second lane.
-    let last = grid
-        .beat_at((start + span).min(t.samples.len() as f64))
-        .floor() as i64;
-    for beat in first..=last {
-        let frame = grid.frame_at(beat as f64);
-        if frame >= t.samples.len() as f64 || frame > start + span {
-            break;
-        }
-        let x = rect.left() + ((frame - start) / span) as f32 * rect.width();
-        let strong = beat % 4 == 0;
-        p.vline(
-            x,
-            rect.y_range(),
-            (1., Color32::from_white_alpha(if strong { 125 } else { 55 })),
+    let length = lane.along();
+    let point = |time: f32, cross: f32| {
+        rect.min
+            + if lane.vertical {
+                vec2(cross, time)
+            } else {
+                vec2(time, cross)
+            }
+    };
+    let cross = if lane.vertical {
+        rect.width()
+    } else {
+        rect.height()
+    };
+    let at = |frame: f64| ((frame - start) / span) as f32 * length;
+    let rule = |time: f32, size: f32, stroke: (f32, Color32)| {
+        p.line_segment([point(time, 0.), point(time, size)], stroke);
+    };
+    let caption = |pos: Pos2, label: String| {
+        let text = p.layout_no_wrap(label, FontId::proportional(11.), INK);
+        p.rect_filled(
+            Rect::from_min_size(pos, text.size()).expand(1.),
+            1.,
+            Color32::BLACK,
         );
-        p.vline(
-            x,
-            rect.top()..=rect.top() + if strong { 10. } else { 5. },
-            (if strong { 2. } else { 1. }, INK),
-        );
-    }
-    for frame in grid.marker_frames() {
-        if (start..=start + span).contains(&frame) {
-            let x = rect.left() + ((frame - start) / span) as f32 * rect.width();
-            p.vline(x, rect.y_range(), (2., GOLD));
-            p.circle_filled(pos2(x, rect.top() + 5.), 4., GOLD);
+        p.galley(pos, text, INK);
+    };
+    let now = length * 0.5;
+    if let Some(grid) = &s.grid {
+        let first = grid.beat_at(start.max(0.)).ceil() as i64;
+        let last = grid
+            .beat_at((start + span).min(t.samples.len() as f64))
+            .floor() as i64;
+        let mut previous = f32::NEG_INFINITY;
+        for beat in first..=last {
+            let frame = grid.frame_at(beat as f64);
+            if frame >= t.samples.len() as f64 || frame > start + span {
+                break;
+            }
+            let time = at(frame);
+            let strong = beat % 4 == 0;
+            rule(
+                time,
+                cross,
+                (1., Color32::from_white_alpha(if strong { 125 } else { 55 })),
+            );
+            rule(
+                time,
+                if strong { 10. } else { 5. },
+                (if strong { 2. } else { 1. }, INK),
+            );
+            if !strong || beat < 0 || time - previous < 42. {
+                continue;
+            }
+            let origin = if lane.vertical {
+                if time < 16. || (time - now).abs() < 17. {
+                    continue;
+                }
+                point(time - 15., 3.)
+            } else {
+                if time > length - 36. || (time - now).abs() < 38. {
+                    continue;
+                }
+                point(time + 4., 1.)
+            };
+            caption(origin, (beat / 4 + 1).to_string());
+            previous = time;
+        }
+        for frame in grid.marker_frames() {
+            if (start..=start + span).contains(&frame) {
+                let time = at(frame);
+                rule(time, cross, (2., GOLD));
+                p.circle_filled(point(time, 5.), 4., GOLD);
+            }
         }
     }
-    p.vline(rect.center().x, rect.y_range(), (2., Color32::WHITE));
+    rule(now, cross, (2., Color32::WHITE));
+    caption(
+        if lane.vertical {
+            point(now - 15., 3.)
+        } else {
+            point(now + 4., 1.)
+        },
+        "NOW".into(),
+    );
 }
 
 pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &Snapshot, body: Rect) {

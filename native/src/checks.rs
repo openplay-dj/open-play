@@ -17,6 +17,7 @@ mod interruption;
 mod library_mix;
 mod midi;
 mod navigation;
+mod orientation;
 mod ownership;
 mod pad_keys;
 mod pitch_controls;

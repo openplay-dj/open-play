@@ -84,23 +84,30 @@ fn bars(rect: Rect, bins: &[[f32; 3]]) -> Shape {
     let count = (rect.width().ceil() as usize).clamp(1, bins.len());
     let energy = |b: &[f32; 3]| b.iter().map(|v| v.powi(4)).sum::<f32>();
     let reference = bins.iter().map(energy).fold(0.04, f32::max).sqrt();
-    column_shape(rect, count, |i| {
-        let slice = &bins[i * bins.len() / count..(i + 1) * bins.len() / count];
-        // Undo the stored sqrt(RMS) compression before combining bins.
-        let mut bands = [0.; 3];
-        let mut peak = 0.0_f32;
-        for bin in slice {
-            peak = peak.max(energy(bin));
-            for j in 0..3 {
-                bands[j] += bin[j].powi(4);
+    column_shape(
+        Lane {
+            rect,
+            vertical: false,
+        },
+        count,
+        |i| {
+            let slice = &bins[i * bins.len() / count..(i + 1) * bins.len() / count];
+            // Undo the stored sqrt(RMS) compression before combining bins.
+            let mut bands = [0.; 3];
+            let mut peak = 0.0_f32;
+            for bin in slice {
+                peak = peak.max(energy(bin));
+                for j in 0..3 {
+                    bands[j] += bin[j].powi(4);
+                }
             }
-        }
-        let rms = (bands.iter().sum::<f32>() / slice.len() as f32).sqrt();
-        let level = ((0.8 * rms + 0.2 * peak.sqrt()) / reference).min(1.);
-        // Expand the small level differences in heavily limited tracks.
-        let height = 0.84 * (0.18 * level + 0.82 * level.powf(2.4));
-        (height, bands.map(f32::sqrt))
-    })
+            let rms = (bands.iter().sum::<f32>() / slice.len() as f32).sqrt();
+            let level = ((0.8 * rms + 0.2 * peak.sqrt()) / reference).min(1.);
+            // Expand the small level differences in heavily limited tracks.
+            let height = 0.84 * (0.18 * level + 0.82 * level.powf(2.4));
+            (height, bands.map(f32::sqrt))
+        },
+    )
 }
 
 #[test]

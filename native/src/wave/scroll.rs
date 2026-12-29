@@ -14,7 +14,7 @@ pub struct Scroll {
     track: Weak<Track>,
     step: f64,
     slots: Vec<Column>,
-    paused: Option<(i64, Rect, Shape)>,
+    paused: Option<(i64, Lane, Shape)>,
 }
 
 impl Scroll {
@@ -50,42 +50,47 @@ impl Scroll {
     pub fn draw(
         &mut self,
         p: &Painter,
-        rect: Rect,
+        lane: Lane,
         track: &Arc<Track>,
         position: f64,
         source_seconds: f64,
         paused: bool,
     ) {
+        let rect = lane.rect;
         let Some(p) = background(p, rect) else { return };
         let span = source_seconds * track.rate as f64;
         if !track.samples.is_empty() && span.is_finite() && span > 0. && position.is_finite() {
             let max = (span.floor() as usize).clamp(1, 2048);
-            let count = ((rect.width() * p.pixels_per_point()).ceil() as usize).clamp(1, max);
+            let count = ((lane.along() * p.pixels_per_point()).ceil() as usize).clamp(1, max);
             self.prepare(track, span, count);
             let start = position - span / 2.;
             let first = (start / self.step).floor() as i64;
             let n = self.slots.len();
-            let scale = rect.width() as f64 / span;
-            let mut area = rect;
-            area.min.x += ((first as f64 * self.step - start) * scale) as f32;
-            area.max.x = area.min.x + (n as f64 * self.step * scale) as f32;
+            let scale = lane.along() as f64 / span;
+            let mut area = lane;
+            let axis = usize::from(lane.vertical);
+            area.rect.min[axis] += ((first as f64 * self.step - start) * scale) as f32;
+            area.rect.max[axis] = area.rect.min[axis] + (n as f64 * self.step * scale) as f32;
             // Other decks keep repainting while this one waits for a load.
             // Reuse only the projected mesh. Ticks and playhead remain live.
-            if !paused {
-                self.paused = None;
-                columns(&p, area, n, |i| self.read(track, first + i as i64));
-            } else if let Some((index, bounds, shape)) = &self.paused
+            if paused
+                && let Some((index, bounds, shape)) = &self.paused
                 && first == *index
                 && area == *bounds
             {
                 p.add(shape.clone());
             } else {
                 let shape = column_shape(area, n, |i| self.read(track, first + i as i64));
-                self.paused = Some((first, area, shape.clone()));
+                self.paused = paused.then(|| (first, area, shape.clone()));
                 p.add(shape);
             }
         }
-        playhead(&p, rect, rect.center().x);
+        if lane.vertical {
+            p.hline(rect.x_range(), rect.center().y, (3., Color32::BLACK));
+            p.hline(rect.x_range(), rect.center().y, (1.5, Color32::WHITE));
+        } else {
+            playhead(&p, rect, rect.center().x);
+        }
     }
 }
 
@@ -113,7 +118,17 @@ fn paused_lane_reuses_mesh_until_seek_resize_replacement_or_play() {
     let mut draw = |track: &Arc<Track>, pos, rect, paused| {
         let output = ctx.run(Default::default(), |ctx| {
             let p = ctx.layer_painter(LayerId::background());
-            cache.draw(&p, rect, track, pos, 1000. / 44100., paused);
+            cache.draw(
+                &p,
+                Lane {
+                    rect,
+                    vertical: false,
+                },
+                track,
+                pos,
+                1000. / 44100.,
+                paused,
+            );
         });
         output
             .shapes
@@ -139,6 +154,50 @@ fn paused_lane_reuses_mesh_until_seek_resize_replacement_or_play() {
     assert!(next.calc_bounds().left() > resized.calc_bounds().left());
     assert!(!Arc::ptr_eq(&next, &draw(&replacement, 600., wider, false)));
     assert!(cache.paused.is_none());
+}
+
+#[test]
+fn orientation_projects_impulse_down_and_reuses_only_matching_paused_mesh() {
+    use eframe::egui::{Context, LayerId, vec2};
+
+    let ctx = Context::default();
+    let mut cache = Scroll::default();
+    let track = impulse(317);
+    let rect = Rect::from_min_size(pos2(10., 20.), vec2(100., 100.));
+    let mut draw = |vertical, position| {
+        let output = ctx.run(Default::default(), |ctx| {
+            let p = ctx.layer_painter(LayerId::background());
+            cache.draw(
+                &p,
+                Lane { rect, vertical },
+                &track,
+                position,
+                1000. / 44100.,
+                true,
+            );
+        });
+        output
+            .shapes
+            .into_iter()
+            .find_map(|s| match s.shape {
+                Shape::Mesh(mesh) => Some(mesh),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let horizontal = draw(false, 500.);
+    let vertical = draw(true, 500.);
+    assert!(!Arc::ptr_eq(&horizontal, &vertical));
+    assert!(Arc::ptr_eq(&vertical, &draw(true, 500.)));
+    let across = horizontal.calc_bounds();
+    let down = vertical.calc_bounds();
+    assert!(across.x_range().contains(41.7));
+    assert!(down.y_range().contains(51.7));
+    assert_eq!(down.center().x, rect.center().x);
+    assert_eq!(across.width(), down.height());
+    assert!(down.width() > down.height());
+    assert!(draw(true, 600.).calc_bounds().y_range().contains(41.7));
+    assert_eq!(draw(false, 500.).calc_bounds(), across);
 }
 
 #[test]
