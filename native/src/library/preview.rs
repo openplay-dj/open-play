@@ -1,4 +1,5 @@
 use serde::{Deserialize, Deserializer, Serializer};
+use std::sync::Arc;
 
 pub fn serialize<S: Serializer>(bins: &[[f32; 3]], serializer: S) -> Result<S::Ok, S::Error> {
     serializer.collect_seq(
@@ -7,7 +8,7 @@ pub fn serialize<S: Serializer>(bins: &[[f32; 3]], serializer: S) -> Result<S::O
     )
 }
 
-pub fn deserialize<'de, D: Deserializer<'de>>(reader: D) -> Result<Vec<[f32; 3]>, D::Error> {
+pub fn deserialize<'de, D: Deserializer<'de>>(reader: D) -> Result<Arc<[[f32; 3]]>, D::Error> {
     let bins = Vec::<[u8; 3]>::deserialize(reader)?;
     if bins.len() > super::BINS {
         return Err(serde::de::Error::custom("Oversized library preview"));

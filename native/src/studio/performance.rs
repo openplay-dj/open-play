@@ -60,10 +60,13 @@ impl Studio {
             e.transport_changed();
             Ok::<_, String>(retired)
         });
-        if let Err(e) = result {
-            self.message = e;
-            return;
-        }
+        self.unloaded = match result {
+            Ok(t) => t,
+            Err(e) => {
+                self.message = e;
+                return;
+            }
+        };
         self.session_unloaded(d);
         self.loaded[d] = None;
         self.pending[d] = None;

@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, Write};
 use std::path::{self, Path, PathBuf};
+use std::sync::Arc;
 
 mod crates;
 pub use crates::Crate;
@@ -15,7 +16,7 @@ const BINS: usize = 240;
 pub struct Row {
     pub path: PathBuf,
     #[serde(with = "preview")]
-    pub overview: Vec<[f32; 3]>,
+    pub overview: Arc<[[f32; 3]]>,
     pub seconds: f64,
     #[serde(default)]
     pub bpm: Option<f64>,
@@ -41,7 +42,7 @@ pub struct Library {
     #[serde(skip)]
     file: Option<PathBuf>,
     #[serde(skip)]
-    by_path: HashMap<PathBuf, usize>,
+    by_path: Arc<HashMap<PathBuf, usize>>,
 }
 
 impl Library {
@@ -52,7 +53,7 @@ impl Library {
             session: Default::default(),
             crates: Vec::new(),
             file: None,
-            by_path: HashMap::new(),
+            by_path: Arc::default(),
         };
         if let Some(path) = &file {
             match File::open(path) {
@@ -63,6 +64,7 @@ impl Library {
                         return Err(format!("Unsupported library version {}", library.version));
                     }
                     library.validate_crates()?;
+                    let by_path = Arc::make_mut(&mut library.by_path);
                     for (index, row) in library.rows.iter().enumerate() {
                         if !row.path.is_absolute()
                             || !row.seconds.is_finite()
@@ -73,7 +75,7 @@ impl Library {
                         {
                             return Err(format!("Invalid library row {}", index + 1));
                         }
-                        if library.by_path.insert(row.path.clone(), index).is_some() {
+                        if by_path.insert(row.path.clone(), index).is_some() {
                             return Err(format!("Duplicate library path {}", row.path.display()));
                         }
                     }
@@ -92,20 +94,22 @@ impl Library {
 
     pub fn add(&mut self, path: PathBuf) -> usize {
         let path = path::absolute(&path).unwrap_or(path);
-        *self.by_path.entry(path.clone()).or_insert_with(|| {
-            let index = self.rows.len();
-            self.rows.push(Row {
-                path,
-                overview: Vec::new(),
-                seconds: 0.0,
-                bpm: None,
-                cues: [None; 8],
-                key: None,
-                tags: Default::default(),
-                timing: Default::default(),
-            });
-            index
-        })
+        if let Some(index) = self.index(&path) {
+            return index;
+        }
+        let index = self.rows.len();
+        Arc::make_mut(&mut self.by_path).insert(path.clone(), index);
+        self.rows.push(Row {
+            path,
+            overview: Arc::default(),
+            seconds: 0.0,
+            bpm: None,
+            cues: [None; 8],
+            key: None,
+            tags: Default::default(),
+            timing: Default::default(),
+        });
+        index
     }
 
     pub fn relink(&mut self, index: usize, path: PathBuf) -> Result<(), String> {
@@ -117,10 +121,11 @@ impl Library {
         if self.by_path.contains_key(&path) {
             return Err("That file is already in the library.".into());
         }
-        self.by_path.remove(&row.path);
-        self.by_path.insert(path.clone(), index);
+        let by_path = Arc::make_mut(&mut self.by_path);
+        by_path.remove(&row.path);
+        by_path.insert(path.clone(), index);
         row.path = path;
-        row.overview.clear();
+        row.overview = Arc::default();
         row.seconds = 0.0;
         Ok(())
     }
@@ -185,6 +190,27 @@ mod preview;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshot_shares_previews_and_index_until_edited() -> Result<(), String> {
+        let mut lib = Library::open(None)?;
+        let row = lib.add("original.wav".into());
+        lib.set_preview(row, &[[0.5; 3]; BINS], 2.);
+        let snapshot = lib.clone();
+        let old = &snapshot.rows[row].path;
+        assert_eq!(lib.add(old.clone()), row);
+        assert!(Arc::ptr_eq(&lib.by_path, &snapshot.by_path));
+        assert!(Arc::ptr_eq(
+            &lib.rows[row].overview,
+            &snapshot.rows[row].overview
+        ));
+        lib.relink(row, "moved.wav".into())?;
+        assert_eq!(lib.index(old), None);
+        assert_eq!(snapshot.index(old), Some(row));
+        assert!(lib.rows[row].overview.is_empty());
+        assert_eq!(snapshot.rows[row].overview[0], [0.5; 3]);
+        Ok(())
+    }
 
     #[test]
     fn preserves_rows_across_moves_and_restarts() {

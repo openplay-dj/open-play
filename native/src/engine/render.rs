@@ -45,13 +45,7 @@ impl Engine {
         }
         let poles =
             [250., 4000.].map(|hz| 1. - (-std::f32::consts::TAU * hz / sample_rate as f32).exp());
-        let x = if self.crossfade.is_finite() {
-            self.crossfade.clamp(-1., 1.)
-        } else {
-            0.
-        };
-        // Open Play's default linear curve leaves both sides at unity in the center.
-        let sides = [(1. - x).min(1.), (1. + x).min(1.)];
+        let sides = self.crossfader_levels();
         let mut elapsed = [0.; 256];
         self.transport_changed();
         for chunk in output.chunks_mut(elapsed.len()) {
@@ -60,9 +54,7 @@ impl Engine {
                 if !deck.playing {
                     continue;
                 }
-                let bus = level(self.master) * sides[index % 2];
-                deck.mixer
-                    .prepare(level(deck.gain), deck.eq, bus, sample_rate);
+                deck.prepare_mixer(index, sides, level(self.master), sample_rate);
                 deck.mix(
                     chunk,
                     &elapsed[..count],

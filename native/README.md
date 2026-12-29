@@ -16,7 +16,7 @@ The app starts stopped. Muted mode renders stereo samples in memory at 48 kHz wi
 cargo run --locked -- --temporary -- "/path/to/A.mp3" "/path/to/B.wav"
 ```
 
-For a local Finder app, run `./mac-preview.sh`. It builds an ad-hoc signed development bundle beside this file. Move an older copy aside first. This is a local build, with no Developer ID distribution signature or notarization. It does not update the existing application.
+For a local Finder app, run `./mac-preview.sh`. It builds an optimized, ad-hoc signed development bundle beside this file. Move an older copy aside first. This is a local build, with no Developer ID distribution signature or notarization. It does not update the existing application.
 
 Only the explicit `--audio` launch flag requests stereo output. Start with low hardware and channel levels if evaluating that path. Real output, controller and headphone routing have not been accepted. Quit and restart after output loss. No automatic failover is intended.
 
@@ -25,7 +25,7 @@ Only the explicit `--audio` launch flag requests stereo output. Start with low h
 1. Drop music into the window or use **Import**. Select A, B, C or D on a row. A successful load starts paused. Pause a playing deck before replacing it.
 2. Click or drag the full-track preview to seek. While paused away from the cue, press **CUE** to set it. Hold at the cue for an audition, release to return, or press Space while holding to latch playback. CUE during normal playback returns paused. **Stop** rewinds that deck. **Pause all** holds positions.
 3. Drag the vertical tempo slider down to speed up, or use the two step buttons for 0.1% changes. Hold the chevrons below them for a temporary nudge. Speed changes also change pitch. The large waveforms share a centered playhead and common time scale. The header zoom buttons adjust that time window.
-4. Drag each EQ vertically. Double-click EQ, level, tempo or crossfader to reset. The mixer order in four-deck mode is C, A, B, D. A/C feed the left side and B/D the right. The center sends both sides at unity, so lower channel levels before layering tracks. The small meters are pre-crossfader. Output clamps at full scale.
+4. Drag each EQ vertically. Double-click EQ, level, tempo or crossfader to reset. The mixer order in four-deck mode is C, A, B, D. A/C feed the left side and B/D the right. The default linear setting sends both sides at unity in the center. Click a mixer letter to adjust trim (±12 dB), choose Left, Right or Thru and select the shared linear or constant-power curve. Thru bypasses the crossfader. Mute silences the channel on the master while its meter and playback continue. Lower levels before layering tracks. The small meters are pre-crossfader. Output clamps at full scale.
 5. Pause C and D before switching to two decks. Both stay loaded. After a clean exit, reopen the app and click **Restore decks** to load the last assignments at their saved positions, paused. The app starts with empty decks. A pending or incomplete restore preserves the previous snapshot. Mixer settings, temporary cue, tempo, Sync and loops are session-only.
 
 Click a deck letter to access **Hot cues**, **Beat jump** and **Unload**. Set a pad with a click, click a saved pad to play from its timestamp or Shift-click to clear it. Recalling a pad releases Sync on that deck. A beat jump retains fractional beat phase. Pause before unloading.
@@ -44,7 +44,7 @@ The library reads title, artist and album where available. Search by tag, filena
 
 The fresh library at `~/Library/Application Support/Open Play Rust/library.json` contains file paths, durations, tags, crates, BPM, key estimates, grid corrections, hot cues, session positions and compact previews. Temporary mode skips that file. Use **Relink** to choose a moved original. A file must decode before its replacement path commits. Existing loaded PCM remains until another load or exit. Keep your own backups. The app neither modifies original music nor imports the existing Electron profile.
 
-One worker decodes one file at a time. Each deck can hold up to 256 MiB of stereo float PCM including overview data, roughly 12.7 minutes at 44.1 kHz. Budget up to 1 GiB for four loaded decks, another 256 MiB during replacement, up to 5 MiB of waveform cache per track and additional decoder, rendering and application overhead. Those are allocation limits, not measured resident memory. A missing source after a completed load does not remove those samples. A physical disconnect during a set still needs a live check.
+One worker decodes one file at a time. Each deck can hold up to 256 MiB of stereo float PCM including overview data, roughly 12.7 minutes at 44.1 kHz. Budget up to 1 GiB for four loaded decks, another 256 MiB during replacement, up to 5 MiB of waveform cache per track and additional decoder, rendering and application overhead. A cleanup worker can briefly hold up to four queued track references plus the buffer being released. The queue falls back to local release when full. These figures describe individual allocations. Peak resident memory still needs measurement. A missing source after a completed load does not remove those samples. A physical disconnect during a set still needs a live check.
 
 This preview uses linear interpolation and three-band mixing. Key lock, saved loops, advanced pad modes, effects, recording, migration and hardware controls remain in the port backlog.
 
@@ -60,3 +60,15 @@ OPEN_PLAY_TEST_TRACKS="/music/a.mp3:/music/b.mp3:/music/c.mp3:/music/d.mp3" \
 Four local MP3s near 128, 125, 127 and 125 BPM produced nonzero channel peaks and finite mixed samples. The offscreen check drove Play on all four decks, armed B, synced C and D, restarted the group, resized a loop, adjusted A, released a nudge, rejected hiding playing decks, paused all, returned through both layouts and retried a failed save and reopened four saved previews with the grid shift intact. Eight local estimates agreed with an earlier analyzer within 0.004 BPM. That comparison cannot establish the true beat or downbeat. This does not measure device latency, long-session dropouts, native window behavior or what a listener hears.
 
 A separate muted recovery check moved a generated WAV after loading, rendered to its end, relinked it, reopened an isolated library and clicked Restore decks. All four positions returned paused, a saved hot cue started at its timestamp and the original bytes matched. A clean exit snapshot does not cover a crash or physical disconnect. Key tests used controlled chord and noise inputs. Accuracy on real music remains open.
+
+
+### Muted replacement check
+
+With the same file variable, run `cargo test --release --locked muted_four_deck_replacement -- --ignored --nocapture`. The check drives the 16-second view at 1360 × 900, pauses D and loads A’s source into D again. It checks the three advancing transports, their track identities, both follower offsets, retirement of D’s old buffer and the new paused position. CPU timings cover offscreen egui drawing and tessellation. They exclude GPU presentation, the native window and audio devices.
+
+| Local observation | Frames | Median | 95th percentile | Worst |
+| --- | ---: | ---: | ---: | ---: |
+| Before deferred buffer release | 32 | 2.38 ms | 18.21 ms | 26.51 ms |
+| With deferred release | 50 | 3.46 ms | 11.93 ms | 50.22 ms |
+
+The handoff frame took 2.59 ms in the second run. The worst frame occurred earlier. The two short samples cannot isolate the cause. Keep stalls open. The library writer now serializes one snapshot at a time off the UI thread. A forced write collision followed by retry retained an intervening rename. The minimum-window check clicked B mute and opened the routing menu at 970 × 700.

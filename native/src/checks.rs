@@ -1,4 +1,5 @@
 mod recovery;
+mod replacement;
 use super::*;
 use egui::{Context, Event, Pos2, RawInput, Rect, pos2, vec2};
 use std::time::{Duration, Instant};
@@ -170,16 +171,7 @@ fn local_four_deck_mix() {
         app.audio
             .edit(|e| e.decks.iter().all(|d| d.track.is_some() && !d.playing))
     );
-    // Exercise a real save failure without changing permissions or the user's library.
-    let collision = state.with_added_extension(format!("{}.tmp", std::process::id()));
-    std::fs::File::create_new(&collision).unwrap();
-    app.mark_dirty();
-    app.tick();
-    assert!(app.save_error.is_some());
-    std::fs::remove_file(collision).unwrap();
-    frame(&mut app, &ctx, vec![]);
-    click(&mut app, &ctx, 458., 642.);
-    assert!(app.save_error.is_none());
+    settle_writer(&mut app);
     drop(app);
     let library = library::Library::open(Some(state.clone())).unwrap();
     std::fs::remove_file(state).unwrap();
@@ -206,4 +198,13 @@ fn assert_group(app: &Studio) {
         assert!(e.decks[1..].iter().all(|d| d.synced && d.playing));
         assert!(diff.iter().all(|x| x.abs() < 0.0001));
     });
+}
+
+fn settle_writer(app: &mut Studio) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while app.saving() {
+        app.tick();
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(2));
+    }
 }

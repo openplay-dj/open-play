@@ -13,22 +13,6 @@ impl Studio {
         self.save();
     }
 
-    pub fn mark_dirty(&mut self) {
-        self.dirty = true;
-        self.generation = self.generation.wrapping_add(1);
-    }
-
-    pub fn save(&mut self) {
-        if self.dirty {
-            if let Err(e) = self.library.save() {
-                self.save_error = Some(e);
-            } else {
-                self.dirty = false;
-                self.save_error = None;
-            }
-        }
-    }
-
     pub fn request(&mut self, row: usize, deck: usize) {
         if deck >= self.count || self.audio.edit(|e| e.decks[deck].playing) {
             self.message = "Pause the deck before loading a different track.".into();
@@ -69,7 +53,17 @@ impl Studio {
         self.job.is_some() || !self.queue.is_empty()
     }
 
+    fn retire(&self, track: Arc<Track>) {
+        // Bounded queue. If the worker falls behind, release locally rather than growing a backlog.
+        let _ = self.retire.try_send(track);
+    }
+
     pub fn tick(&mut self) {
+        // The previous frame's UI snapshot has let go of an explicitly unloaded track.
+        if let Some(track) = self.unloaded.take() {
+            self.retire(track);
+        }
+        self.poll_save();
         if let Some(job) = self.job.take() {
             let result = match job.result.try_recv() {
                 Ok(r) => r,
@@ -81,7 +75,12 @@ impl Studio {
             };
             let i = job.index;
             let is_relink = job.relink;
-            if let Err(e) = result.and_then(|t| self.complete(job, Arc::new(t))) {
+            if let Err(e) = result.and_then(|t| {
+                let track = Arc::new(t);
+                let result = self.complete(job, &track);
+                self.retire(track);
+                result
+            }) {
                 if !is_relink {
                     self.failed.insert(i);
                 }
@@ -95,12 +94,10 @@ impl Studio {
         }
         if let Some(i) = self.queue.pop_front() {
             self.begin(i, self.library.rows[i].path.clone(), false);
-        } else if self.save_error.is_none() {
-            self.save();
         }
     }
 
-    fn complete(&mut self, job: Job, track: Arc<Track>) -> Result<(), String> {
+    fn complete(&mut self, job: Job, track: &Arc<Track>) -> Result<(), String> {
         let i = job.index;
         if job.relink {
             let old = self.library.rows[i].path.clone();
@@ -123,7 +120,7 @@ impl Studio {
         row.key = track.key.clone();
         row.tags = track.tags.clone();
         row.bpm = track.grid.as_ref().map(|g| g.bpm);
-        let grid = row.timing.apply(&track);
+        let grid = row.timing.apply(track);
         self.failed.remove(&i);
         self.mark_dirty();
         for d in 0..self.count {
@@ -138,7 +135,7 @@ impl Studio {
                     return None;
                 }
                 let old = deck.track.take();
-                deck.load(Arc::clone(&track));
+                deck.load(Arc::clone(track));
                 deck.grid = grid.clone();
                 if let Some(seconds) = seek {
                     deck.seek(seconds * track.rate as f64 / track.samples.len() as f64);
@@ -147,7 +144,10 @@ impl Studio {
                 Some(old)
             });
             // Release the old PCM outside the mixer lock.
-            if retired.is_some() {
+            if let Some(old) = retired {
+                if let Some(old) = old {
+                    self.retire(old);
+                }
                 self.loaded[d] = Some(job.path.clone());
                 self.session_loaded(d, i);
                 if self.editor.is_some_and(|(idx, _)| idx == d) {

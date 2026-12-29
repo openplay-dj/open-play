@@ -1,5 +1,6 @@
 mod loading;
 mod performance;
+mod persistence;
 pub mod session;
 pub mod timing;
 use crate::{
@@ -44,6 +45,10 @@ pub struct Studio {
     queue: VecDeque<usize>,
     job: Option<Job>,
     dirty: bool,
+    temporary: bool,
+    writer: Option<persistence::Writer>,
+    retire: mpsc::SyncSender<Arc<Track>>,
+    unloaded: Option<Arc<Track>>,
 }
 
 pub fn title(path: &Path) -> String {
@@ -55,8 +60,21 @@ pub fn title(path: &Path) -> String {
 
 impl Studio {
     pub fn new(count: usize, file: Option<PathBuf>, audible: bool) -> Result<Self, String> {
+        let temporary = file.is_none();
         let library = Library::open(file)?;
+        // Keep the last release of large sample buffers off both the renderer and mixer.
+        let (retire, retired) = mpsc::sync_channel::<Arc<Track>>(4);
+        std::thread::Builder::new()
+            .name("open-play-retire".into())
+            .spawn(move || {
+                for track in retired {
+                    drop(track);
+                }
+            })
+            .map_err(|e| format!("Cannot start buffer cleanup: {e}"))?;
         Ok(Self {
+            retire,
+            unloaded: None,
             session_load: Default::default(),
             audio: Audio::new(audible)?,
             audible,
@@ -76,6 +94,8 @@ impl Studio {
             queue: VecDeque::new(),
             job: None,
             dirty: false,
+            temporary,
+            writer: None,
         })
     }
 
@@ -130,6 +150,6 @@ impl Drop for Studio {
     fn drop(&mut self) {
         self.capture_session();
         self.stop_all();
-        self.save();
+        self.flush();
     }
 }

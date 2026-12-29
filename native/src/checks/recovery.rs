@@ -86,3 +86,81 @@ fn moved_source_plays_to_end_and_restores_paused_with_cues() {
     fs::remove_file(library).unwrap();
     fs::remove_dir(dir).unwrap();
 }
+
+#[test]
+fn failed_snapshot_retry_includes_newer_edits() {
+    let state = std::env::temp_dir().join(format!("openplay-retry-{}.json", std::process::id()));
+    assert!(!state.exists());
+    let mut app = Studio::new(4, Some(state.clone()), false).unwrap();
+    let ctx = Context::default();
+    frame(&mut app, &ctx, vec![]);
+    app.library.create_crate("Original").unwrap();
+    // Exercise a real save failure without changing permissions or the user's library.
+    let collision = state.with_added_extension(format!("{}.tmp", std::process::id()));
+    std::fs::File::create_new(&collision).unwrap();
+    app.mark_dirty();
+    app.save();
+    app.library.rename_crate(0, "Revised").unwrap();
+    app.mark_dirty();
+    settle_writer(&mut app);
+    assert!(app.save_error.is_some());
+    assert!(!state.exists());
+    std::fs::remove_file(collision).unwrap();
+    frame(&mut app, &ctx, vec![]);
+    click(&mut app, &ctx, 458., 642.);
+    settle_writer(&mut app);
+    assert!(app.save_error.is_none());
+
+    let saved = library::Library::open(Some(state.clone())).unwrap();
+    assert_eq!(saved.crates()[0].name, "Revised");
+    drop(app);
+    fs::remove_file(state).unwrap();
+}
+
+#[test]
+fn minimum_size_mixer_mute_and_channel_menu() {
+    let mut app = Studio::new(4, None, false).unwrap();
+    let ctx = Context::default();
+    view::style(&ctx);
+    let mut at = |x, y, press: Option<bool>| {
+        let pos = pos2(x, y);
+        let mut events = vec![Event::PointerMoved(pos)];
+        if let Some(pressed) = press {
+            events.push(Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            });
+        }
+        ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(970., 700.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| app.draw(ctx),
+        )
+    };
+    at(513., 244., None);
+    for y in [244., 217.] {
+        at(513., y, Some(true));
+        at(513., y, Some(false));
+    }
+    let popup = at(513., 217., None);
+    assert_eq!(
+        app.audio.edit(|e| e.decks.each_ref().map(|d| d.muted)),
+        [false, true, false, false]
+    );
+    let right = popup
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(t) if t.galley.text() == "Thru" => {
+                Some(t.pos.x + t.galley.rect.width())
+            }
+            _ => None,
+        })
+        .expect("B routing popover");
+    assert!(right < 970.);
+}

@@ -49,6 +49,9 @@ impl Deck {
         let retired = self.track.take();
         *self = Self {
             gain: self.gain,
+            muted: self.muted,
+            trim_db: self.trim_db,
+            route: self.route,
             eq: self.eq,
             ..Self::default()
         };

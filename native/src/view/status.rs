@@ -7,14 +7,14 @@ pub(super) fn bar_status(ui: &mut Ui, app: &mut Studio, bar: Rect, s: &Snapshot)
     if let Some(error) = &app.save_error {
         label(
             ui,
-            r(x + 14., bar.top(), w / 2. - 275., 36.),
+            r(x + 14., bar.top(), w / 2. - 294., 36.),
             "Library changes unsaved",
             12.,
             GOLD,
         );
         if button(
             ui,
-            r(c.x - 259., bar.top() + 5., 82., 26.),
+            r(c.x - 274., bar.top() + 5., 82., 26.),
             "retry",
             "Retry save",
             INK,
@@ -37,14 +37,14 @@ pub(super) fn bar_status(ui: &mut Ui, app: &mut Studio, bar: Rect, s: &Snapshot)
     } else {
         label(
             ui,
-            r(x + 14., bar.top(), w / 2. - 198., 36.),
+            r(x + 14., bar.top(), w / 2. - 214., 36.),
             &app.message,
             12.,
             GOLD,
         );
         if button(
             ui,
-            r(c.x - 182., bar.top() + 6., 22., 24.),
+            r(c.x - 199., bar.top() + 6., 22., 24.),
             "dismiss",
             "×",
             SUB,

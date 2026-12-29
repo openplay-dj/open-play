@@ -12,11 +12,13 @@ use render::Fade;
 
 use crate::media::Track;
 use mixer::Mixer;
+pub use mixer::Route;
 use std::sync::Arc;
 
 pub struct Engine {
     pub decks: [Deck; 4],
     pub crossfade: f32,
+    pub equal_power: bool,
     pub master: f32,
     pub master_peak: f32,
     pub master_deck: Option<usize>,
@@ -28,6 +30,7 @@ impl Default for Engine {
         Self {
             decks: Default::default(),
             crossfade: 0.,
+            equal_power: false,
             master: 0.7,
             master_peak: 0.,
             master_deck: None,
@@ -58,6 +61,9 @@ pub struct Deck {
     pub rate: f64,
     pub bend: f64,
     pub gain: f32,
+    pub muted: bool,
+    pub trim_db: f32,
+    pub route: Route,
     pub eq: [f32; 3],
     cue: f64,
     audition: bool,
@@ -80,6 +86,9 @@ impl Default for Deck {
             rate: 1.,
             bend: 0.,
             gain: 0.8,
+            muted: false,
+            trim_db: 0.,
+            route: Route::Auto,
             eq: [0.; 3],
             cue: 0.,
             audition: false,

@@ -17,6 +17,7 @@ struct Snapshot {
     decks: [Channel; 4],
     crossfade: f32,
     master: f32,
+    equal_power: bool,
 }
 
 struct Channel {
@@ -35,6 +36,9 @@ struct Channel {
     eq: [f32; 3],
     gain: f32,
     peak: f32,
+    muted: bool,
+    trim_db: f32,
+    route: crate::engine::Route,
 }
 
 pub fn style(ctx: &Context) {
@@ -99,7 +103,7 @@ fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
         ui,
         c - vec2(134., 0.),
         Align2::RIGHT_CENTER,
-        if app.count == 4 { "A  C" } else { "A" },
+        mixer::side_label(s, app.count, true),
         13.,
         INK,
     );
@@ -107,7 +111,7 @@ fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
         ui,
         c + vec2(134., 0.),
         Align2::LEFT_CENTER,
-        if app.count == 4 { "B  D" } else { "B" },
+        mixer::side_label(s, app.count, false),
         13.,
         INK,
     );
@@ -139,11 +143,15 @@ impl Studio {
                     bend: d.bend,
                     eq: d.eq,
                     gain: d.gain,
+                    muted: d.muted,
+                    trim_db: d.trim_db,
+                    route: d.route,
                     peak: e.peaks[i],
                 }
             }),
             crossfade: e.crossfade,
             master: e.master,
+            equal_power: e.equal_power,
         })
     }
     pub fn draw(&mut self, ctx: &Context) {
@@ -193,7 +201,7 @@ impl Studio {
         performance::panel(ctx, self, &s);
         if s.decks.iter().any(|d| d.playing) {
             ctx.request_repaint_after(Duration::from_millis(16));
-        } else if self.busy() {
+        } else if self.busy() || self.saving() {
             ctx.request_repaint_after(Duration::from_millis(35));
         }
     }

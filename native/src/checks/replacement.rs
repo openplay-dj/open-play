@@ -1,0 +1,129 @@
+use super::{Context, Duration, Instant, Studio, click, frame, view};
+use std::{sync::Arc, thread::sleep};
+
+#[test]
+#[ignore = "requires OPEN_PLAY_TEST_TRACKS with four distinct, sync-compatible local files"]
+fn muted_four_deck_replacement() {
+    let paths = std::env::split_paths(&std::env::var_os("OPEN_PLAY_TEST_TRACKS").unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(paths.len(), 4);
+    let mut app = Studio::new(4, None, false).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(180);
+    app.import(paths, true);
+    while app.busy() {
+        assert!(Instant::now() < deadline, "Initial load timed out");
+        app.tick();
+        sleep(Duration::from_millis(5));
+    }
+    assert_eq!(app.library.rows.len(), 4);
+    assert!(app.loaded.iter().all(Option::is_some) && !app.audible);
+    app.audio.edit(|e| {
+        for (i, deck) in e.decks.iter_mut().enumerate() {
+            deck.seek(0.28 + i as f64 * 0.08);
+        }
+    });
+    let ctx = Context::default();
+    view::style(&ctx);
+    app.zoom = 16.;
+    frame(&mut app, &ctx, vec![]);
+    // Start A–D and link B and C to A using the four-deck controls.
+    for (x, y) in [
+        (101., 391.),
+        (897., 391.),
+        (101., 579.),
+        (897., 579.),
+        (1324., 265.),
+        (521., 455.),
+    ] {
+        click(&mut app, &ctx, x, y);
+    }
+    assert!(app.audio.edit(|e| e.decks.iter().all(|d| d.playing)));
+    click(&mut app, &ctx, 897., 579.);
+    // Weak handles leave disposal of D's old PCM inside the measured path.
+    let original = app.audio.edit(|e| {
+        e.decks
+            .each_ref()
+            .map(|d| Arc::downgrade(d.track.as_ref().unwrap()))
+    });
+    let sample = |app: &Studio| {
+        let (valid, positions, beats) = app.audio.edit(|e| {
+            let valid = e.master_deck == Some(0)
+                && e.decks[1].synced
+                && e.decks[2].synced
+                && !e.decks[3].playing
+                && e.decks[..3].iter().zip(&original).all(|(deck, old)| {
+                    deck.playing
+                        && deck
+                            .track
+                            .as_ref()
+                            .is_some_and(|t| Arc::as_ptr(t) == old.as_ptr())
+                });
+            let beats = [0, 1, 2].map(|i| {
+                let deck = &e.decks[i];
+                deck.grid
+                    .as_ref()
+                    .map_or(f64::NAN, |g| g.beat_at(deck.position))
+            });
+            (valid, [0, 1, 2].map(|i| e.decks[i].position), beats)
+        });
+        assert!(
+            valid,
+            "Playback, track ownership or Sync changed during replacement"
+        );
+        (positions, [beats[1] - beats[0], beats[2] - beats[0]])
+    };
+    let (start, offsets) = sample(&app);
+    assert!(offsets.iter().all(|n| (n - n.round()).abs() < 1e-4));
+    app.request(0, 3);
+    assert_eq!(app.pending[3], Some(0));
+    let began = Instant::now();
+    let mut times = Vec::new();
+    let mut previous = start;
+    while app.busy() {
+        let now = Instant::now();
+        let output = frame(&mut app, &ctx, vec![]);
+        let mesh = ctx.tessellate(output.shapes, output.pixels_per_point);
+        times.push(now.elapsed());
+        assert!(!mesh.is_empty());
+        assert!(
+            began.elapsed() < Duration::from_secs(90),
+            "Replacement timed out"
+        );
+        let (positions, current) = sample(&app);
+        assert!(positions.iter().zip(previous).all(|(p, old)| *p >= old));
+        assert!(
+            current
+                .iter()
+                .zip(offsets)
+                .all(|(n, old)| (n - old).abs() < 1e-4)
+        );
+        previous = positions;
+        if app.busy() {
+            sleep(Duration::from_millis(16).saturating_sub(now.elapsed()));
+        }
+    }
+    assert!(previous.iter().zip(start).all(|(p, old)| *p > old));
+    assert!(app.loaded[3] == app.loaded[0] && app.pending[3].is_none());
+    let disposal = Instant::now();
+    while original[3].strong_count() != 0 && disposal.elapsed() < Duration::from_secs(2) {
+        sleep(Duration::from_millis(1));
+    }
+    assert!(original[3].upgrade().is_none());
+    println!(
+        "Handoff frame including UI mesh {:?}",
+        times.last().unwrap()
+    );
+    assert!(
+        app.audio
+            .edit(|e| e.decks[3].track.is_some() && e.decks[3].position == 0.)
+    );
+    times.sort_unstable();
+    let n = times.len();
+    assert!(n >= 2);
+    let median = (times[(n - 1) / 2] + times[n / 2]) / 2;
+    println!(
+        "Muted D replacement at 16s, {n} offscreen draw + tessellate frames: median {median:?}, p95 {:?}, worst {:?}",
+        times[(95 * n).div_ceil(100) - 1],
+        times[n - 1]
+    );
+}

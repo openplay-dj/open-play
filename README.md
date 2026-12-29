@@ -16,7 +16,7 @@ The source is available to study, fork, modify and contribute under MIT. It is n
 
 ## Native Rust preview
 
-The [Rust workspace](native/README.md) has a single two- or four-deck interface and a separate reference library. Start with `cd native && cargo run --locked -- --four`. It defaults to muted rendering and leaves the Electron app, its library and its launchers in place. Automatic beat matching, controller support and release acceptance remain open.
+The [Rust workspace](native/README.md) has a single two- or four-deck interface and a separate reference library. Start with `cd native && cargo run --locked -- --four`. It defaults to muted rendering and leaves the Electron app, its library and its launchers in place. The Rust branch includes beat grids, Sync, loops, hot cues, adjustable mixer routing, searchable crates and explicit paused-session restore. Listening, device and release checks remain open.
 
 ## Latest development and support
 

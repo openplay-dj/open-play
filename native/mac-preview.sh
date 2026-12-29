@@ -7,12 +7,12 @@ if [ -e "$app" ]; then
     echo "Move the existing preview aside before building another copy." >&2
     exit 1
 fi
-cargo build --locked
+cargo build --locked --release -j 4
 stage=$(mktemp -d "$PWD/target/preview.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 bundle="$stage/Open Play Rust Preview.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
-cp target/debug/open-play "$bundle/Contents/MacOS/open-play"
+cp target/release/open-play "$bundle/Contents/MacOS/open-play"
 cp ../desktop/assets/open-play.icns "$bundle/Contents/Resources/OpenPlay.icns"
 cat > "$bundle/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
