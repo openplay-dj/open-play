@@ -25,8 +25,13 @@ fn library_refresh_in_a_four_deck_mix() {
         row.seconds = 30. + (i % 90) as f64;
     }
     let incoming = app.library.add(new.clone());
+    let child = app.library.create_crate("Closer").unwrap();
+    app.library.set_parent(child, Some(list)).unwrap();
     app.library
-        .append_tracks(list, (1..=incoming).rev().collect())
+        .append_tracks(list, (2001..=incoming).rev().collect())
+        .unwrap();
+    app.library
+        .append_tracks(child, (1..=2001).rev().collect())
         .unwrap();
     app.audio.edit(|e| {
         for deck in &mut e.decks {
@@ -44,6 +49,30 @@ fn library_refresh_in_a_four_deck_mix() {
     };
     let prior = q.clone().resolve(&app.library, None, None);
     assert_eq!(prior.rows.row(10_000), incoming);
+    let mut filtered = prior.clone();
+    let began = Instant::now();
+    for word in ["night-099", "night-0999", "night-09999", "night"] {
+        let mut next = q.clone();
+        next.search = word.into();
+        filtered = next.resolve(&app.library, Some(filtered), None);
+    }
+    println!(
+        "Nested crate search, four edits and length sorts {:?}",
+        began.elapsed()
+    );
+    assert!(Arc::ptr_eq(
+        prior.order.as_ref().unwrap(),
+        filtered.order.as_ref().unwrap()
+    ));
+    assert_eq!(ids(&filtered.rows), ids(&prior.rows));
+    let c = &app.library.crates()[list];
+    let began = Instant::now();
+    let mut total = 0;
+    for id in 1..=2001 {
+        total += usize::from(c.tracks.contains(&std::hint::black_box(id)));
+    }
+    println!("2001 direct membership checks {:?}", began.elapsed());
+    assert_eq!(total, 1);
     app.hotcue(0, 0, false);
     assert_eq!(app.generation, q.generation);
     app.import(vec![new.clone()], false);
@@ -210,8 +239,11 @@ fn file_type_filter_sort_and_relink_preserve_crate_order() {
     assert_eq!(query.run(&lib), [2, 1, 0, 3, 4]);
     query.search = "flac".into();
     assert_eq!(query.run(&lib), [2, 3]);
+    query.search = "noche typ".into();
+    let partial = query.clone().resolve(&lib, None, None);
+    assert!(partial.rows.is_empty());
     query.search = "noche type:flac".into();
-    let result = query.clone().resolve(&lib, None, None);
+    let result = query.clone().resolve(&lib, Some(partial), None);
     assert_eq!(ids(&result.rows), [3]);
     lib.relink(1, "moved.FlAc".into()).unwrap();
     query.generation += 1;

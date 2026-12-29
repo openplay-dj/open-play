@@ -48,6 +48,13 @@ fn muted_library_under_load() {
         app.library.edit_row(row).tags.cover = Some(crate::media::artwork::Cover(pixels.into()));
         app.library.set_preview(row, &[[0.4, 0.6, 0.1]; 240], 180.);
     }
+    let set = app.library.create_crate("Main set").unwrap();
+    let child = app.library.create_crate("Later set").unwrap();
+    app.library.set_parent(child, Some(set)).unwrap();
+    app.library.append_tracks(set, (4..8004).collect()).unwrap();
+    app.library
+        .append_tracks(child, (8003..10004).collect())
+        .unwrap();
     app.audio.edit(|e| {
         for (i, d) in e.decks.iter_mut().enumerate() {
             d.seek(0.28 + i as f64 * 0.08)
@@ -57,6 +64,8 @@ fn muted_library_under_load() {
     view::style(&ctx);
     app.zoom = 16.;
     frame(&mut app, &ctx, vec![]);
+    recovery::click_label(&mut app, &ctx, "Main set");
+    text_position(&mut app, &ctx, "Order");
     for (x, y) in [
         (101., 391.),
         (897., 391.),
@@ -180,6 +189,7 @@ fn muted_library_under_load() {
     let disk = library::Library::open(Some(file.0.clone())).unwrap();
     println!("Reopened library in {:?}", reopen.elapsed());
     assert_eq!(disk.rows.len(), 10008);
+    assert_eq!(disk.crate_members(set).unwrap().len(), 10_000);
     assert!(
         disk.rows[4..10004]
             .iter()

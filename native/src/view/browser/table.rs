@@ -17,7 +17,12 @@ struct Query {
 pub(super) struct Results {
     query: Query,
     rows: Rows,
-    order: Option<Arc<std::collections::HashMap<usize, usize>>>,
+    order: Option<Arc<CrateOrder>>,
+}
+
+struct CrateOrder {
+    ids: Arc<Vec<usize>>,
+    ranks: std::collections::HashMap<usize, usize>,
 }
 
 // The default view follows append-only library indices, even while a batch grows.
@@ -69,23 +74,6 @@ pub(super) fn file_type(row: &Row) -> Option<&str> {
     row.path.extension()?.to_str().filter(|ext| !ext.is_empty())
 }
 
-fn matches(row: &Row, words: &[&str]) -> bool {
-    let haystack = format!(
-        "{} {} {} {} {} {}",
-        row.tags.title(),
-        row.tags.artist(),
-        row.tags.album(),
-        row.tags.comment,
-        row.key.as_deref().unwrap_or_default(),
-        row.path.file_name().unwrap_or_default().to_string_lossy()
-    )
-    .to_lowercase();
-    words.iter().all(|&word| match word.strip_prefix("type:") {
-        Some(ext) => file_type(row).is_some_and(|kind| kind.eq_ignore_ascii_case(ext)),
-        None => haystack.contains(word),
-    })
-}
-
 fn compare<T: PartialOrd>(a: Option<T>, b: Option<T>, descending: bool) -> Ordering {
     // Unanalyzed tracks stay below known values in either direction.
     match (a, b) {
@@ -123,7 +111,7 @@ impl Query {
         let rows = &library.rows;
         if !self.search.is_empty() {
             let words: Vec<_> = self.search.split_whitespace().collect();
-            ids.retain(|&i| matches(&rows[key(i)], &words));
+            ids.retain(|&i| refresh::matches(&rows[key(i)], &words));
         }
         let Some((column, descending)) = self.sort else {
             return ids;

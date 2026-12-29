@@ -7,34 +7,68 @@ impl Query {
         cached: Option<Results>,
         change: Option<(u64, usize)>,
     ) -> Results {
-        if let (Some(mut last), Some((stamp, id))) = (cached, change)
+        let cached = cached.filter(|last| last.query.scope == self.scope);
+        let same_generation = cached
+            .as_ref()
+            .is_some_and(|last| last.query.generation == self.generation);
+        if let (Some(last), Some((stamp, id))) = (&cached, change)
             && stamp == self.generation
             && last.query.generation.wrapping_add(1) == stamp
-            && last.query.scope == self.scope
             && last.query.sort == self.sort
             && last.query.search == self.search
             && id < library.rows.len()
         {
+            let mut last = cached.unwrap();
             last.query = self;
             last.update_one(library, id);
             return last;
         }
 
-        // Stable ties in a manually sequenced crate follow the DJ's order,
-        // including descending sorts. All Tracks already uses the row ID.
-        let members = self.scope.and_then(|i| library.crate_members(i));
-        let order = members.as_ref().map(|ids| {
-            Arc::new(
-                ids.iter()
-                    .enumerate()
-                    .map(|(rank, &id)| (id, rank))
-                    .collect(),
-            )
-        });
-        let rows = if members.is_none() && self.search.is_empty() && self.sort.is_none() {
-            Rows::All(library.rows.len())
+        // A sort or keystroke cannot change the membership or tie order.
+        // On structural edits, build the sequence again from the crate tree.
+        let order = if same_generation {
+            cached.as_ref().and_then(|last| last.order.clone())
         } else {
-            let ids = members.unwrap_or_else(|| (0..library.rows.len()).collect());
+            self.scope
+                .and_then(|i| library.crate_members(i))
+                .map(|ids| {
+                    let ranks = ids
+                        .iter()
+                        .enumerate()
+                        .map(|(rank, &id)| (id, rank))
+                        .collect();
+                    Arc::new(CrateOrder {
+                        ids: ids.into(),
+                        ranks,
+                    })
+                })
+        };
+        let rows = if self.search.is_empty() && self.sort.is_none() {
+            order.as_ref().map_or_else(
+                || Rows::All(library.rows.len()),
+                |o| Rows::Ordered(o.ids.clone()),
+            )
+        } else if let Some(last) = cached
+            && same_generation
+            && last.query.sort == self.sort
+            && self.search.starts_with(&last.query.search)
+            && !self.search.contains("type:")
+            && let Rows::Ordered(ids) = last.rows
+        {
+            // Extending a plain word narrows an already sorted set. Completing
+            // a type: filter can add results, so always reevaluate that query.
+            let words: Vec<_> = self.search.split_whitespace().collect();
+            Rows::Ordered(Arc::new(
+                ids.iter()
+                    .copied()
+                    .filter(|&i| matches(&library.rows[i], &words))
+                    .collect(),
+            ))
+        } else {
+            let ids = order.as_ref().map_or_else(
+                || (0..library.rows.len()).collect(),
+                |o| o.ids.as_ref().clone(),
+            );
             Rows::Ordered(self.filter_sort(library, ids, |i| i).into())
         };
         Results {
@@ -51,7 +85,7 @@ impl Results {
             self.rows = Rows::All(library.rows.len());
             return;
         };
-        let ranks = self.order.as_deref();
+        let ranks = self.order.as_ref().map(|order| &order.ranks);
         if ranks.is_some_and(|r| !r.contains_key(&id)) {
             return;
         }
@@ -127,4 +161,28 @@ impl Column {
             }
         }
     }
+}
+
+pub(super) fn matches(row: &Row, words: &[&str]) -> bool {
+    let filename = row.path.file_name().unwrap_or_default().to_string_lossy();
+    // Words cannot cross field separators. Try the stored spelling before
+    // case folding, so a filename hit needs no per-track search string.
+    let fields = [
+        filename.as_ref(),
+        row.tags.title(),
+        row.tags.artist(),
+        row.tags.album(),
+        &row.tags.comment,
+        row.key.as_deref().unwrap_or_default(),
+    ];
+    words.iter().all(|&word| match word.strip_prefix("type:") {
+        Some(ext) => file_type(row).is_some_and(|kind| kind.eq_ignore_ascii_case(ext)),
+        None => fields.iter().any(|field| {
+            field.contains(word)
+                || (field
+                    .bytes()
+                    .any(|b| b.is_ascii_uppercase() || !b.is_ascii())
+                    && field.to_lowercase().contains(word))
+        }),
+    })
 }
