@@ -74,6 +74,12 @@ The library reads title, artist and album where available. Search by tag, filena
 - Name a **+ Crate**, select **All tracks**, then add tracks to the selected crate with **Add** or by dragging their titles onto its name. Dropping an existing member keeps its place. Choose its name to open it. Use the arrow beside the crate name to **Find crates**. Enter opens a unique match without clearing the track search. Right-click a song title and choose a containing crate to scroll straight to that song. In a crate with two or more tracks, **Order** opens the saved order with Up and Down controls. A search or column sort changes only the displayed list. Removing members keeps library rows. Failed writes show **Retry save**.
 - The master meter holds the peak before the output ceiling. If **CLIP** appears, reduce levels. Hard clipping can distort even when samples stay within range.
 
+### Continue to the next track
+
+Click **Autoplay off** in the library header to turn it on for the current session. Each deck that finishes forward playback follows the visible order in All tracks, the selected crate or Prepare. Search and sorting matter. The last track stops. If playback removed the current song from Prepare, the next choice is the first remaining visible song. Repeat and active loops take priority.
+
+The next file loads after the track ends, so expect a pause between songs. Mix between two decks for a continuous transition. **Next** shows which file is loading. Press **Stop** to cancel for one deck, or switch Autoplay off to cancel all automatic loads. Manual Play, Cue, hot cues, seeking and replacement take priority. A failed file leaves the original track stopped. Opening History turns Autoplay off. Starting the app or restoring a backup leaves it off.
+
 ### Prepare a set and keep a play history
 
 Right-click a library title and choose **Add to Prepare**. Open **Prepare** above the song list to search, preview and load queued tracks. A track appears once. Starting playback takes it off the list unless **Library ▾ → Retain tracks in Prepare** is on. Loading a track or auditioning Cue leaves it queued. **Clear Prepare…** asks before removing the entire queue, including tracks hidden by search. It leaves music and crate membership alone.

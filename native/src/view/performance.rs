@@ -79,10 +79,11 @@ fn hot_cues(ui: &mut Ui, app: &mut Studio, d: usize) {
                 |at| format!("{name}\n{}", time(at)),
             );
             let color = if cue.is_some() { BLUE } else { CTRL };
-            if ui
-                .add_sized([74., 45.], Button::new(label).fill(color))
-                .clicked()
-            {
+            let button = ui.add_sized([74., 45.], Button::new(label).fill(color));
+            if button.is_pointer_button_down_on() {
+                app.cancel_autoplay(d);
+            }
+            if button.clicked() {
                 app.hotcue(d, pad, ui.input(|i| i.modifiers.shift));
             }
             if pad % 4 == 3 {

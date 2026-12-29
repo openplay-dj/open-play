@@ -1,0 +1,92 @@
+use super::*;
+impl Studio {
+    pub(super) fn complete(
+        &mut self,
+        job: Job,
+        track: &Arc<Track>,
+        digest: [u8; 32],
+    ) -> Result<(), String> {
+        let i = job.index;
+        let seconds = track.samples.len() as f64 / track.rate as f64;
+        self.library
+            .check_source(i, digest, &track.overview, seconds)?;
+        if job.relink {
+            let old = self.library.rows[i].path.clone();
+            self.library.relink(i, job.path.clone())?;
+            self.queue.remove(&i);
+            for loaded in &mut self.loaded {
+                if loaded.as_ref() == Some(&old) {
+                    *loaded = Some(job.path.clone());
+                }
+            }
+        }
+        if self.library.rows[i].path != job.path {
+            return Err("Track location changed".into());
+        }
+        let row = &self.library.rows[i];
+        let bpm = track.grid.as_ref().map(|g| g.bpm);
+        // Keep filtered and sorted results when loading a known track. The PCM
+        // fingerprint alone cannot detect retagging or new analysis results.
+        if job.relink
+            || row.pcm_sha256 != Some(digest)
+            || row.seconds != seconds
+            || row.key != track.key
+            || row.tags != track.tags
+            || row.bpm != bpm
+            || !row.matches_preview(&track.overview)
+        {
+            self.library.set_preview(i, &track.overview, seconds);
+            let row = self.library.edit_row(i);
+            row.pcm_sha256 = Some(digest);
+            row.key = track.key.clone();
+            row.tags = track.tags.clone();
+            row.bpm = bpm;
+            self.mark_row(i, !job.relink);
+        }
+        let grid = self.library.rows[i].timing.apply(track);
+        self.failed.remove(&i);
+        for d in 0..self.count {
+            let autoplay = self.take_advance(d, i);
+            if !autoplay && self.pending[d] != Some(i) {
+                continue;
+            }
+            let seek = self.take_restore_seek(d, i);
+            self.pending[d] = None;
+            let retired = self.audio.edit(|engine| {
+                let deck = &mut engine.decks[d];
+                if deck.playing
+                    || (autoplay
+                        && (deck.repeat
+                            || deck.scratching()
+                            || deck.fraction() < 1.
+                            || deck.reverse))
+                {
+                    return None;
+                }
+                let old = deck.track.take();
+                deck.load(Arc::clone(track));
+                deck.grid = grid.clone();
+                if let Some(seconds) = seek {
+                    deck.seek(seconds * track.rate as f64 / track.samples.len() as f64);
+                }
+                engine.transport_changed();
+                Some(old)
+            });
+            // Release the old PCM outside the mixer lock.
+            if let Some(old) = retired {
+                if let Some(old) = old {
+                    self.retire(old);
+                }
+                self.loaded[d] = Some(job.path.clone());
+                self.session_loaded(d, i);
+                self.advance_deck(d);
+                if autoplay {
+                    self.act(d, Deck::toggle);
+                }
+            } else {
+                self.message = "Deck changed. Load cancelled.".into();
+            }
+        }
+        Ok(())
+    }
+}

@@ -22,6 +22,7 @@ impl Engine {
         if !(-24..=24).contains(&shift) {
             return Err("Choose a valid pitch offset.");
         }
+        deck.natural_end = false;
         let temporary = !deck.playing || deck.pitch_return.is_some();
         let slip = deck.slip && !temporary;
         if slip {

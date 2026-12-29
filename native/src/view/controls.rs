@@ -233,3 +233,12 @@ pub fn dial(ui: &mut Ui, rect: Rect, kind: Dial<'_>, v: &mut f32, color: Color32
     ));
     old != *v
 }
+
+pub fn style(ctx: &Context) {
+    let mut v = Visuals::dark();
+    v.panel_fill = Color32::BLACK;
+    v.extreme_bg_color = CTRL;
+    v.override_text_color = Some(INK);
+    v.selection.bg_fill = BLUE;
+    ctx.set_visuals(v);
+}

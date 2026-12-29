@@ -86,6 +86,7 @@ impl Studio {
         for d in 0..4 {
             self.unload(d);
         }
+        self.set_autoplay(false);
         self.library = self.staged_backup.take().unwrap();
         self.dirty = false;
         self.batch_dirty = false;

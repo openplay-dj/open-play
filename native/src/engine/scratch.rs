@@ -152,6 +152,7 @@ impl Engine {
         }
         let seconds = deck.position / f64::from(track.rate);
         let deck = &mut self.decks[d];
+        deck.natural_end = false;
         let head = &mut deck.scratch;
         head.held = true;
         head.slip = deck.slip;

@@ -2,6 +2,9 @@ use super::Studio;
 
 impl Studio {
     pub fn reverse(&mut self, d: usize) {
+        if d < self.count {
+            self.cancel_autoplay(d);
+        }
         if d >= self.count || self.pending[d].is_some() || self.held[d] {
             self.message = "Finish loading or release Cue first.".into();
             return;
@@ -11,6 +14,7 @@ impl Studio {
     }
 
     pub fn jump(&mut self, d: usize, n: i32) {
+        self.cancel_autoplay(d);
         let result = self.audio.edit(|e| {
             e.decks[d].jump_beats(n)?;
             e.transport_changed();
@@ -23,6 +27,7 @@ impl Studio {
     }
 
     pub fn hotcue(&mut self, d: usize, pad: usize, clear: bool) {
+        self.cancel_autoplay(d);
         let Some(i) = self.timing_row(d) else {
             self.message = "Reload the track to edit cues.".into();
             return;
@@ -94,6 +99,7 @@ impl Studio {
             self.message = "Finish loading or release Cue before changing the loop.".into();
             return;
         }
+        self.cancel_autoplay(d);
         let result = self.audio.edit(|engine| {
             action(&mut engine.decks[d])?;
             engine.transport_changed();
@@ -103,6 +109,7 @@ impl Studio {
     }
 
     pub fn saved_loop(&mut self, d: usize, pad: usize, clear: bool) {
+        self.cancel_autoplay(d);
         let Some(i) = self.timing_row(d) else { return };
         if self.pending[d].is_some() || self.held[d] {
             self.message = "Finish loading or release Cue before changing the loop.".into();

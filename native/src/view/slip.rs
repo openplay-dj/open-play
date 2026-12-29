@@ -130,6 +130,7 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
                 .on_hover_text("Restart at the end. Sync may skip part of the first beat to stay in time.")
                 .changed()
             {
+                app.cancel_autoplay(d);
                 app.audio.edit(|e| e.decks[d].repeat = repeat);
             }
         });

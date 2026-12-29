@@ -47,6 +47,7 @@ impl Deck {
         }
         self.region = None;
         self.pending_in = None;
+        self.natural_end = false;
         self.position = target;
         Ok(())
     }

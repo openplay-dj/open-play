@@ -1,4 +1,5 @@
 mod audition;
+mod autoplay;
 mod backup;
 pub(crate) mod cost;
 mod doubles;

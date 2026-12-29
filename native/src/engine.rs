@@ -1,4 +1,5 @@
 mod curves;
+mod end;
 mod fade;
 mod filter;
 mod loops;
@@ -98,6 +99,7 @@ pub struct Deck {
     pending_in: Option<f64>,
     armed: bool,
     stopped: bool,
+    natural_end: bool,
     fade: Option<Fade>,
     pub position: f64,
     pub playing: bool,
@@ -141,6 +143,7 @@ impl Default for Deck {
             pending_in: None,
             armed: false,
             stopped: true,
+            natural_end: false,
             fade: None,
             position: 0.,
             playing: false,
@@ -181,6 +184,7 @@ impl Deck {
     }
 
     pub fn toggle(&mut self) {
+        self.natural_end = false;
         self.end_scratch();
         if self.playing {
             if self.audition {
@@ -199,6 +203,7 @@ impl Deck {
     }
 
     pub fn pause(&mut self) {
+        self.natural_end = false;
         self.playing = false;
         self.scratch = Default::default();
         self.overlay = Default::default();
@@ -222,6 +227,7 @@ impl Deck {
     }
 
     pub fn seek(&mut self, fraction: f64) {
+        self.natural_end = false;
         if !fraction.is_finite() {
             return;
         }
@@ -241,6 +247,7 @@ impl Deck {
     }
 
     pub fn cue_down(&mut self) {
+        self.natural_end = false;
         if self.audition || self.frames() == 0. {
             return;
         }

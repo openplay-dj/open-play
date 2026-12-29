@@ -5,6 +5,7 @@ use crate::{
 };
 use eframe::egui::*;
 
+mod autoplay;
 mod backup;
 mod crates;
 pub(super) mod drag;
@@ -68,6 +69,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     ui.painter().rect_filled(columns, 0., PANEL);
     setlist::tabs(ui, columns, app, &mut browse);
     let filtered = table::header(ui, columns, app, &browse);
+    autoplay::control(ui, app, columns, browse.list, &filtered, modal);
     let list = Rect::from_min_max(columns.left_bottom(), area.right_bottom());
     let mut rows = ui.new_child(UiBuilder::new().max_rect(list));
     rows.spacing_mut().item_spacing.y = 0.;

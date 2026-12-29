@@ -184,6 +184,7 @@ impl Deck {
         let pitch = pitch::Settings::new(self, sample_rate, scale);
         let bend = 1. + self.bend;
         let len = track.samples.len() as f64;
+        let start = self.position;
         let region = self.render_region(!beats.is_empty());
         if let Some(active) = self.region {
             self.position = if self.reverse {
@@ -284,15 +285,7 @@ impl Deck {
             self.position = next;
         }
         if !super::reverse::available(self.reverse, self.position, len) {
-            if self.audition {
-                self.cue_up();
-            } else {
-                if self.repeat && !beats.is_empty() && region.is_none() {
-                    self.sync_loss = Some("Too short to repeat in Sync.");
-                }
-                self.position = if self.reverse { 0. } else { len };
-                self.pause();
-            }
+            self.finish_boundary(start, len, !beats.is_empty() && region.is_none());
         }
     }
 }

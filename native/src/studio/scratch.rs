@@ -9,6 +9,7 @@ impl Studio {
         {
             return None;
         }
+        self.cancel_autoplay(d);
         match self.audio.edit(|e| e.begin_scratch(d)) {
             Ok(position) => Some(position),
             Err(reason) => {

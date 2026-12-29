@@ -71,14 +71,7 @@ struct Channel {
     route: crate::engine::Route,
 }
 
-pub fn style(ctx: &Context) {
-    let mut v = Visuals::dark();
-    v.panel_fill = Color32::BLACK;
-    v.extreme_bg_color = CTRL;
-    v.override_text_color = Some(INK);
-    v.selection.bg_fill = BLUE;
-    ctx.set_visuals(v);
-}
+pub use controls::style;
 
 macro_rules! timed {
     ($bucket:ident, $draw:expr) => {{
@@ -243,7 +236,11 @@ impl Studio {
         })
     }
     pub fn draw(&mut self, ctx: &Context) {
-        timed!(load, self.tick());
+        // Let this frame’s controls claim the old deck before a ready automatic load.
+        let after_input = self.autoplay_waiting();
+        if !after_input {
+            timed!(load, self.tick());
+        }
         scratch::release_stale(ctx, self);
         if self.held.contains(&true) {
             if ctx.input(|i| !i.focused || !i.pointer.primary_down()) {
@@ -276,6 +273,12 @@ impl Studio {
         slip::release_stale(ctx, self);
         pitch_play::release_stale(ctx, self);
         tempo::finish_jog(ctx, self);
+        if after_input {
+            timed!(load, self.tick());
+            if !self.autoplay_waiting() {
+                ctx.request_repaint();
+            }
+        }
         if s.decks.iter().any(|d| d.playing) {
             ctx.request_repaint_after(Duration::from_millis(16));
         } else if self.registering() {

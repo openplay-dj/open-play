@@ -29,6 +29,7 @@ impl Engine {
         if deck.playing {
             deck.fade = Some(Fade::leaving(deck));
         }
+        deck.natural_end = false;
         deck.reverse = !deck.reverse;
         self.unsync(d);
         Ok(())

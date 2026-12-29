@@ -1,6 +1,8 @@
+mod autoplay;
 mod backup;
 mod folders;
 pub use folders::Destination;
+mod install;
 mod loading;
 mod performance;
 mod persistence;
@@ -39,6 +41,7 @@ struct Job {
 }
 
 pub struct Studio {
+    autoplay: autoplay::Autoplay,
     staged_backup: Option<Library>,
     session_load: session::SessionLoad,
     pub audio: Audio,
@@ -141,6 +144,7 @@ impl Studio {
         Ok(Self {
             retire,
             unloaded: None,
+            autoplay: Default::default(),
             staged_backup: None,
             session_load: Default::default(),
             audio,
@@ -190,6 +194,7 @@ impl Studio {
         }
         if n == 2 {
             for i in 2..4 {
+                self.cancel_autoplay(i);
                 self.end_scratch(i);
             }
             self.pending[2..].fill(None);
@@ -198,6 +203,8 @@ impl Studio {
                 self.editor = None;
             }
             self.audio.edit(|e| {
+                e.decks[2].take_natural_end();
+                e.decks[3].take_natural_end();
                 e.unsync(2);
                 e.unsync(3);
                 e.transport_changed();
@@ -208,6 +215,7 @@ impl Studio {
     }
 
     pub fn act(&mut self, d: usize, action: fn(&mut Deck)) {
+        self.cancel_autoplay(d);
         self.scratch.forget(d);
         self.pending[d] = None;
         self.held[d] = self.edit_transport(|e| {
@@ -221,6 +229,7 @@ impl Studio {
     pub fn stop_all(&mut self) {
         self.scratch = Default::default();
         self.pending.fill(None);
+        self.cancel_advances();
         self.finish_cues(false);
         self.audio.edit(|e| {
             e.decks.iter_mut().for_each(Deck::pause);

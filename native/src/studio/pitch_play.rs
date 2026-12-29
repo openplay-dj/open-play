@@ -7,6 +7,7 @@ impl Studio {
             self.message = "Finish loading and release Cue before using Pitch Play.".into();
             return false;
         }
+        self.cancel_autoplay(d);
         let Some(row) = self.timing_row(d) else {
             self.message = "Load a track before using Pitch Play.".into();
             return false;

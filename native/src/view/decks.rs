@@ -81,6 +81,9 @@ fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rect) 
         INK,
         if s.playing { BLUE } else { CTRL },
     );
+    if play.is_pointer_button_down_on() {
+        app.cancel_autoplay(d);
+    }
     if ui.is_enabled() && play.clicked() {
         app.act(d, Deck::toggle);
     }
@@ -108,6 +111,11 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
         format!(
             "Loading  {}",
             crate::studio::title(&app.library.rows[i].path)
+        )
+    } else if let Some(next) = app.autoplay_pending(d) {
+        format!(
+            "Next · {}",
+            crate::studio::title(&app.library.rows[next].path)
         )
     } else if let Some(row) = app.missing_assignment(d) {
         crate::studio::title(&app.library.rows[row].path)
@@ -244,6 +252,7 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
                 && !app.held[d]
                 && let Some(p) = seek.interact_pointer_pos()
             {
+                app.cancel_autoplay(d);
                 let fraction = ((p.x - preview.left()) / w) as f64;
                 app.audio.edit(|e| {
                     e.decks[d].seek(fraction);
@@ -259,10 +268,12 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
             stop
         })
         .inner;
-    if button(ui, stop, "start", "Stop", INK, CTRL)
-        .on_hover_text("Cancel pending load, stop and rewind")
-        .clicked()
-    {
+    let stop = button(ui, stop, "start", "Stop", INK, CTRL)
+        .on_hover_text("Cancel pending load, stop and rewind");
+    if stop.is_pointer_button_down_on() {
+        app.cancel_autoplay(d);
+    }
+    if stop.clicked() {
         app.act(d, Deck::stop);
     }
 }
