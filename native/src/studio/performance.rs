@@ -85,7 +85,7 @@ impl Studio {
         if retired.is_some() && d < self.count {
             self.active_deck = Some(d);
         }
-        self.unloaded = retired;
+        self.stage_retired(d, retired);
         self.midi.reset(d);
         self.advance_deck(d);
         self.session_unloaded(d, prior);
@@ -162,9 +162,7 @@ impl Studio {
                 return;
             }
         };
-        if let Some(track) = old {
-            self.retire(track);
-        }
+        self.stage_retired(dest, old);
         self.active_deck = Some(dest);
         self.midi.reset(dest);
         self.advance_deck(dest);

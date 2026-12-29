@@ -61,10 +61,10 @@ impl Audio {
     // locking, so a replaced deck can never reappear on a later busy frame.
     pub(crate) fn display(
         &self,
-        idle: bool,
+        passive: bool,
         read: impl FnOnce(&Engine) -> Snapshot,
     ) -> (Snapshot, bool) {
-        let fresh = if idle
+        let fresh = if passive
             && !self.failed()
             && let Some(mut last) = self.previous.take()
         {
@@ -79,7 +79,8 @@ impl Audio {
                     s
                 }
                 Err(std::sync::TryLockError::WouldBlock) if !self.failed() => {
-                    // One paint only. Never replay a peak or an Autoplay event.
+                    // A long block can cover several hover paints. Edits invalidate
+                    // the cache. Never replay a peak, drop target or Autoplay event.
                     #[cfg(any(test, feature = "window-trace"))]
                     crate::checks::cost::defer();
                     last.end_seen = false;
@@ -88,6 +89,7 @@ impl Audio {
                         deck.can_drop = false;
                         deck.peak = 0.;
                     }
+                    self.previous.set(Some(last.clone()));
                     return (last, true);
                 }
                 Err(_) => self.edit(|e| read(e)),

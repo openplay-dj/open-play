@@ -73,6 +73,14 @@ Each row is a port boundary. The linked modules are starting points. Unlisted ac
 | [Master mix recording](../prototype/mix-recording.js) | [Master tap](src/engine/render.rs), [bounded queue](src/recording.rs), [WAV writer](src/recording/wav.rs), [controls](src/view/record.rs) | Native captures stereo PCM24 instead of browser MediaRecorder. Check long sets, disk exhaustion and physical output loss. The [Mix source](src/recording/input.rs) adds independent trim and metering. [Writer checks](src/recording/writer/tests.rs) compare rejoined split files with an unsplit take at a reduced limit. External inputs and real 2 GB rollovers remain open. |
 | [Sampler](../prototype/sampler-sync.js), [stems](../prototype/stems.js), [FX](../prototype/fx-tempo.js), [video recording](../prototype/video-recording.js) | Pending | Carry these forward after the core mix and library. Keep the old app available. |
 
+## Four-deck replacement and file selection
+
+[View](src/view.rs) releases the display snapshot before installing a replacement. [Buffer cleanup](src/studio/retirement.rs) stages the first displacement on each deck through the frame. Only the last owner needs a worker slot. A full cleanup queue can still cause local release.
+
+[Hover paints](src/audio/contention.rs) can reuse the last display state while the mixer is busy. Peaks and automatic advances wait for a fresh read. [Scrolling waveforms](src/wave/scroll.rs) retain one projection per visible lane, invalidated by track, bin, mode or screen geometry changes.
+
+[Import, Folder and row Relink](src/view/browser/picker.rs) poll one asynchronous request in the drawing loop. Confirm the native sheet stays responsive during playback on a Mac. Backup, export and relocation dialogs are separate paths.
+
 ## Instant Double comparison
 
 The original destination button first chooses the paired deck, then the first other loaded deck. Channel fader, trim, EQ and routing belong to the destination. Track gain follows the source. Rust shares the already decoded audio and copies transport within one mixer edit. A copied follower keeps its manual phase offset. [Muted regression](src/checks/doubles.rs) covers C to D across a loop and master tempo change with the source file removed.

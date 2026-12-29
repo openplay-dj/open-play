@@ -15,6 +15,7 @@ mod details;
 pub(super) mod drag;
 mod history_export;
 mod navigation;
+pub(crate) mod picker;
 mod preview;
 mod row;
 mod setlist;
@@ -37,13 +38,6 @@ pub(super) fn scratch_selection(ui: &Ui) -> Option<usize> {
         .and_then(|(_, row)| row)
 }
 
-fn picker() -> rfd::FileDialog {
-    rfd::FileDialog::new().add_filter(
-        "Music",
-        &["mp3", "wav", "flac", "m4a", "aiff", "aif", "ogg"],
-    )
-}
-
 pub(super) fn draw(
     ui: &mut Ui,
     app: &mut Studio,
@@ -51,6 +45,7 @@ pub(super) fn draw(
     drop_deck: Option<usize>,
     end_seen: bool,
 ) {
+    picker::poll(app, ui.ctx());
     let x = area.left() + 14.;
     let y = area.top();
     let end = area.right();
@@ -68,9 +63,8 @@ pub(super) fn draw(
     )
     .on_hover_text("Import music files")
     .clicked()
-        && let Some(files) = picker().pick_files()
     {
-        app.import(files, false);
+        picker::files(app, ui.ctx());
     }
     if button(
         ui,
@@ -82,9 +76,8 @@ pub(super) fn draw(
     )
     .on_hover_text("Create a crate from a folder and its subfolders")
     .clicked()
-        && let Some(path) = picker().pick_folder()
     {
-        app.import_folder(path);
+        picker::folder(app, ui.ctx());
     }
     let toolbar = import + 134.;
     let mut browse = crates::toolbar(ui, app, r(toolbar, y + 9., end - toolbar - 272., 28.));
@@ -225,11 +218,7 @@ pub(super) fn draw(
             Ok(()) => app.mark_dirty(),
             Err(e) => app.message = e,
         },
-        Some(Action::Relink(i)) => {
-            if let Some(path) = picker().pick_file() {
-                app.relink(i, path);
-            }
-        }
+        Some(Action::Relink(i)) => picker::relink(app, ui.ctx(), i),
         None => {}
     }
     app.library.selected_row = navigation::current(ui);

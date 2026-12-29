@@ -5,6 +5,9 @@ pub(super) fn draw(ui: &mut Ui, app: &mut Studio, strip: Rect, s: &Snapshot) {
     let vertical = app.library.vertical_waves;
     let phase = app.phase && s.decks.iter().any(|ch| ch.track.is_some());
     let count = app.count as f32;
+    for hidden in &mut app.lanes[app.count..] {
+        hidden.clear();
+    }
     for d in 0..app.count {
         let mut area = if vertical {
             let w = strip.width() / count;
@@ -47,6 +50,7 @@ pub(super) fn draw(ui: &mut Ui, app: &mut Studio, strip: Rect, s: &Snapshot) {
             app.lanes[d].draw(p, lane, track, state.position, seconds, !state.playing);
             timing::ticks(p, lane, state, track, seconds);
         } else {
+            app.lanes[d].clear();
             let rect = lane.rect;
             p.hline(
                 rect.x_range(),

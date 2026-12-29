@@ -22,6 +22,9 @@ impl Studio {
     }
 
     pub fn restore_blocker(&self) -> Option<&'static str> {
+        if self.picker.pending() {
+            return Some("Finish choosing files before restoring a library.");
+        }
         if matches!(
             self.audio.record_status(),
             Status::Recording { .. } | Status::Finishing

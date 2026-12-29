@@ -23,9 +23,10 @@ fn passive_waveforms_draw_while_mixer_is_busy() {
     });
     let ctx = Context::default();
     crate::view::style(&ctx);
-    let draw = |app: &mut Studio, expected: &str| {
+    let draw = |app: &mut Studio, expected: &str, events| {
         let out = ctx.run(
             RawInput {
+                events,
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360., 900.))),
                 ..Default::default()
             },
@@ -38,8 +39,8 @@ fn passive_waveforms_draw_while_mixer_is_busy() {
             "{expected}"
         );
     };
-    draw(&mut app, "4 playing");
-    draw(&mut app, "4 playing");
+    draw(&mut app, "4 playing", vec![]);
+    draw(&mut app, "4 playing", vec![]);
     let engine = app.audio.engine.clone();
     let status = app.audio.status.clone();
     let (ready, locked) = std::sync::mpsc::channel();
@@ -51,12 +52,27 @@ fn passive_waveforms_draw_while_mixer_is_busy() {
         release.recv_timeout(Duration::from_millis(500)).is_ok()
     });
     locked.recv().unwrap();
-    draw(&mut app, "4 playing");
+    // Pointer motion over a lane and another redraw can fall inside
+    // the same long mixer block. Neither is a transport edit.
+    crate::checks::cost::take();
+    for events in [
+        vec![Event::PointerMoved(pos2(450., 115.))],
+        vec![],
+        vec![Event::PointerMoved(pos2(455., 120.))],
+    ] {
+        draw(&mut app, "4 playing", events);
+    }
     let _ = painted.send(());
-    assert!(mixer.join().unwrap(), "redraw waited for the mixer");
+    let cost = crate::checks::cost::take();
+    assert!(
+        mixer.join().unwrap(),
+        "redraw waited for the mixer: {cost:?}"
+    );
+    assert_eq!(cost.locks, 0);
+    assert_eq!(cost.deferred, 3);
     assert_eq!(app.audio.status.peak.load(Relaxed), 1.25_f32.to_bits());
-    draw(&mut app, "4 playing");
+    draw(&mut app, "4 playing", vec![]);
     assert_eq!(app.audio.status.peak.load(Relaxed), 0);
     app.stop_all();
-    draw(&mut app, "0 playing");
+    draw(&mut app, "0 playing", vec![]);
 }

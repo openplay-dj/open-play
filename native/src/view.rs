@@ -1,5 +1,5 @@
 mod artwork;
-mod browser;
+pub(crate) mod browser;
 mod controls;
 mod decks;
 mod gain_gesture;
@@ -212,16 +212,18 @@ impl Studio {
         if self.restore_summary().is_none() {
             pitch::shortcuts(ctx, self);
         }
-        let idle = !self.held.contains(&true)
+        let passive = !self.held.contains(&true)
             && !self.autoplay_due(false)
             && ctx.input(|i| {
-                i.events.is_empty()
+                i.events
+                    .iter()
+                    .all(|e| matches!(e, Event::PointerMoved(_) | Event::MouseMoved(_)))
                     && !i.pointer.any_down()
                     && i.keys_down.is_empty()
                     && i.raw.dropped_files.is_empty()
                     && i.raw.hovered_files.is_empty()
             });
-        let (s, deferred) = self.audio.display(idle, |e| self.read_snapshot(e));
+        let (s, deferred) = self.audio.display(passive, |e| self.read_snapshot(e));
         if deferred {
             ctx.request_repaint_after(Duration::from_millis(2));
         }
@@ -242,13 +244,17 @@ impl Studio {
         header::zoom_keys(ctx, self, blocked);
         transport::keys(ctx, self, blocked);
         self.gain_pointer(ctx.input(|i| i.focused && i.pointer.primary_down()));
+        // Release frame owners before a replacement can hand old PCM to the worker.
+        let playing = s.decks.iter().any(|d| d.playing);
+        drop(s);
+        self.drain_retired();
         if after_input {
             timed!(load, self.tick());
             if pending != self.pending || (pending == [None; 4] && !self.autoplay_waiting()) {
                 ctx.request_repaint();
             }
         }
-        if s.decks.iter().any(|d| d.playing) {
+        if playing {
             ctx.request_repaint_after(Duration::from_millis(16));
         } else if self.registering() {
             ctx.request_repaint();

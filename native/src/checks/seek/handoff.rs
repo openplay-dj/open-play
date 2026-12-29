@@ -106,14 +106,30 @@ fn local_handoff_during_cold_replacement() {
                 .decks
                 .each_ref()
                 .map(|d| d.grid.as_ref().map(|g| g.local_bpm(d.position) * d.rate));
-            (e.master_deck, bpm, e.decks.each_ref().map(|d| d.position))
+            let beats = e
+                .decks
+                .each_ref()
+                .map(|d| d.grid.as_ref().map(|g| g.beat_at(d.position)));
+            let offset = beats[..3]
+                .iter()
+                .map(|beat| {
+                    let delta = beat.unwrap() - beats[0].unwrap();
+                    (delta - delta.round()).abs()
+                })
+                .fold(0., f64::max);
+            (
+                e.master_deck,
+                bpm,
+                e.decks.each_ref().map(|d| d.position),
+                offset,
+            )
         })
     };
     let initial = status(&app);
     click(&mut app, &ctx, 1266., 455.); // D takes Master
     assert_eq!(status(&app).0, Some(3));
     click(&mut app, &ctx, 1193., 562.); // D tempo +
-    let (_, linked, start) = status(&app);
+    let (_, linked, start, mut max_error) = status(&app);
     let tempo = linked[3].unwrap();
     assert!(tempo > initial.1[0].unwrap());
     assert!(linked.iter().all(|v| (v.unwrap() - tempo).abs() < 1e-6));
@@ -133,7 +149,8 @@ fn local_handoff_during_cold_replacement() {
         cost::take();
         let cpu = cost::cpu_time();
         let now = Instant::now();
-        let output = frame(&mut app, &ctx, vec![]);
+        let hover = Event::PointerMoved(pos2(100. + (frames % 100) as f32 * 10., 115.));
+        let output = frame(&mut app, &ctx, vec![hover]);
         let mesh = ctx.tessellate(output.shapes, output.pixels_per_point);
         let elapsed = now.elapsed();
         let sample = cost::take();
@@ -147,13 +164,15 @@ fn local_handoff_during_cold_replacement() {
         deferred += sample.deferred;
         max_wait = max_wait.max(sample.lock_wait);
         assert!(!mesh.is_empty());
-        let (master, rates, _) = status(&app);
+        let (master, rates, _, residual) = status(&app);
+        max_error = max_error.max(residual);
         assert_eq!(master, Some(0));
         assert!(rates[..3].iter().all(|v| (v.unwrap() - tempo).abs() < 1e-6));
         assert!(Instant::now() < deadline);
         frames += 1;
         std::thread::sleep(Duration::from_millis(8));
     }
+    assert!(max_error < 0.0001, "Grid phase error {max_error} beats");
     assert_eq!(app.loaded[3], Some(next));
     assert!(app.library.rows.iter().all(|r| !r.overview.is_empty()));
     app.audio.edit(|e| {
@@ -163,7 +182,7 @@ fn local_handoff_during_cold_replacement() {
         }
     });
     println!(
-        "Master A → D → A, {:.3} → {tempo:.3} BPM, {frames} frames during cold replacement",
+        "Master A → D → A, {:.3} → {tempo:.3} BPM, {frames} hover frames during cold replacement, max grid error {max_error:.9} beats",
         initial.1[0].unwrap()
     );
     println!(

@@ -141,17 +141,9 @@ impl Studio {
             || (!self.preparation_paused && !self.queue.is_empty())
     }
 
-    pub(super) fn retire(&self, track: Arc<Track>) {
-        // Bounded queue. If the worker falls behind, release locally rather than growing a backlog.
-        let _ = self.retire.try_send(track);
-    }
-
     pub fn tick(&mut self) {
         self.audio.poll_recording();
-        // The previous frame's UI snapshot has let go of an explicitly unloaded track.
-        if let Some(track) = self.unloaded.take() {
-            self.retire(track);
-        }
+        self.drain_retired();
         self.poll_relocation();
         self.poll_folders();
         if !self.imports.is_empty() {

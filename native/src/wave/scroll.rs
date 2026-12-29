@@ -14,10 +14,16 @@ pub struct Scroll {
     track: Weak<Track>,
     step: f64,
     slots: Vec<Column>,
-    paused: Option<(i64, Lane, Shape)>,
+    projection: Option<(i64, Lane, bool, Shape)>,
 }
 
 impl Scroll {
+    pub(crate) fn clear(&mut self) {
+        if !self.slots.is_empty() {
+            *self = Self::default();
+        }
+    }
+
     fn prepare(&mut self, track: &Arc<Track>, span: f64, count: usize) {
         let step = span / count as f64;
         // A tiny Sync correction can reuse the bins. Keep the time-to-screen
@@ -28,7 +34,7 @@ impl Scroll {
         {
             self.track = Arc::downgrade(track);
             self.step = step;
-            self.paused = None;
+            self.projection = None;
             self.slots.clear();
             self.slots.resize_with(count + 2, Column::default);
         }
@@ -71,17 +77,20 @@ impl Scroll {
             let axis = usize::from(lane.vertical);
             area.rect.min[axis] += ((first as f64 * self.step - start) * scale) as f32;
             area.rect.max[axis] = area.rect.min[axis] + (n as f64 * self.step * scale) as f32;
-            // Other decks keep repainting while this one waits for a load.
-            // Reuse only the projected mesh. Ticks and playhead remain live.
-            if paused
-                && let Some((index, bounds, shape)) = &self.paused
+            // Mixer contention can repeat a playing snapshot. Reuse only the
+            // identical projection. Grid marks and the playhead are still drawn.
+            if let Some((index, bounds, was_paused, shape)) = &self.projection
                 && first == *index
                 && area == *bounds
+                && paused == *was_paused
             {
                 p.add(shape.clone());
             } else {
+                // Release the prior mesh before reserving its replacement.
+                // Shape::Mesh clones share an Arc with the painter.
+                self.projection = None;
                 let shape = column_shape(area, n, |i| self.read(track, first + i as i64));
-                self.paused = paused.then(|| (first, area, shape.clone()));
+                self.projection = Some((first, area, paused, shape.clone()));
                 p.add(shape);
             }
         }
@@ -153,7 +162,7 @@ fn paused_lane_reuses_mesh_until_seek_resize_replacement_or_play() {
     let next = draw(&replacement, 600., wider, true);
     assert!(next.calc_bounds().left() > resized.calc_bounds().left());
     assert!(!Arc::ptr_eq(&next, &draw(&replacement, 600., wider, false)));
-    assert!(cache.paused.is_none());
+    assert!(matches!(cache.projection, Some((_, _, false, _))));
 }
 
 #[test]
@@ -223,4 +232,52 @@ fn scrolling_matches_source_after_wrap_seek_zoom_and_replacement() {
         }
         assert_eq!(Arc::strong_count(&track), 1);
     }
+}
+
+#[test]
+fn repeated_playing_frame_reuses_three_lanes_when_d_is_replaced() {
+    use eframe::egui::{Context, LayerId, vec2};
+
+    let ctx = Context::default();
+    let mut caches: [Scroll; 4] = Default::default();
+    let mut tracks = [310, 320, 330, 340].map(impulse);
+    let mut frame = |tracks: &[Arc<Track>; 4], position: f64| {
+        let output = ctx.run(Default::default(), |ctx| {
+            let p = ctx.layer_painter(LayerId::background());
+            for (d, cache) in caches.iter_mut().enumerate() {
+                let lane = Lane {
+                    rect: Rect::from_min_size(pos2(0., d as f32 * 60.), vec2(900., 60.)),
+                    vertical: false,
+                };
+                cache.draw(&p, lane, &tracks[d], position, 1000. / 44100., false);
+            }
+        });
+        let meshes: Vec<_> = output
+            .shapes
+            .into_iter()
+            .filter_map(|s| match s.shape {
+                Shape::Mesh(mesh) => Some(mesh),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(meshes.len(), 4);
+        meshes
+    };
+    let original = frame(&tracks, 500.);
+    let retired = Arc::downgrade(&tracks[3]);
+    tracks[3] = impulse(750);
+    assert!(retired.upgrade().is_none());
+    let next = frame(&tracks, 500.);
+    let reused = |a: &[Arc<Mesh>], b: &[Arc<Mesh>]| {
+        a.iter().zip(b).filter(|(x, y)| Arc::ptr_eq(x, y)).count()
+    };
+    assert_eq!(reused(&original, &next), 3);
+    assert!(next[3].calc_bounds().left() > original[3].calc_bounds().left());
+    let advanced = frame(&tracks, 500.5);
+    assert_eq!(reused(&next, &advanced), 0);
+    assert!(advanced[0].calc_bounds().left() < next[0].calc_bounds().left());
+    assert_eq!(reused(&advanced, &frame(&tracks, 500.5)), 4);
+    caches[3].clear();
+    assert!(caches[3].projection.is_none());
+    assert_eq!(Arc::weak_count(&tracks[3]), 0);
 }

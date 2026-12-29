@@ -22,6 +22,7 @@ mod persistence;
 mod pitch;
 mod pitch_play;
 mod preparation;
+mod retirement;
 mod scratch;
 pub use scratch::PlatterSpeed;
 pub mod session;
@@ -123,7 +124,8 @@ pub struct Studio {
     temporary: bool,
     writer: Option<persistence::Writer>,
     retire: mpsc::SyncSender<Arc<Track>>,
-    unloaded: Option<Arc<Track>>,
+    unloaded: [Option<Arc<Track>>; 4],
+    pub(crate) picker: crate::view::browser::picker::Picker,
 }
 
 pub fn title(path: &Path) -> String {
@@ -187,7 +189,8 @@ impl Studio {
         Ok(Self {
             retire,
             relocation: Default::default(),
-            unloaded: None,
+            unloaded: Default::default(),
+            picker: Default::default(),
             autoplay: Default::default(),
             staged_backup: None,
             session_load: Default::default(),
