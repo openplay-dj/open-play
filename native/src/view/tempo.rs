@@ -83,12 +83,13 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, str
         Sense::click_and_drag(),
     );
     super::scratch::dial(&resp, app, d, s);
+    let rpm = app.library.platter_speed as u8;
     resp.widget_info(|| {
         WidgetInfo::labeled(
             WidgetType::Button,
             ui.is_enabled(),
             format!(
-                "Deck {} tempo range {range}, selected ±{}%. Drag to scratch.",
+                "Deck {} tempo range {range}, selected ±{}%. Drag to scratch at {rpm} RPM.",
                 NAMES[d], pitch.selected
             ),
         )
@@ -98,7 +99,7 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, str
     }
     if resp
         .on_hover_text(format!(
-            "Drag to scratch · Right-click for RPM · Click to change range · selected ±{}% · {}",
+            "Drag to scratch · Right-click to change {rpm} RPM · Click to change range · selected ±{}% · {}",
             pitch.selected,
             if auto {
                 "auto-expanded to show actual pitch"

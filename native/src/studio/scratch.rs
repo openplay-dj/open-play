@@ -1,5 +1,14 @@
 use super::Studio;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum PlatterSpeed {
+    #[serde(rename = "33 RPM")]
+    Rpm33 = 33,
+    #[default]
+    #[serde(rename = "45 RPM")]
+    Rpm45 = 45,
+}
+
 impl Studio {
     pub fn begin_scratch(&mut self, d: usize) -> Option<f64> {
         if d >= self.count

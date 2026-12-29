@@ -51,6 +51,8 @@ pub struct Library {
     #[serde(default)]
     pub instant_doubles: bool,
     #[serde(default)]
+    pub platter_speed: crate::studio::PlatterSpeed,
+    #[serde(default)]
     pub division: crate::engine::Division,
     #[serde(default)]
     pub session: crate::studio::session::Session,
@@ -109,6 +111,7 @@ impl Library {
             version: VERSION,
             rows: Vec::new(),
             instant_doubles: false,
+            platter_speed: Default::default(),
             division: Default::default(),
             session: Default::default(),
             mixer: Default::default(),

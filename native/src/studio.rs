@@ -9,6 +9,7 @@ mod persistence;
 mod pitch;
 mod pitch_play;
 mod scratch;
+pub use scratch::PlatterSpeed;
 pub mod session;
 mod setlist;
 mod tap;

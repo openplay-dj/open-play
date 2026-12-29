@@ -67,7 +67,7 @@ fn confirm(ui: &Ui, app: &mut Studio, tracks: usize, crates: usize) -> Result<()
         ui.label(format!("Current · {current}"));
         ui.strong(format!("Backup · {}", counts(tracks, crates)));
         ui.separator();
-        ui.label("This unloads paused decks and replaces tracks, crates, Prepare, History, cues, grids, loops, Instant Doubles, mixer settings and the saved session. Music files stay in place.");
+        ui.label("This unloads paused decks and replaces tracks, crates, Prepare, History, cues, grids, loops, Instant Doubles, platter speed, mixer settings and the saved session. Music files stay in place.");
         if app.is_temporary() {
             ui.colored_label(GOLD, "Temporary session. Export the current library first if you want to keep it.");
         } else {

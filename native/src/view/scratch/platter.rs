@@ -1,4 +1,5 @@
 use super::*;
+use crate::studio::PlatterSpeed;
 
 pub(super) struct Spin {
     center: Pos2,
@@ -29,16 +30,18 @@ impl Spin {
 
 pub(in crate::view) fn dial(resp: &Response, app: &mut Studio, d: usize, state: &Channel) {
     let ctx = &resp.ctx;
-    let id = Id::new("virtual deck rpm");
-    let rpm = ctx.data(|m| m.get_temp::<u8>(id)).unwrap_or(45);
+    let speed = app.library.platter_speed;
     resp.context_menu(|ui| {
         ui.label("Virtual deck speed");
-        for choice in [33u8, 45] {
+        for choice in [PlatterSpeed::Rpm33, PlatterSpeed::Rpm45] {
             if ui
-                .selectable_label(rpm == choice, format!("{choice} RPM"))
+                .selectable_label(speed == choice, format!("{} RPM", choice as u8))
                 .clicked()
             {
-                ctx.data_mut(|m| m.insert_temp(id, choice));
+                if choice != speed {
+                    app.library.platter_speed = choice;
+                    app.mark_settings_dirty();
+                }
                 ui.close();
             }
         }
@@ -57,7 +60,7 @@ pub(in crate::view) fn dial(resp: &Response, app: &mut Studio, d: usize, state: 
         center: resp.rect.center(),
         dead: radius * 0.15,
         last: None,
-        rpm: f64::from(rpm),
+        rpm: f64::from(speed as u8),
     };
     spin.last = spin.angle(origin);
     if spin.last.is_none() || origin.distance(spin.center) > radius {
