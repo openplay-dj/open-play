@@ -10,6 +10,7 @@ pub use folders::{CrateEdit, Destination};
 pub mod gain;
 mod install;
 mod loading;
+mod pads;
 mod performance;
 mod persistence;
 mod pitch;

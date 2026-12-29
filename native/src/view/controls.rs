@@ -90,17 +90,18 @@ pub fn stepped_fader(
         )
     };
     let old = *v;
+    let focused = resp.has_focus();
+    let pointer = resp.interact_pointer_pos();
     let reset_requested = ui.input(|i| {
         (i.modifiers.command || i.modifiers.ctrl)
-            && (resp.interact_pointer_pos().is_some()
-                || (resp.has_focus() && i.key_pressed(Key::Home)))
+            && (pointer.is_some() || (focused && i.key_pressed(Key::Home)))
     });
     if resp.double_clicked() || reset_requested {
         *v = reset;
-    } else if let Some(p) = resp.interact_pointer_pos() {
+    } else if let Some(p) = pointer {
         *v = ((p - a).dot(b - a) / (b - a).length_sq()).clamp(0., 1.);
     }
-    if resp.has_focus() {
+    if focused {
         let step = ui.input(|i| {
             (i.key_pressed(Key::ArrowRight) || i.key_pressed(Key::ArrowUp)) as i8
                 - (i.key_pressed(Key::ArrowLeft) || i.key_pressed(Key::ArrowDown)) as i8

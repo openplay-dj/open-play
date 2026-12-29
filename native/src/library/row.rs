@@ -1,4 +1,52 @@
-use super::Row;
+use super::{Arc, PathBuf, pads, preview};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Row {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<crate::loudness::Level>,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::studio::gain::TrackGain::is_default"
+    )]
+    pub gain: crate::studio::gain::TrackGain,
+    pub path: PathBuf,
+    #[serde(default)]
+    pub plays: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pcm_sha256: Option<[u8; 32]>,
+    #[serde(with = "preview")]
+    pub overview: Arc<[[f32; 3]]>,
+    pub seconds: f64,
+    #[serde(default)]
+    pub bpm: Option<f64>,
+    #[serde(default)]
+    pub key: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub manual_key: bool,
+    #[serde(default)]
+    pub tags: crate::media::tags::Tags,
+    #[serde(default)]
+    pub cues: [Option<f64>; 8],
+    #[serde(default)]
+    pub loops: [Option<[f64; 2]>; 8],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) pad_labels: Option<Box<pads::Labels>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_timing: Option<crate::studio::timing::Timing>,
+    #[serde(default)]
+    pub grid_locked: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub batch_grid: bool,
+    // Existing relative edits, locks and undo rely on the original analysis.
+    #[serde(default)]
+    pub phase: crate::grid::Phase,
+    #[serde(default)]
+    pub timing: crate::studio::timing::Timing,
+}
 
 impl Row {
     pub(super) fn new(path: std::path::PathBuf) -> Self {
@@ -14,6 +62,7 @@ impl Row {
             bpm: None,
             cues: [None; 8],
             loops: [None; 8],
+            pad_labels: None,
             previous_timing: None,
             key: None,
             manual_key: false,
@@ -38,6 +87,7 @@ impl Row {
                 .level
                 .is_none_or(|l| l.valid() && self.pcm_sha256.is_some())
             && self.tags.valid_edits()
+            && self.valid_pad_labels()
             && (!self.manual_key
                 || self
                     .key

@@ -39,10 +39,12 @@ pub(crate) struct State {
     enabled: [bool; 4],
     range: [Range; 4],
     hold: Option<Hold>,
+    pub(super) digit: [Option<usize>; 4],
 }
 
 impl State {
     pub(crate) fn reset(&mut self, d: usize) {
+        self.digit[d] = None;
         self.enabled[d] = false;
         self.range[d] = Range::default();
         if self.hold.is_some_and(|h| h.deck == d) {
@@ -91,8 +93,8 @@ fn press(response: &Response) -> Option<(Source, bool)> {
     if !response.enabled() {
         return None;
     }
-    let pointer =
-        response.is_pointer_button_down_on() || response.clicked_by(PointerButton::Primary);
+    let down = response.is_pointer_button_down_on();
+    let click = response.clicked_by(PointerButton::Primary);
     let focused = response.has_focus();
     let pressed = response.ctx.input(|i| {
         if !i.focused
@@ -104,11 +106,14 @@ fn press(response: &Response) -> Option<(Source, bool)> {
         i.events.iter().rev().find_map(|event| {
             let (source, mods) = match event {
                 Event::PointerButton {
+                    pos,
                     button: PointerButton::Primary,
                     pressed: true,
                     modifiers,
                     ..
-                } if pointer => (Source::Pointer, modifiers),
+                } if down || (click && response.interact_rect.contains(*pos)) => {
+                    (Source::Pointer, modifiers)
+                }
                 Event::Key {
                     key: key @ (Key::Enter | Key::Space),
                     pressed: true,
@@ -140,6 +145,8 @@ pub(super) fn mode(ui: &mut Ui, app: &mut Studio, d: usize) -> bool {
 pub(super) fn pads(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
     let epoch = app.deck_epoch[d];
     let cue = app.pitch_cue[d];
+    let slots = app.cue_slots(d);
+    let shown = slots.iter().position(|&slot| slot == cue).unwrap_or(cue);
     let stamp = app
         .timing_row(d)
         .and_then(|i| app.library.rows[i].cues.get(cue).copied().flatten())
@@ -149,7 +156,7 @@ pub(super) fn pads(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
         ui.selectable_value(range, Range::Down, "Down");
         ui.selectable_value(range, Range::Middle, "Middle");
         ui.selectable_value(range, Range::Up, "Up");
-        ui.small(format!("Cue {} · {stamp}", char::from(b'A' + cue as u8)));
+        ui.small(format!("Cue {} · {stamp}", char::from(b'A' + shown as u8)));
     });
     let ready = s.track.is_some() && app.pending[d].is_none() && !app.held[d];
     let shifts = app.pitch_play.range[d].shifts();
@@ -202,6 +209,11 @@ pub(super) fn handle_pad(
     let Some((source, modified)) = press(response) else {
         return;
     };
+    // A Performance pad now owns this deck. A later number-key release
+    // must not stop the new pad.
+    if app.pitch_play.digit[d].take().is_some() {
+        app.release_pitch(d);
+    }
     let sounding = match shift {
         Some(steps) => app.pitch_pad(d, pad, steps, modified),
         None => app.hot_pad(d, pad, modified),

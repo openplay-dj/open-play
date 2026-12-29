@@ -1,6 +1,11 @@
 use super::*;
+mod pads;
+
 pub(super) fn panel(ctx: &Context, app: &mut Studio, s: &Snapshot) {
-    let Some(d) = app.pads else { return };
+    let Some(d) = app.pads else {
+        pads::dismiss(ctx);
+        return;
+    };
     let mut open = true;
     Window::new(format!("Deck {}  ·  Performance", NAMES[d]))
         .open(&mut open)
@@ -24,7 +29,10 @@ pub(super) fn panel(ctx: &Context, app: &mut Studio, s: &Snapshot) {
                 });
             });
         });
-    if !open {
+    if open {
+        pads::edit(ctx, app, d);
+    } else {
+        pads::dismiss(ctx);
         app.pads = None;
         roll::release_stale(ctx, app);
     }
@@ -35,7 +43,9 @@ fn cue_and_key(ui: &mut Ui, app: &mut Studio, d: usize, s: &Snapshot) {
     if pitch_play::mode(ui, app, d) {
         pitch_play::pads(ui, app, d, &s.decks[d]);
     } else {
-        hot_cues(ui, app, d);
+        pads::grid(ui, app, d, false);
+        ui.small("Press to set or hold to preview. Shift-click clears.");
+        ui.small("Space keeps playing. Right-click to play or edit.");
     }
     ui.separator();
     ui.label("Beat jump");
@@ -62,42 +72,6 @@ fn cue_and_key(ui: &mut Ui, app: &mut Studio, d: usize, s: &Snapshot) {
             app.unload(d);
         }
     });
-}
-
-fn hot_cues(ui: &mut Ui, app: &mut Studio, d: usize) {
-    let cues = app
-        .timing_row(d)
-        .map(|i| app.library.rows[i].cues)
-        .unwrap_or_default();
-    Grid::new(("cues", d, app.deck_epoch[d]))
-        .spacing(vec2(5., 5.))
-        .show(ui, |ui| {
-            for (pad, cue) in cues.into_iter().enumerate() {
-                let name = char::from(b'A' + pad as u8);
-                let label = cue.map_or_else(
-                    || format!("{name}   +"),
-                    |at| format!("{name}\n{}", time(at)),
-                );
-                let color = if cue.is_some() { BLUE } else { CTRL };
-                let active = pitch_play::active_pad(app, d, pad);
-                let button = ui.add_sized([74., 45.], Button::new(label).fill(color).selected(active))
-                    .on_hover_text("Hold to preview or jump. Shift-click clears. A jump releases Sync unless Slip is active during playback.");
-                pitch_play::handle_pad(&button, app, d, pad, None);
-                if cue.is_some() {
-                    button.context_menu(|ui| {
-                        if ui.button("Play from cue").clicked() {
-                            app.hotcue(d, pad, false);
-                            ui.close();
-                        }
-                    });
-                }
-                if pad % 4 == 3 {
-                    ui.end_row();
-                }
-            }
-        });
-    ui.small("Press to set or hold to preview. Shift-click clears.");
-    ui.small("Space keeps playing. Right-click for direct play.");
 }
 
 fn loops(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
@@ -157,31 +131,13 @@ fn loops(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
             ui.small("ms");
         });
     }
-    let Some(i) = app.timing_row(d) else { return };
-    let slots = app.library.rows[i].loops;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.;
-        for (index, slot) in slots.into_iter().enumerate() {
-            let button = Button::new(format!("L{}", index + 1)).fill(if slot.is_some() {
-                BLUE
-            } else {
-                CTRL
-            });
-            let tip = slot.map_or_else(
-                || "Save current loop".into(),
-                |[a, b]| format!("Recall {a:.3}–{b:.3} s · Shift-click to clear"),
-            );
-            if ui
-                .add_sized([34., 26.], button)
-                .on_hover_text(tip)
-                .clicked()
-            {
-                app.saved_loop(d, index, ui.input(|i| i.modifiers.shift));
-            }
-        }
-    });
-    ui.small("Save or recall a loop. Shift-click to clear.");
+    pads::grid(ui, app, d, true);
+    ui.small("Save or recall · Shift-click clears · Right-click edits");
     ui.small("Manual loops and saved timestamps release Sync.");
+    if ui.checkbox(&mut app.library.chronological_pads, "Chronological pads")
+        .on_hover_text("Show all decks’ cues and loops in time order. Turn off to restore manual order or swap slots.").changed() {
+        app.mark_settings_dirty();
+    }
 }
 
 fn replacement_clicked(app: &mut Studio, d: usize, response: Response) -> bool {

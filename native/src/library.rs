@@ -8,61 +8,18 @@ use std::sync::Arc;
 mod backup;
 mod columns;
 mod crates;
+mod pads;
 pub mod playlist;
 mod row;
 mod setlist;
 pub mod smart;
 pub use columns::{Column, Columns};
 pub use crates::Crate;
+pub use row::Row;
 pub use setlist::{Play, Session};
 
 const VERSION: u32 = 1;
 const BINS: usize = 240;
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Row {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub added: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub level: Option<crate::loudness::Level>,
-    #[serde(
-        default,
-        skip_serializing_if = "crate::studio::gain::TrackGain::is_default"
-    )]
-    pub gain: crate::studio::gain::TrackGain,
-    pub path: PathBuf,
-    #[serde(default)]
-    pub plays: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pcm_sha256: Option<[u8; 32]>,
-    #[serde(with = "preview")]
-    pub overview: Arc<[[f32; 3]]>,
-    pub seconds: f64,
-    #[serde(default)]
-    pub bpm: Option<f64>,
-    #[serde(default)]
-    pub key: Option<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub manual_key: bool,
-    #[serde(default)]
-    pub tags: crate::media::tags::Tags,
-    #[serde(default)]
-    pub cues: [Option<f64>; 8],
-    #[serde(default)]
-    pub loops: [Option<[f64; 2]>; 8],
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub previous_timing: Option<crate::studio::timing::Timing>,
-    #[serde(default)]
-    pub grid_locked: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub batch_grid: bool,
-    // Existing relative edits, locks and undo rely on the original analysis.
-    #[serde(default)]
-    pub phase: crate::grid::Phase,
-    #[serde(default)]
-    pub timing: crate::studio::timing::Timing,
-}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -88,6 +45,12 @@ pub struct Library {
     pub protect_seek: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub maintain_sync_on_load: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub playback_shift: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub play_from_first_cue: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub chronological_pads: bool,
     #[serde(default)]
     pub platter_speed: crate::studio::PlatterSpeed,
     #[serde(default)]
@@ -125,6 +88,9 @@ impl Library {
             instant_doubles: false,
             protect_seek: false,
             maintain_sync_on_load: false,
+            playback_shift: false,
+            play_from_first_cue: false,
+            chronological_pads: false,
             platter_speed: Default::default(),
             division: Default::default(),
             session: Default::default(),

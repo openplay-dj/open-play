@@ -49,6 +49,10 @@ Each take goes to a new stereo 24-bit WAV in `~/Music/Open Play/Recordings`. At 
 
 Click a deck letter to access **Hot cues**, **Beat jump** and **Unload**. Press an empty pad to set a cue. Shift-click to clear it. While paused, hold a saved pad to preview it and release to return to the mark. Press Space during a mouse hold to continue, or right-click and choose **Play from cue** for direct playback. While playing, a pad jumps to its saved time and releases Sync on that deck. With Slip enabled, holding the pad temporarily plays the cue over the advancing timeline and releasing returns to that timeline. A beat jump retains fractional beat phase. Pause before unloading.
 
+Right-click a saved pad and choose **Edit cue…** or **Edit loop…** to change its name or color. For cues you can also enter the exact time in seconds. Use **Swap with** to move a mark and its label together. **Chronological pads** shows cues and loops in time order. Turn it off to return to your manual layout and enable swaps.
+
+**Library ▾ → Play from First Cue Point** starts a normal load paused at the first saved cue in the displayed order. It defaults to off. Session recovery keeps the saved deck position.
+
 **Match levels across tracks**
 
 Click a loaded mixer letter to set **Track gain** (±24 dB). This follows the file on every deck. **Trim** stays with its channel. At the default 80% channel and 70% Master, a single track plays about 5 dB below its source with the linear crossfader centered.
@@ -61,9 +65,13 @@ With the workspace focused, use these keys on A and B. Close menus and leave the
 | --- | --- | --- |
 | Play or pause | W | S |
 | Hold temporary Cue | I | K |
+| Hot cues A–E | 1–5 | 6–0 |
+| Key Lock | F5 | F10 |
 | Toggle Reverse | Q | A |
 | Hold Censor | U | J |
 | Nudge slower or faster | T / Y | G / H |
+
+Hold a number to preview a saved cue on a paused deck. Tap the same deck’s Play key during the hold to keep playing. An empty slot sets a cue. To clear a cue, use **Cmd+Shift+number** or **Ctrl+Shift+number**. With **Library ▾ → Playback Keys Use Shift** enabled, hold Shift for the shortcuts in this table and for Loop In and Out. Shift alone never deletes a cue from the keyboard.
 
 While holding **I** or **K**, press the same deck’s Play key to continue after release. For example, hold **K** and tap **S** to keep B playing. Use **O** and **P** for Loop In and Out on A. Releasing a key or leaving the window ends a temporary hold.
 

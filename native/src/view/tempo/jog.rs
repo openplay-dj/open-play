@@ -40,10 +40,14 @@ impl Holds {
 
 pub(super) fn pointer(response: Response, app: &Studio, d: usize, i: usize, sign: f64) {
     let description = || {
-        let shortcut = [" (T)", " (Y)", " (G)", " (H)"]
-            .get(2 * d + i)
-            .copied()
-            .unwrap_or("");
+        let shortcut = KEYS.get(2 * d + i).map_or_else(String::new, |key| {
+            let prefix = if app.library.playback_shift {
+                "Shift+"
+            } else {
+                ""
+            };
+            format!(" ({prefix}{key:?})")
+        });
         let action = if sign < 0. { "slow down" } else { "speed up" };
         format!(
             "Deck {} · hold to {action}{shortcut} · release to return",
@@ -107,6 +111,8 @@ pub(in crate::view) fn finish_jog(ctx: &Context, app: &Studio) {
                 next.keys[index] = None;
             }
         }
+        let allowed =
+            |mods| super::super::transport::playback_modifiers(mods, app.library.playback_shift);
         for e in &i.events {
             if let Event::Key {
                 key,
@@ -115,8 +121,8 @@ pub(in crate::view) fn finish_jog(ctx: &Context, app: &Studio) {
                 modifiers,
                 ..
             } = e
-                && modifiers.is_none()
-                && i.modifiers.is_none()
+                && allowed(*modifiers)
+                && allowed(i.modifiers)
                 && i.key_down(*key)
                 && let Some(index) = KEYS.iter().position(|k| k == key)
             {

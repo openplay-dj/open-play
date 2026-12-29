@@ -32,10 +32,14 @@ impl Studio {
             self.message = "Finish loading or release Cue first.".into();
             return;
         }
-        let slot = &mut self.library.edit_row(i).cues[pad];
+        let row = self.library.edit_row(i);
         if clear {
-            *slot = None;
-        } else if let Some(time) = *slot {
+            if let Err(message) = row.set_pad_label(false, pad, "", None) {
+                self.message = message;
+                return;
+            }
+            row.cues[pad] = None;
+        } else if let Some(time) = row.cues[pad] {
             let result = self.edit_transport(|e| {
                 e.decks[d].recall_hotcue(time)?;
                 if e.master_deck == Some(d) {
@@ -57,7 +61,7 @@ impl Studio {
                 self.message = "Move inside the track to set a cue.".into();
                 return;
             }
-            *slot = time;
+            row.cues[pad] = time;
         }
         self.message.clear();
         self.mark_settings_dirty();
@@ -111,10 +115,14 @@ impl Studio {
             self.message = "Finish loading or release Cue before changing the loop.".into();
             return;
         }
-        let slot = &mut self.library.edit_row(i).loops[pad];
+        let row = self.library.edit_row(i);
         if clear {
-            *slot = None;
-        } else if let Some([start, end]) = *slot {
+            if let Err(message) = row.set_pad_label(true, pad, "", None) {
+                self.message = message;
+                return;
+            }
+            row.loops[pad] = None;
+        } else if let Some([start, end]) = row.loops[pad] {
             self.edit_loop(d, |deck| deck.recall_loop(start, end));
             return;
         } else {
@@ -128,7 +136,7 @@ impl Studio {
                 self.message = "Set a loop before saving it.".into();
                 return;
             };
-            *slot = Some(range);
+            row.loops[pad] = Some(range);
         }
         self.mark_settings_dirty();
         self.message.clear();

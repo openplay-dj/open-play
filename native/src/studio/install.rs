@@ -50,7 +50,15 @@ impl Studio {
             row.bpm = bpm;
             self.mark_row(i, !job.relink);
         }
-        let gain_db = self.library.rows[i].effective_gain(settings);
+        let row = &self.library.rows[i];
+        let first_cue = if self.library.play_from_first_cue {
+            row.pad_order(false, self.library.chronological_pads)
+                .into_iter()
+                .find_map(|s| row.cues[s].filter(|&t| (0.0..seconds).contains(&t)))
+        } else {
+            None
+        };
+        let gain_db = row.effective_gain(settings);
         let grid = self.library.rows[i].timing.apply(track);
         self.failed.remove(&i);
         for d in 0..self.pending.len() {
@@ -77,7 +85,7 @@ impl Studio {
                 }
                 let old = deck.replace_paused(Arc::clone(track), grid.clone(), maintain_sync);
                 deck.track_gain_db = gain_db;
-                if let Some(seconds) = seek {
+                if let Some(seconds) = seek.or(first_cue) {
                     deck.seek(seconds * track.rate as f64 / track.samples.len() as f64);
                 }
                 engine.transport_changed();

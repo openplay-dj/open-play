@@ -21,6 +21,35 @@ pub(super) fn blocked(ctx: &Context, app: &Studio) -> bool {
         || ctx.memory(|m| m.top_modal_layer().is_some())
 }
 
+pub(super) fn playback_modifiers(mods: Modifiers, require_shift: bool) -> bool {
+    mods == if require_shift {
+        Modifiers::SHIFT
+    } else {
+        Modifiers::NONE
+    }
+}
+
+fn delete_chord(mods: Modifiers) -> bool {
+    mods.shift
+        && !mods.alt
+        && (mods.ctrl || mods.command || mods.mac_cmd)
+        && !(mods.mac_cmd && mods.ctrl)
+}
+
+fn digit(key: Key) -> Option<(usize, usize)> {
+    use Key::*;
+    [Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9, Num0]
+        .iter()
+        .position(|&k| k == key)
+        .map(|i| (i / 5, i % 5))
+}
+
+fn release_digit(app: &mut Studio, d: usize) {
+    if app.pitch_play.digit[d].take().is_some() {
+        app.release_pitch(d);
+    }
+}
+
 const CUE: [Key; 2] = [Key::I, Key::K];
 const CENSOR: [Key; 2] = [Key::U, Key::J];
 
@@ -51,24 +80,33 @@ pub(super) fn keys(ctx: &Context, app: &mut Studio, was_blocked: bool) {
             for event in &input.events {
                 let Event::Key {
                     key,
+                    physical_key,
                     pressed,
                     repeat,
                     modifiers,
-                    ..
                 } = event
                 else {
                     continue;
                 };
-                let d = match key {
-                    Key::W | Key::I | Key::Q | Key::U | Key::O | Key::P => 0,
-                    Key::S | Key::K | Key::A | Key::J => 1,
-                    _ => continue,
+                // On a shifted number row, the logical key may be punctuation.
+                let number = physical_key.and_then(digit).or_else(|| digit(*key));
+                let d = if let Some((deck, _)) = number {
+                    deck
+                } else {
+                    match key {
+                        Key::W | Key::I | Key::Q | Key::U | Key::O | Key::P => 0,
+                        Key::S | Key::K | Key::A | Key::J => 1,
+                        _ => continue,
+                    }
                 };
                 if !pressed {
-                    if *key == CUE[d] {
+                    if let Some((_, pad)) = number {
+                        if app.pitch_play.digit[d] == Some(pad) {
+                            release_digit(app, d);
+                        }
+                    } else if *key == CUE[d] {
                         app.release_cue_key(d);
-                    }
-                    if *key == CENSOR[d] {
+                    } else if *key == CENSOR[d] {
                         end_censor(app, d, &mut owners[d]);
                     }
                     continue;
@@ -77,11 +115,24 @@ pub(super) fn keys(ctx: &Context, app: &mut Studio, was_blocked: bool) {
                 if input.pointer.primary_pressed()
                     || input.pointer.primary_released()
                     || *repeat
-                    || !modifiers.is_none()
-                    || !input.modifiers.is_none()
                     || app.pending[d].is_some()
                     || app.loaded[d].is_none()
                 {
+                    continue;
+                }
+                let allowed = |mods| playback_modifiers(mods, app.library.playback_shift);
+                let play = allowed(*modifiers) && allowed(input.modifiers);
+                if let Some((_, pad)) = number {
+                    let clear = delete_chord(*modifiers) && delete_chord(input.modifiers);
+                    if play || clear {
+                        let slot = app.cue_slots(d)[pad];
+                        if app.hot_pad(d, slot, clear) {
+                            app.pitch_play.digit[d] = Some(pad);
+                        }
+                    }
+                    continue;
+                }
+                if !play {
                     continue;
                 }
                 match key {
@@ -104,6 +155,9 @@ pub(super) fn keys(ctx: &Context, app: &mut Studio, was_blocked: bool) {
             }
         }
         for d in 0..2 {
+            if cancel {
+                release_digit(app, d);
+            }
             if cancel || !input.key_down(CUE[d]) {
                 app.release_cue_key(d);
             }

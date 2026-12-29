@@ -121,16 +121,19 @@ pub(super) fn key_sync(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
 }
 
 pub(super) fn shortcuts(ctx: &Context, app: &mut Studio) {
-    if app.editor.is_some()
-        || app.pads.is_some()
-        || ctx.wants_keyboard_input()
-        || ctx.memory(|m| m.top_modal_layer().is_some() || m.focused().is_some())
-    {
+    if super::transport::blocked(ctx, app) || ctx.memory(|m| m.focused().is_some()) {
         return;
     }
     let mut toggle = [false; 2];
+    let allowed = |mods| super::transport::playback_modifiers(mods, app.library.playback_shift);
     ctx.input_mut(|input| {
-        if !input.focused || !input.modifiers.is_none() {
+        if !input.focused
+            || !allowed(input.modifiers)
+            || input
+                .events
+                .iter()
+                .any(|e| matches!(e, Event::Ime(_) | Event::WindowFocused(false)))
+        {
             return;
         }
         input.events.retain(|event| {
@@ -141,7 +144,7 @@ pub(super) fn shortcuts(ctx: &Context, app: &mut Studio) {
                 modifiers,
                 ..
             } = event
-                && modifiers.is_none()
+                && allowed(*modifiers)
                 && let Some(d) = [Key::F5, Key::F10].iter().position(|k| k == key)
             {
                 toggle[d] = true;

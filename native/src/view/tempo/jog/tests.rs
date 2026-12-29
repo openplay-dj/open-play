@@ -127,3 +127,46 @@ fn jog_nudge_hold_release_and_stale_owner_on_four_decks() {
         [1.; 4]
     );
 }
+
+#[test]
+fn shift_preference_guards_jog_and_key_lock() {
+    let path = std::env::temp_dir().join(format!("openplay-shift-{}.wav", std::process::id()));
+    let mut file = std::fs::File::create_new(&path).unwrap();
+    std::io::Write::write_all(&mut file, &fixture_wav()).unwrap();
+    drop(file);
+    let mut app = Studio::new(2, None, false).unwrap();
+    app.import(vec![path.clone(); 2], true);
+    crate::checks::recovery::settle(&mut app);
+    std::fs::remove_file(path).unwrap();
+    app.act(0, Deck::toggle);
+    app.library.playback_shift = true;
+    let ctx = Context::default();
+    crate::view::style(&ctx);
+    let send = |app: &mut Studio, modifiers, pressed| {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360., 900.))),
+            modifiers,
+            events: vec![
+                key(Key::T, pressed, modifiers),
+                key(Key::F10, pressed, modifiers),
+            ],
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| app.draw(ctx));
+    };
+    let lock = |app: &Studio| app.audio.edit(|e| e.decks[1].key_lock);
+    draw(&mut app, &ctx, vec![]);
+    for mods in [Modifiers::NONE, Modifiers::SHIFT | Modifiers::CTRL] {
+        send(&mut app, mods, true);
+        assert_eq!(bends(&app), [0.; 4]);
+        assert!(!lock(&app));
+        send(&mut app, mods, false);
+    }
+    send(&mut app, Modifiers::SHIFT, true);
+    assert_eq!(bends(&app), [-STEP, 0., 0., 0.]);
+    assert!(lock(&app));
+    send(&mut app, Modifiers::NONE, false);
+    assert_eq!(bends(&app), [0.; 4]);
+    assert!(lock(&app));
+    app.stop_all();
+}

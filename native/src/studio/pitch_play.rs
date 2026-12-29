@@ -13,6 +13,7 @@ impl Studio {
             return false;
         };
         if select {
+            let pad = self.cue_slots(d)[pad];
             if self.library.rows[row].cues[pad].is_none() {
                 self.hotcue(d, pad, false);
                 if self.library.rows[row].cues[pad].is_none() {

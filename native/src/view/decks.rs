@@ -194,16 +194,19 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &super::Snapshot
     }
     if let Some(i) = app.timing_row(d) {
         let duration = t.samples.len() as f64 / t.rate as f64;
-        for seconds in app.library.rows[i]
-            .cues
-            .iter()
-            .flatten()
-            .filter(|&&v| v < duration)
-        {
-            let at = x + w * (*seconds / duration) as f32;
-            ui.painter().vline(at, preview.y_range(), (1., ON));
+        let row = &app.library.rows[i];
+        for (slot, &seconds) in row.cues.iter().enumerate() {
+            let Some(seconds) = seconds.filter(|&v| v < duration) else {
+                continue;
+            };
+            let marker = row
+                .pad_label(false, slot)
+                .1
+                .map_or(ON, |[r, g, b]| Color32::from_rgb(r, g, b));
+            let at = x + w * (seconds / duration) as f32;
+            ui.painter().vline(at, preview.y_range(), (1., marker));
             ui.painter()
-                .circle_filled(pos2(at, preview.top() + 3.), 3., ON);
+                .circle_filled(pos2(at, preview.top() + 3.), 3., marker);
         }
     }
     let strip = Rect::from_min_max(preview.left_bottom() + vec2(0., 3.), body.right_bottom());

@@ -61,9 +61,26 @@ fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) -> Result<(), String> {
         app.prepare_missing();
         ui.close();
     }
+    if ui.checkbox(&mut app.library.play_from_first_cue, "Play from First Cue Point")
+        .on_hover_text("Load at the first saved hot cue in pad order. Restored decks keep their saved positions.")
+        .changed() {
+        app.mark_settings_dirty();
+    }
     if ui.checkbox(&mut app.library.maintain_sync_on_load, "Maintain Sync on track load")
         .on_hover_text("Keep a linked deck ready to join the group when you replace its track. Press Play to start.")
         .changed() {
+        app.mark_settings_dirty();
+    }
+    if ui
+        .checkbox(&mut app.library.playback_shift, "Playback Keys Use Shift")
+        .on_hover_ui(|ui| {
+            ui.strong("Deck shortcuts · A / B");
+            ui.label("Enable to require Shift for these shortcuts.");
+            ui.label("Play or pause   W / S\nTemporary Cue   I / K\nReverse   Q / A\nCensor   U / J\nNudge   T Y / G H\nKey Lock   F5 / F10\nLoop In / Out on A   O / P\nHot cues   1–5 / 6–0");
+            ui.label("Clear a hot cue with Cmd + Shift + number or Ctrl + Shift + number.");
+        })
+        .changed()
+    {
         app.mark_settings_dirty();
     }
     let mut doubles = app.library.instant_doubles;
@@ -192,7 +209,7 @@ pub(super) enum Dialog {
 pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> Option<Dialog> {
     history_export::poll(ui, app);
     let opener = button(ui, rect, "library backup", "Library ▾", INK, CTRL).on_hover_text(
-        "Analysis, columns, preview preparation, Instant Doubles, Prepare, seek protection and backups",
+        "Analysis, columns, preview preparation, playback keys, Instant Doubles, Prepare, seek protection and backups",
     );
     if files::panel(ui, app, &opener) {
         return Some(Dialog::Files);
