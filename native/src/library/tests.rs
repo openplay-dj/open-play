@@ -50,7 +50,10 @@ fn preserves_rows_across_moves_and_restarts() {
     let mut bins = vec![[0.0; 3]; BINS * 2];
     bins[0][0] = 1.0;
     bins.last_mut().unwrap()[2] = 1.0;
-    library.set_preview(first, &bins, 45.5);
+    library.set_preview(first, &bins, 145.5);
+    // A real four-deck save once reopened one floating-point step early.
+    let cue = 110.75197577187717;
+    library.edit_row(first).cues[0] = Some(cue);
     library.save().unwrap();
 
     let mut reopened = Library::open(Some(file.clone())).unwrap();
@@ -59,7 +62,8 @@ fn preserves_rows_across_moves_and_restarts() {
     assert_eq!(reopened.crates()[set].name, "Opening");
     assert_eq!(reopened.crates()[set].tracks, [first]);
     let row = &reopened.rows[first];
-    assert_eq!(row.seconds, 45.5);
+    assert_eq!(row.seconds, 145.5);
+    assert_eq!(row.cues[0], Some(cue));
     assert_eq!(row.overview.len(), BINS);
     assert!((row.overview[0][0] - std::f32::consts::FRAC_1_SQRT_2).abs() < 0.002);
     assert_eq!(row.overview[BINS - 1][2], row.overview[0][0]);

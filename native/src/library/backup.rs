@@ -2,6 +2,41 @@ use super::{Arc, BufReader, File, Library, Path, PathBuf, Row, VERSION, fs, io, 
 use std::path::Component;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+// Keep the JSON self-contained. Share identical thumbnails as each row arrives
+// so large crates never need one in-memory copy per song during restore.
+pub(super) fn read_rows<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> Result<Vec<Arc<Row>>, D::Error> {
+    struct Rows;
+    impl<'de> serde::de::Visitor<'de> for Rows {
+        type Value = Vec<Arc<Row>>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("a list of library tracks")
+        }
+
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(
+            self,
+            mut seq: A,
+        ) -> Result<Self::Value, A::Error> {
+            let mut rows = Vec::new();
+            let mut covers = std::collections::HashSet::<Arc<[u8]>>::new();
+            while let Some(mut row) = seq.next_element::<Row>()? {
+                if let Some(cover) = &mut row.tags.cover {
+                    if let Some(shared) = covers.get(&cover.0) {
+                        cover.0 = shared.clone();
+                    } else {
+                        covers.insert(cover.0.clone());
+                    }
+                }
+                rows.push(Arc::new(row));
+            }
+            Ok(rows)
+        }
+    }
+    reader.deserialize_seq(Rows)
+}
+
 impl Row {
     fn backup_ready(&self) -> bool {
         // Keep disconnected volumes valid. Do not open, resolve or copy any track.

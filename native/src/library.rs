@@ -49,6 +49,7 @@ pub struct Row {
 #[serde(deny_unknown_fields)]
 pub struct Library {
     version: u32,
+    #[serde(deserialize_with = "backup::read_rows")]
     pub rows: Vec<Arc<Row>>,
     #[serde(default, skip_serializing_if = "Columns::is_default")]
     pub columns: Columns,
@@ -295,6 +296,5 @@ impl Library {
 }
 
 mod preview;
-
 #[cfg(test)]
 mod tests;
