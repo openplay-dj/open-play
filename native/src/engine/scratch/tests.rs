@@ -107,3 +107,32 @@ fn scratch_slip_wraps_underneath_and_only_manual_exit_drops_loop() {
     assert_eq!(d.position, 0.);
     assert!(!d.playing);
 }
+
+#[test]
+fn scratch_leader_reclaims_clock_before_armed_follower_launch() {
+    let mut e = Engine::default();
+    e.decks[3].load(track(8000, 120., |_| [0.1; 2]));
+    e.decks[3].toggle();
+    e.decks[0].load(track(8000, 96., |_| [0.2; 2]));
+    e.sync(0).unwrap();
+    e.begin_scratch(3).unwrap();
+    e.decks[3].scratch_to(1.125, 0.);
+    e.render(&mut [[0.; 2]; 64], 8000);
+    assert_eq!(e.master_deck, None);
+    assert!(e.decks[0].armed && !e.decks[0].playing);
+    e.decks[3].end_scratch();
+    e.transport_changed();
+    assert_eq!(e.master_deck, Some(3));
+    assert_eq!(e.decks[3].position, 9000.);
+    assert!(e.decks[0].armed && e.decks[0].synced);
+    assert_eq!(e.decks[0].position, 0.);
+
+    // D released a quarter beat past the downbeat. A should enter a quarter
+    // of its own 5,000-frame beat in, then advance at 120 / 96.
+    e.decks[0].toggle();
+    e.render(&mut [[0.; 2]; 100], 8000);
+    assert_eq!(e.master_deck, Some(3));
+    assert!(e.decks[0].synced && !e.decks[0].armed);
+    assert!((e.decks[0].position - 1375.).abs() < 0.001);
+    assert!((e.decks[3].position - 9100.).abs() < 0.001);
+}

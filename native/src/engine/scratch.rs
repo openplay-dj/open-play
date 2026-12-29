@@ -158,11 +158,13 @@ impl Engine {
         head.cursor = deck.position;
         head.velocity = 0.;
         head.transition();
-        // Hand the reference to a running follower before freezing this clock.
-        // On release follow its tempo without snapping the new manual phase.
+        // A running follower can take the clock. With only paused peers, keep
+        // this deck eligible to lead again from the manual phase on release.
         if head.manual() && self.master_deck == Some(d) {
-            self.unsync(d);
-            self.decks[d].synced = self.master_deck.is_some();
+            self.master_deck = None;
+            deck.synced = true;
+            deck.armed = false;
+            self.transport_changed();
         }
         Ok(seconds)
     }
