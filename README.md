@@ -14,6 +14,10 @@ Independent DJ software for mixing local music. Two or four decks, readable freq
 
 The source is available to study, fork, modify and contribute under MIT. It is not a claim of complete Serato, rekordbox or Traktor parity. Experimental and simulated features are labelled. Original music and personal library data are not required to contribute.
 
+## Native Rust preview
+
+The [Rust workspace](native/README.md) has a single two- or four-deck interface and a separate reference library. Start with `cd native && cargo run --locked -- --four`. It defaults to muted rendering and leaves the Electron app, its library and its launchers in place. Automatic beat matching, controller support and release acceptance remain open.
+
 ## Latest development and support
 
 The public installer remains **0.1.152**. Private Playback Test **0.1.162** includes shared pitch correction after tempo changes. [Development source](docs/beta/acceptance/observations.md#library-after-162) adds waveform previews to plain Serato style, remembers that layout, preserves manual crate order and routes dropped files to idle decks or crates. See the [CHANGELOG](CHANGELOG.md) for what each version includes.

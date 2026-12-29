@@ -1,0 +1,141 @@
+use super::{Channel, controls::*};
+use crate::{engine::Deck, studio::Studio, wave};
+use eframe::egui::*;
+
+pub fn lane(ui: &Ui, area: Rect, d: usize, state: &Channel, zoom: f64) {
+    let p = ui.painter();
+    let draw = area.shrink2(vec2(42., 1.));
+    p.rect_filled(area, 0., Color32::BLACK);
+    if let Some(track) = &state.track {
+        wave::detail(
+            p,
+            draw,
+            track,
+            state.position,
+            state.rate * (1. + state.bend),
+            zoom,
+        );
+    } else {
+        p.hline(draw.x_range(), draw.center().y, (1., CTRL));
+        p.vline(draw.center().x, draw.y_range(), (1., HOVER));
+    }
+    let color = CHANNEL[d];
+    text(
+        ui,
+        area.left_center() + vec2(19., 0.),
+        Align2::CENTER_CENTER,
+        NAMES[d],
+        17.,
+        color,
+    );
+    p.circle_filled(
+        area.right_center() - vec2(19., 0.),
+        3.,
+        if state.playing { color } else { CTRL },
+    );
+}
+
+fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, x: f32, y: f32) {
+    let cue = button(ui, r(x, y - 17., 54., 34.), "cue", "CUE", GOLD, CTRL)
+        .on_hover_text("Set while paused · hold to audition · press Space to latch");
+    if cue.is_pointer_button_down_on()
+        && ui.input(|i| i.focused && i.pointer.primary_pressed())
+        && !app.held[d]
+    {
+        app.act(d, Deck::cue_down);
+        app.held[d] = true;
+    }
+    let play = button(
+        ui,
+        r(x + 60., y - 17., 63., 34.),
+        "play",
+        if s.playing { "Pause" } else { "Play" },
+        INK,
+        if s.playing { BLUE } else { CTRL },
+    );
+    if play.clicked() {
+        app.act(d, Deck::toggle);
+    }
+    if button(
+        ui,
+        r(x + 129., y - 17., 38., 34.),
+        "start",
+        "Stop",
+        INK,
+        CTRL,
+    )
+    .on_hover_text("Stop and rewind")
+    .clicked()
+    {
+        app.act(d, Deck::stop);
+    }
+}
+
+pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
+    let color = CHANNEL[d];
+    ui.painter().rect_filled(area, 0., PANEL);
+    ui.painter()
+        .hline(area.x_range(), area.top() + 1., (2., color));
+    let body = area.shrink2(vec2(10., 5.));
+    let (x, y, w) = (body.left(), body.top(), body.width());
+    text(
+        ui,
+        pos2(x + 7., y + 15.),
+        Align2::CENTER_CENTER,
+        NAMES[d],
+        17.,
+        color,
+    );
+    let name = if let Some(i) = app.pending[d] {
+        format!(
+            "Loading  {}",
+            crate::studio::title(&app.library.rows[i].path)
+        )
+    } else {
+        app.loaded[d]
+            .as_deref()
+            .map(crate::studio::title)
+            .unwrap_or_else(|| "Empty deck".into())
+    };
+    label(ui, r(x + 25., y, w - 142., 30.), &name, 15., INK);
+    let Some(t) = &s.track else {
+        text(
+            ui,
+            area.center(),
+            Align2::CENTER_CENTER,
+            format!("Load {} from the library", NAMES[d]),
+            14.,
+            SUB,
+        );
+        return;
+    };
+    text(
+        ui,
+        pos2(body.right(), y + 15.),
+        Align2::RIGHT_CENTER,
+        time(s.position / t.rate as f64),
+        16.,
+        INK,
+    );
+    let preview = r(x, y + 32., w, (body.height() * 0.31).clamp(34., 68.));
+    wave::overview(
+        ui.painter(),
+        preview,
+        &t.overview,
+        Some(s.fraction),
+        Some(s.cue),
+    );
+    let seek = ui
+        .interact(preview, ui.id().with("seek"), Sense::click_and_drag())
+        .on_hover_cursor(CursorIcon::PointingHand);
+    if let Some(p) = seek.interact_pointer_pos() {
+        let fraction = ((p.x - preview.left()) / w) as f64;
+        if !app.held[d] {
+            app.audio.edit(|e| e.decks[d].seek(fraction));
+        }
+    }
+    let strip = Rect::from_min_max(preview.left_bottom() + vec2(0., 3.), body.right_bottom());
+    let center = strip.center().y;
+    transport(ui, app, d, s, x, center);
+    super::tempo::controls(ui, app, d, s, strip);
+}

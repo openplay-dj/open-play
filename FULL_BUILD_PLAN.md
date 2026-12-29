@@ -2,6 +2,10 @@
 
 Start with the [release decision](docs/delivery/PUBLIC_BETA_PLAN.md) and [acceptance tracker](docs/beta/acceptance/brief.md). Keep the public installer, private test bundle and unbundled source distinct. Private 162 has isolated fader and recovery evidence. Keep 161 available. Check the standalone app separately. The later library changes need a package before native Finder acceptance.
 
+## Rust rebuild · two and four decks together
+
+Use the [native milestone and verification notes](native/README.md) for the Rust port. Keep one interface and a shared four-channel engine. Compare each workflow to the existing app before replacing it. Next port grid-aware tempo and phase matching, then measure timing under four simultaneous loads. Retain the existing launchers and public installer until the native replacement passes listening, device, library recovery and distribution checks.
+
 ## Historical record
 
 The dated checkpoints below describe their own builds. Earlier references to “current” or “default” apply only to their checkpoint.
