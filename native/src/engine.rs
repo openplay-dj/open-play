@@ -182,6 +182,10 @@ impl Deck {
         }
     }
 
+    pub fn auditioning(&self) -> bool {
+        self.audition
+    }
+
     pub fn cue_up(&mut self) {
         if self.audition {
             self.pause();

@@ -150,6 +150,17 @@ fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     );
 }
 
+fn latch_requested(ctx: &Context) -> bool {
+    let focused = ctx.memory(|m| m.focused());
+    if focused.is_some_and(|id| TextEdit::load_state(ctx, id).is_some()) {
+        return false;
+    }
+    ctx.input(|i| i.modifiers.is_none()
+        && !i.events.iter().any(|e| matches!(e,Event::Ime(_)))
+        && i.events.iter().any(|e|matches!(e,
+            Event::Key {key:Key::Space,pressed:true,repeat:false,modifiers,..} if modifiers.is_none())))
+}
+
 impl Studio {
     fn snapshot(&self) -> Snapshot {
         self.audio.edit(|e| Snapshot {
@@ -190,28 +201,11 @@ impl Studio {
         if !drops.is_empty() {
             self.import(drops, false);
         }
-        if ctx.input(|i| !i.focused || !i.pointer.primary_down()) {
-            self.release_cues();
-        }
-        if ctx.input(|i| {
-            i.focused
-                && i.modifiers.is_none()
-                && i.events.iter().any(|event| {
-                    matches!(
-                        event,
-                        Event::Key {
-                            key: Key::Space,
-                            pressed: true,
-                            repeat: false,
-                            ..
-                        }
-                    )
-                })
-        }) {
-            for d in 0..self.count {
-                if self.held[d] {
-                    self.act(d, crate::engine::Deck::toggle);
-                }
+        if self.held.contains(&true) {
+            if ctx.input(|i| !i.focused || !i.pointer.primary_down()) {
+                self.finish_cues(false);
+            } else if latch_requested(ctx) {
+                self.finish_cues(true);
             }
         }
         let s = self.snapshot();

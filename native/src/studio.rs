@@ -126,27 +126,35 @@ impl Studio {
 
     pub fn act(&mut self, d: usize, action: fn(&mut Deck)) {
         self.pending[d] = None;
-        self.audio.edit(|e| {
+        self.held[d] = self.audio.edit(|e| {
             action(&mut e.decks[d]);
             e.transport_changed();
+            e.decks[d].auditioning()
         });
     }
 
     pub fn stop_all(&mut self) {
         self.pending.fill(None);
-        self.held.fill(false);
+        self.finish_cues(false);
         self.audio.edit(|e| {
             e.decks.iter_mut().for_each(Deck::pause);
             e.transport_changed();
         });
     }
 
-    pub fn release_cues(&mut self) {
-        for d in 0..4 {
-            if std::mem::take(&mut self.held[d]) {
-                self.act(d, Deck::cue_up);
-            }
+    pub fn finish_cues(&mut self, latch: bool) {
+        if !self.held.contains(&true) {
+            return;
         }
+        let held = std::mem::take(&mut self.held);
+        self.audio.edit(|e| {
+            for (deck, owner) in e.decks.iter_mut().zip(held) {
+                if owner && deck.auditioning() {
+                    if latch { deck.toggle() } else { deck.cue_up() }
+                }
+            }
+            e.transport_changed();
+        });
     }
 }
 

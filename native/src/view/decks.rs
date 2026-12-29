@@ -53,7 +53,6 @@ fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rect) 
         && !app.held[d]
     {
         app.act(d, Deck::cue_down);
-        app.held[d] = true;
     }
     let play = button(
         ui,

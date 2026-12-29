@@ -216,8 +216,12 @@ impl Deck {
             self.position = next;
         }
         if !(0.0..len).contains(&self.position) {
-            self.position = len;
-            self.pause();
+            if self.audition {
+                self.cue_up();
+            } else {
+                self.position = len;
+                self.pause();
+            }
         }
     }
 }
