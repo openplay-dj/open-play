@@ -117,3 +117,27 @@ fn relink_preserves_resume_after_legacy_duration_rounding() {
     }
     fs::remove_dir(dir).unwrap();
 }
+
+#[test]
+fn failed_mixer_edit_keeps_the_committed_library_on_unwind() {
+    let dir = std::env::temp_dir().join(format!("openplay-unwind-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let state = dir.join("state.json");
+    let result = std::panic::catch_unwind(|| {
+        let mut app = Studio::new(2, Some(state.clone()), false).unwrap();
+        app.library.create_crate("Kept").unwrap();
+        app.mark_dirty();
+        app.save();
+        app.library.create_crate("Uncommitted").unwrap();
+        app.mark_dirty();
+        app.audio.edit(|_| panic!("controlled interrupted edit"));
+    });
+    let saved = library::Library::open(Some(state)).unwrap();
+    fs::remove_dir_all(dir).unwrap();
+    assert_eq!(
+        result.unwrap_err().downcast_ref::<&str>(),
+        Some(&"controlled interrupted edit")
+    );
+    assert_eq!(saved.crates().len(), 1);
+    assert_eq!(saved.crates()[0].name, "Kept");
+}

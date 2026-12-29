@@ -12,6 +12,7 @@ mod key;
 mod library;
 mod loudness;
 mod media;
+mod profile;
 mod recording;
 mod studio;
 mod view;
@@ -56,6 +57,8 @@ fn main() -> eframe::Result {
     if paths.len() > 2 {
         decks = 4;
     }
+    let _profile = profile::claim(library.as_deref())
+        .map_err(|error| eframe::Error::AppCreation(error.into()))?;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1360., 900.])

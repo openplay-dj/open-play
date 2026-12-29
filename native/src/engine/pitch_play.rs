@@ -75,7 +75,12 @@ impl Deck {
         }
     }
     pub fn checkpoint_position(&self) -> f64 {
-        self.pitch_return.unwrap_or(self.position)
+        // An audition returns to its mark, even if the app closes mid-hold.
+        if self.auditioning() {
+            self.cue
+        } else {
+            self.pitch_return.unwrap_or(self.position)
+        }
     }
 }
 

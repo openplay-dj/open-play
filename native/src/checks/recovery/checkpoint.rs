@@ -105,3 +105,72 @@ fn restore_saved_deck_layout_and_hidden_positions() {
         [0., 0., 20000., 60000.].map(|p| Some((p, false)))
     );
 }
+
+#[test]
+fn closing_during_cue_saves_the_installed_tracks() {
+    check_close("cue");
+}
+
+#[test]
+fn closing_during_replacement_saves_the_installed_tracks() {
+    check_close("replacement");
+}
+
+fn check_close(case: &str) {
+    let dir = std::env::temp_dir().join(format!("openplay-close-{case}-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let music = dir.join("decks.wav");
+    let state = dir.join("state.json");
+    fs::write(&music, fixture_wav()).unwrap();
+    let mut expected = [8000., 16000., 24000., 32000.];
+    {
+        let mut app = Studio::new(4, Some(state.clone()), false).unwrap();
+        app.import(vec![music.clone(); 4], true);
+        settle(&mut app);
+        app.capture_session();
+        app.audio.edit(|e| {
+            for (i, d) in e.decks.iter_mut().enumerate() {
+                d.seek((i + 1) as f64 / 10.);
+            }
+        });
+        if case == "cue" {
+            app.press_cue_key(1);
+            app.release_cue_key(1);
+            // Quantize may move the actual mark away from the raw seek.
+            expected[1] = app.audio.inspect(|e| e.decks[1].position);
+            app.press_cue_key(1);
+            assert!(app.held[1]);
+            app.audio.edit(|e| {
+                e.render(&mut [[0.; 2]; 560], 8000);
+                assert!(e.decks[1].position > expected[1]);
+            });
+        } else {
+            let other = app.library.add(dir.join("not-installed.wav"));
+            app.request(other, 3);
+            assert_eq!(app.pending[3], Some(other));
+        }
+    }
+    let mut next = Studio::new(2, Some(state), false).unwrap();
+    assert!(next.loaded.iter().all(Option::is_none));
+    next.restore_session();
+    settle(&mut next);
+    let restored = next.audio.inspect(|e| {
+        e.decks
+            .each_ref()
+            .map(|d| (d.position, d.playing, d.auditioning()))
+    });
+    let paths = next.loaded.clone();
+    let held = next.held;
+    drop(next);
+    fs::remove_dir_all(&dir).unwrap();
+    for ((position, playing, audition), mark) in restored.into_iter().zip(expected) {
+        assert!(
+            (position - mark).abs() < 1e-6,
+            "{case} restored {position} vs {mark}"
+        );
+        assert!(!playing && !audition);
+    }
+    println!("{case} restored {restored:?}");
+    assert_eq!(held, [false; 4]);
+    assert!(paths.iter().all(|p| p.as_ref() == Some(&music)));
+}

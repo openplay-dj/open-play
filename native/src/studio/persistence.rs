@@ -106,3 +106,27 @@ impl Studio {
         }
     }
 }
+
+impl Drop for Studio {
+    fn drop(&mut self) {
+        if thread::panicking() || self.audio.mixer_poisoned() {
+            // Join any committed snapshot, but never checkpoint a half-applied edit.
+            self.collect_save();
+            return;
+        }
+        self.capture_session();
+        self.stop_all();
+        // Finish accepted paths on a normal quit, without starting new decodes.
+        if !self.temporary && self.registering() {
+            for mut batch in self.imports.drain(..) {
+                while let Some(path) = batch.paths.next() {
+                    let row = self.library.add(path);
+                    batch.accepted(row);
+                }
+                batch.finish(&mut self.library);
+            }
+            self.dirty = true;
+        }
+        self.flush();
+    }
+}

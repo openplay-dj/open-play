@@ -141,10 +141,17 @@ impl Studio {
     }
 
     pub(super) fn current_session(&self) -> Option<Session> {
+        // A pending replacement owns no audio yet. Capture the installed track,
+        // never the requested row. Keep the prior complete set when an initial
+        // load is still unresolved and has no installed track to fall back on.
         if std::thread::panicking()
-            || self.held.contains(&true)
             || self.loaded.iter().all(Option::is_none)
-            || self.pending.iter().any(Option::is_some)
+            || self.pending.iter().enumerate().any(|(d, pending)| {
+                pending.is_some()
+                    && self.loaded[d].is_none()
+                    && self.library.session.decks[d].is_some()
+                    && !self.session_load.unresolved[d]
+            })
         {
             return None;
         }

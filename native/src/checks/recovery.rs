@@ -281,3 +281,4 @@ fn offline_deck_keeps_its_place_without_freezing_shared_decks() {
 }
 
 mod checkpoint;
+mod loop_resume;

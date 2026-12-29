@@ -130,6 +130,10 @@ impl Audio {
         [&s.peak, &s.output_peak, &s.reduction_db].map(|v| f32::from_bits(v.swap(0, Relaxed)))
     }
 
+    pub(crate) fn mixer_poisoned(&self) -> bool {
+        self.engine.is_poisoned()
+    }
+
     pub fn failed(&self) -> bool {
         self.status.failed.load(Relaxed)
     }
@@ -141,13 +145,23 @@ impl Audio {
 
 impl Drop for Audio {
     fn drop(&mut self) {
-        self.stop_recording();
         self.status.stopping.store(true, Relaxed);
         drop(self.stream.take());
         if let Some(worker) = self.worker.take() {
             worker.thread().unpark();
             let _ = worker.join();
         }
+        // On unwind only detach the recorder. Never run transport logic on a
+        // mixer that failed partway through an edit.
+        match self.engine.lock() {
+            Ok(mut engine) => drop(engine.recording.take()),
+            Err(poisoned) => {
+                if let Some(tap) = poisoned.into_inner().recording.take() {
+                    tap.lost();
+                }
+            }
+        }
+        self.recording.stop();
     }
 }
 
@@ -197,7 +211,10 @@ fn mix(engine: &Mutex<Engine>, status: &Status, mut output: Option<Output>) {
             deadline += period;
         }
         {
-            let mut mixer = engine.lock().unwrap();
+            let Ok(mut mixer) = engine.lock() else {
+                status.failed.store(true, Relaxed);
+                return;
+            };
             if cue_output {
                 mixer.render_with_cue(&mut block, &mut headphones, rate);
             } else {
@@ -220,8 +237,10 @@ fn mix(engine: &Mutex<Engine>, status: &Status, mut output: Option<Output>) {
             last_write = Instant::now();
         }
     }
-    if status.failed.load(Relaxed) {
-        pause_all(&mut engine.lock().unwrap());
+    if status.failed.load(Relaxed)
+        && let Ok(mut engine) = engine.lock()
+    {
+        pause_all(&mut engine);
     }
 }
 

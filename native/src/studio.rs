@@ -279,22 +279,3 @@ impl Studio {
         self.message.clear();
     }
 }
-
-impl Drop for Studio {
-    fn drop(&mut self) {
-        self.capture_session();
-        self.stop_all();
-        // Finish accepted paths on a normal quit, without starting new decodes.
-        if !self.temporary && !std::thread::panicking() && self.registering() {
-            for mut batch in self.imports.drain(..) {
-                while let Some(path) = batch.paths.next() {
-                    let row = self.library.add(path);
-                    batch.accepted(row);
-                }
-                batch.finish(&mut self.library);
-            }
-            self.dirty = true;
-        }
-        self.flush();
-    }
-}

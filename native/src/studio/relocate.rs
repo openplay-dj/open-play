@@ -6,6 +6,7 @@ mod rescan;
 mod scan;
 
 type Candidate = (usize, PathBuf, PathBuf, [u8; 32]);
+const STALE_REVIEW: &str = "Library paths changed. Find moved tracks again.";
 
 #[derive(Default)]
 pub struct Report {
@@ -41,6 +42,7 @@ pub struct Relocation {
     touched: std::collections::HashSet<usize>,
     progress: Arc<Progress>,
     receiver: Option<Receiver<Event>>,
+    review_revision: u64,
     moved: usize,
     skipped: usize,
 }
@@ -105,10 +107,19 @@ impl Studio {
             let report = scan::find(rows, &folder, &progress.cancel, &progress.checked)?;
             let _ = tx.send(Event::Found(report));
             Ok(())
-        })
+        })?;
+        self.relocation.review_revision = self.library.path_revision;
+        Ok(())
     }
 
     pub fn apply_moves(&mut self) -> Result<(), String> {
+        // A newly imported path can claim a match through a hard link or case alias.
+        if self.relocation.report.is_some()
+            && self.relocation.review_revision != self.library.path_revision
+        {
+            self.relocation.report = None;
+            return Err(STALE_REVIEW.into());
+        }
         let report = self
             .relocation
             .report
@@ -178,9 +189,12 @@ impl Studio {
             Err(TryRecvError::Disconnected) => Event::Error("File search stopped.".into()),
         };
         let cancelled = self.relocation.progress.cancel.load(Ordering::Relaxed);
+        let paths_changed = self.relocation.review_revision != self.library.path_revision;
         match event {
             Event::Verified(pair) => {
-                if !cancelled && self.install_move(pair) {
+                if !cancelled && !paths_changed && self.install_move(pair) {
+                    // Our own moves leave the remaining matches in this review valid.
+                    self.relocation.review_revision = self.library.path_revision;
                     self.relocation.moved += 1;
                 } else {
                     self.relocation.skipped += 1;
@@ -195,6 +209,9 @@ impl Studio {
                 self.relocation.status = self.finish_alternate(check).unwrap_or_else(|e| e);
             }
             Event::Scanned(result) if !cancelled => self.finish_rescan(result),
+            Event::Found(_) if !cancelled && paths_changed => {
+                self.relocation.status = STALE_REVIEW.into();
+            }
             Event::Found(mut report) if !cancelled => {
                 for id in report.offline.drain(..) {
                     if self.library.rows[id].alternate.is_none()

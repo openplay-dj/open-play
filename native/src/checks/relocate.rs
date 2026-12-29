@@ -16,6 +16,76 @@ impl Drop for Temp {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn relocate_rejects_an_alias_claimed_during_review_after_restore() {
+    let dir = Temp::new("relocation-owner");
+    let state = dir.0.join("library.json");
+    let original = dir.0.join("source.wav");
+    let alias = dir.0.join("alias.wav");
+    let folder = dir.0.join("USB");
+    fs::create_dir(&folder).unwrap();
+    let moved = folder.join("moved.wav");
+    fs::write(&original, fixture_wav()).unwrap();
+    {
+        let mut app = Studio::new(4, Some(state.clone()), false).unwrap();
+        app.import(vec![original.clone(); 4], true);
+        settle(&mut app);
+        app.audio.edit(|e| e.decks[3].seek(0.35));
+    }
+    fs::rename(&original, &moved).unwrap();
+    let mut app = Studio::new(2, Some(state), false).unwrap();
+    app.restore_session();
+    settle(&mut app);
+    assert_eq!(app.missing_assignment(3), Some(0));
+    app.find_moved(folder).unwrap();
+    settle(&mut app);
+    assert_eq!(app.relocation.report.as_ref().unwrap().matches.len(), 1);
+
+    fs::hard_link(&moved, &alias).unwrap();
+    app.import(vec![alias.clone()], false);
+    settle(&mut app);
+    let result = app.apply_moves();
+    settle(&mut app);
+    assert_eq!(app.library.index(&original), Some(0));
+    assert_eq!(app.library.index(&moved), None);
+    assert_eq!(app.library.index(&alias), Some(1));
+    assert!(result.unwrap_err().contains("Find moved tracks again"));
+    assert!(app.relocation.report.is_none());
+    assert_eq!(app.missing_assignment(3), Some(0));
+    fs::rename(&moved, &original).unwrap();
+    app.retry_restore(3);
+    settle(&mut app);
+    assert_eq!(app.loaded[3].as_ref(), Some(&original));
+    app.audio.edit(|e| {
+        assert_eq!(e.decks[3].position, 28000.);
+        assert!(!e.decks[3].playing);
+    });
+}
+
+#[test]
+fn relocate_keeps_both_matches_in_one_review() {
+    let dir = Temp::new("relocation-pair");
+    let mut app = Studio::new(2, None, false).unwrap();
+    let originals = ["a.wav", "b.wav"].map(|name| dir.0.join(name));
+    let moved = ["new-a.wav", "new-b.wav"].map(|name| dir.0.join(name));
+    let mut bytes = fixture_wav();
+    fs::write(&originals[0], &bytes).unwrap();
+    bytes[44 + 128] ^= 1;
+    fs::write(&originals[1], &bytes).unwrap();
+    app.import(originals.to_vec(), true);
+    settle(&mut app);
+    for (old, new) in originals.iter().zip(&moved) {
+        fs::rename(old, new).unwrap();
+    }
+    app.find_moved(dir.0.clone()).unwrap();
+    settle(&mut app);
+    assert_eq!(app.relocation.report.as_ref().unwrap().matches.len(), 2);
+    app.apply_moves().unwrap();
+    settle(&mut app);
+    assert_eq!(app.loaded[..2], moved.map(Some));
+}
+
 #[test]
 fn relocate_review_guards_stale_audio_and_keeps_playing_decks() {
     let dir = Temp::new("relocation");
