@@ -55,6 +55,9 @@ pub(super) fn panel(ctx: &Context, app: &mut Studio, s: &Snapshot) {
                     .and_then(|t| t.key.as_deref())
                     .unwrap_or("—");
                 ui.label(format!("Source key  {key}"));
+                if !s.decks[d].playing {
+                    self::double_button(ui, app, d);
+                }
                 if ui
                     .add_enabled(!s.decks[d].playing, Button::new("Unload"))
                     .clicked()
@@ -142,4 +145,32 @@ fn loops(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
     });
     ui.small("Save or recall a loop. Shift-click to clear.");
     ui.small("Manual loops and saved timestamps release Sync.");
+}
+
+pub(super) fn double_button(ui: &mut Ui, app: &mut Studio, d: usize) {
+    let Some(src) = app.double_source(d) else {
+        return;
+    };
+    let enabled = [src, d]
+        .into_iter()
+        .all(|i| app.pending[i].is_none() && !app.held[i]);
+    let id = ("double", src, app.deck_epoch[src], d, app.deck_epoch[d]);
+    let response = ui
+        .push_id(id, |ui| {
+            ui.add_enabled(
+                enabled,
+                Button::new(format!("Double {}", NAMES[src])).min_size(vec2(86., 28.)),
+            )
+        })
+        .inner;
+    if response
+        .on_hover_text(format!(
+            "Copy deck {} here, replacing this deck. Starts muted.",
+            NAMES[src]
+        ))
+        .on_disabled_hover_text("Finish loading or release Cue first.")
+        .clicked()
+    {
+        app.double(d);
+    }
 }

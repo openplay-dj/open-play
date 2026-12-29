@@ -126,3 +126,43 @@ impl Studio {
         self.message.clear();
     }
 }
+
+impl Studio {
+    // Keep the original deck pairing, including the first loaded fallback.
+    pub fn double_source(&self, dest: usize) -> Option<usize> {
+        if dest >= self.count || self.missing_assignment(dest).is_some() {
+            return None;
+        }
+        std::iter::once(dest ^ 1)
+            .chain(0..self.count)
+            .find(|&src| src != dest && self.loaded[src].is_some())
+    }
+
+    pub fn double(&mut self, dest: usize) {
+        let Some(src) = self.double_source(dest) else {
+            return;
+        };
+        if [src, dest]
+            .into_iter()
+            .any(|d| self.pending[d].is_some() || self.held[d])
+        {
+            self.message = "Finish loading or release Cue first.".into();
+            return;
+        }
+        let Some(row) = self.timing_row(src) else {
+            return;
+        };
+        match self.audio.edit(|e| e.double(src, dest)) {
+            Ok(Some(old)) => self.retire(old),
+            Ok(None) => {}
+            Err(reason) => {
+                self.message = reason.into();
+                return;
+            }
+        }
+        self.advance_deck(dest);
+        self.loaded[dest] = self.loaded[src].clone();
+        self.session_loaded(dest, row);
+        self.message = "Double ready. Unmute the new channel to bring it in.".into();
+    }
+}

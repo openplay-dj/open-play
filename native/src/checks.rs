@@ -1,5 +1,6 @@
 mod audition;
 pub(crate) mod cost;
+mod doubles;
 mod during_import;
 mod identity;
 mod interruption;

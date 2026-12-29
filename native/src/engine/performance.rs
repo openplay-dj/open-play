@@ -104,3 +104,41 @@ fn jump_preserves_sync_but_recall_launches_at_the_saved_timestamp() {
     assert!(d.track.is_none() && d.grid.is_none() && d.position == 0.);
     assert_eq!((d.gain, d.eq[1]), (1., -3.));
 }
+
+impl super::Engine {
+    /// Copy a single render instant. The mixer history, EQ and routing belong to
+    /// the destination channel. Never re-seek a follower through Sync here.
+    pub fn double(
+        &mut self,
+        source: usize,
+        target: usize,
+    ) -> Result<Option<Arc<Track>>, &'static str> {
+        let [src, dest] = self
+            .decks
+            .get_disjoint_mut([source, target])
+            .map_err(|_| "Choose another deck.")?;
+        let track = src.track.as_ref().ok_or("Load the source track first.")?;
+        if dest.playing {
+            return Err("Pause the destination deck first.");
+        }
+        if src.audition || src.bend != 0. || src.fade.is_some() {
+            return Err("Finish the cue, nudge or transition first.");
+        }
+
+        let retired = dest.track.take();
+        dest.load(track.clone());
+        dest.grid = src.grid.clone();
+        dest.position = src.position;
+        dest.cue = src.cue;
+        dest.rate = src.rate;
+        dest.playing = src.playing;
+        dest.stopped = src.stopped;
+        dest.loop_beats = src.loop_beats;
+        dest.region = src.region;
+        dest.muted = true;
+        dest.synced = src.synced || self.master_deck == Some(source);
+        dest.armed = src.armed;
+        self.transport_changed();
+        Ok(retired)
+    }
+}

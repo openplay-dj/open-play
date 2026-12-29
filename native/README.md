@@ -2,6 +2,8 @@
 
 This is a separate development app. Its two views share four transports, the mixer and a file-reference library. The existing Electron app remains available for the functions still being ported.
 
+See the [original-to-Rust port checklist](PORT.md) for behavior comparisons and remaining gaps.
+
 ## Start muted on macOS
 
 From this directory, with a Rust toolchain and Cargo installed (built with Rust 1.93 on Apple Silicon), run the following.
@@ -29,6 +31,8 @@ Only the explicit `--audio` launch flag requests stereo output. Start with low h
 5. Pause C and D before switching to two decks. Both stay loaded. Reopen the app and click **Restore decks** to load the last assignments at their saved positions, paused. The app starts with empty decks. The first settled load, periodic checks around every 30 seconds and clean exit can save changed positions. Pending loads, held Cue, incomplete restores and temporary sessions protect the prior snapshot. User edits and settled deck assignments can save during background analysis. Preview-only updates are batched. A failed or interrupted save can leave an older position on disk. Mixer settings, temporary cue, tempo, Sync and the active loop are session-only. Saved loop slots persist.
 
 Click a deck letter to access **Hot cues**, **Beat jump** and **Unload**. Set a pad with a click, click a saved pad to play from its timestamp or Shift-click to clear it. Recalling a pad releases Sync on that deck. A beat jump retains fractional beat phase. Pause before unloading.
+
+For an **Instant double**, choose **Double** on the empty destination or click a paused deck letter and choose **Double** to replace it. The button names the source, preferring the paired deck (A/B or C/D) then the first other loaded deck. The copy shares the decoded audio, position, cue, tempo and active loop. A copy of the master follows it. A copied follower keeps its phase adjustment. The destination retains its gain, trim, EQ and routing and starts muted even when playing. Unmute to bring it in. Finish nudging or auditioning first. Decks awaiting restore are reserved.
 
 The library reads title, artist and album where available. Search by tag, filename or estimated musical key. Click a column to sort by track, BPM, key or length. Click again to reverse, then return to original order. The key estimate can be blank on weak material. Earlier imports get these fields the next time they load.
 

@@ -133,9 +133,15 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
             }
             return;
         }
+        if app.pending[d].is_none() && app.double_source(d).is_some() {
+            let rect = Rect::from_center_size(area.center() + vec2(0., 23.), vec2(92., 28.));
+            ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
+                super::performance::double_button(ui, app, d);
+            });
+        }
         text(
             ui,
-            area.center(),
+            area.center() - vec2(0., 10.),
             Align2::CENTER_CENTER,
             format!("Load {} from the library", NAMES[d]),
             14.,

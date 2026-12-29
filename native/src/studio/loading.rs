@@ -57,7 +57,7 @@ impl Studio {
         self.pending[deck] = Some(row);
     }
 
-    fn advance_deck(&mut self, d: usize) {
+    pub(super) fn advance_deck(&mut self, d: usize) {
         self.deck_epoch[d] = self.deck_epoch[d].wrapping_add(1);
         if self.editor.is_some_and(|(idx, _)| idx == d) {
             self.editor = None;
@@ -129,7 +129,7 @@ impl Studio {
             || (!self.preparation_paused && !self.queue.is_empty())
     }
 
-    fn retire(&self, track: Arc<Track>) {
+    pub(super) fn retire(&self, track: Arc<Track>) {
         // Bounded queue. If the worker falls behind, release locally rather than growing a backlog.
         let _ = self.retire.try_send(track);
     }
