@@ -10,7 +10,10 @@ use symphonia::core::{
 };
 use symphonia::default::{get_codecs, get_probe};
 
+pub mod tags;
 pub struct Track {
+    pub tags: tags::Tags,
+    pub key: Option<String>,
     pub grid: Option<std::sync::Arc<crate::grid::Grid>>,
     pub detail: crate::wave::Detail,
     pub samples: Vec<[f32; 2]>,
@@ -44,10 +47,11 @@ fn read_track(file: File, hint: Hint) -> Result<Track, String> {
         enable_gapless: true,
         ..Default::default()
     };
-    let mut format = get_probe()
+    let mut probe = get_probe()
         .format(&hint, source, &options, &Default::default())
-        .map_err(|e| format!("Cannot read audio file: {e}"))?
-        .format;
+        .map_err(|e| format!("Cannot read audio file: {e}"))?;
+    let mut format = probe.format;
+    let tags = tags::read(format.as_mut(), &mut probe.metadata);
     let track = format
         .tracks()
         .iter()
@@ -89,6 +93,8 @@ fn read_track(file: File, hint: Hint) -> Result<Track, String> {
     }
     let overview = overview(&pcm.samples, rate);
     Ok(Track {
+        tags,
+        key: crate::key::estimate(&pcm.samples, rate),
         grid: crate::grid::analyze(&pcm.samples, rate).map(std::sync::Arc::new),
         detail: crate::wave::Detail::new(&pcm.samples, rate),
         samples: pcm.samples,

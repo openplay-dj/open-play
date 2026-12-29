@@ -7,6 +7,7 @@ use eframe::egui::*;
 use std::path::PathBuf;
 
 mod crates;
+mod table;
 
 fn picker() -> rfd::FileDialog {
     rfd::FileDialog::new().add_filter(
@@ -58,10 +59,24 @@ fn row(ui: &mut Ui, rect: Rect, app: &Studio, i: usize, target: usize) -> Option
         wave::overview(ui.painter(), preview, &t.overview, None, None);
     }
     let end = rect.right();
-    let info = r(x + 206., y - 14., end - x - 690., 28.);
-    label(ui, info, &title(&t.path), 14., INK);
+    let info = r(x + 206., y - 16., end - x - 744., 32.);
+    let name = table::track_name(t);
+    if t.tags.artist.is_empty() {
+        label(ui, info, &name, 14., INK);
+    } else {
+        label(ui, info.with_max_y(y + 1.), &name, 14., INK);
+        label(ui, info.with_min_y(y + 1.), &t.tags.artist, 12., SUB);
+    }
     ui.interact(info, ui.id().with(("file", i)), Sense::hover())
-        .on_hover_text(t.path.display().to_string());
+        .on_hover_ui(|ui| {
+            ui.label(name.as_ref());
+            for field in [&t.tags.artist, &t.tags.album] {
+                if !field.is_empty() {
+                    ui.label(field);
+                }
+            }
+            ui.weak(t.path.display().to_string());
+        });
     let bpm = t
         .timing
         .fixed
@@ -69,11 +84,18 @@ fn row(ui: &mut Ui, rect: Rect, app: &Studio, i: usize, target: usize) -> Option
         .map_or_else(|| "—".into(), |b| format!("{b:.2}"));
     text(
         ui,
-        pos2(end - 472., y),
+        pos2(end - 526., y),
         Align2::LEFT_CENTER,
         bpm,
         13.,
         if t.timing.fixed.is_some() { ON } else { INK },
+    );
+    label(
+        ui,
+        r(end - 458., y - 12., 52., 24.),
+        t.key.as_deref().unwrap_or("—"),
+        13.,
+        if t.key.is_some() { INK } else { SUB },
     );
     let len = if t.seconds > 0. {
         time(t.seconds)
@@ -154,43 +176,13 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
         app.import(files, false);
     }
     let browse = crates::toolbar(ui, app, r(x + 302., y + 9., end - x - 574., 28.));
-    ui.put(
-        r(end - 264., y + 10., 248., 26.),
-        TextEdit::singleline(&mut app.search)
-            .hint_text("Search tracks")
-            .desired_width(232.),
-    );
+    table::search(ui, &mut app.search, end, y);
     let columns = r(area.left(), y + 46., area.width(), 24.);
-    ui.painter().rect_filled(columns, 0., PANEL);
-    for (left, s) in [
-        (x, "PREVIEW"),
-        (x + 206., "TRACK"),
-        (end - 472., "BPM"),
-        (end - 400., "LENGTH"),
-        (
-            end - 322.,
-            if app.library.crates().is_empty() {
-                ""
-            } else {
-                "CRATE"
-            },
-        ),
-        (end - 96., "LOAD DECK"),
-    ] {
-        text(
-            ui,
-            pos2(left, columns.center().y),
-            Align2::LEFT_CENTER,
-            s,
-            11.,
-            SUB,
-        );
-    }
+    let filtered = table::header(ui, columns, app, browse.open.then_some(browse.target));
     let list = Rect::from_min_max(columns.left_bottom(), area.right_bottom());
     let mut rows = ui.new_child(UiBuilder::new().max_rect(list));
     rows.spacing_mut().item_spacing.y = 0.;
-    let q = app.search.to_lowercase();
-    let filtered = browse.filtered(&app.library, &q);
+    let q = app.search.trim();
     let count = filtered.len();
     let status = if app.busy() {
         format!("Preparing  ·  {count}")

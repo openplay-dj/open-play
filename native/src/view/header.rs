@@ -43,6 +43,22 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     if button(ui, r(x + 350., y + 8., 27., 28.), "in", "+", INK, CTRL).clicked() {
         app.zoom = (app.zoom / 2.).max(1.);
     }
+    if app.loaded.iter().all(Option::is_none)
+        && !app.busy()
+        && app.has_session()
+        && button(
+            ui,
+            r(x + 393., y + 8., 124., 28.),
+            "restore",
+            "Restore decks",
+            ON,
+            CTRL,
+        )
+        .on_hover_text("Load the last session paused")
+        .clicked()
+    {
+        app.restore_session();
+    }
     let state = if app.audio.failed() {
         "Output lost"
     } else if !app.audible {

@@ -20,6 +20,12 @@ pub struct Row {
     #[serde(default)]
     pub bpm: Option<f64>,
     #[serde(default)]
+    pub key: Option<String>,
+    #[serde(default)]
+    pub tags: crate::media::tags::Tags,
+    #[serde(default)]
+    pub cues: [Option<f64>; 8],
+    #[serde(default)]
     pub timing: crate::studio::timing::Timing,
 }
 
@@ -28,6 +34,8 @@ pub struct Row {
 pub struct Library {
     version: u32,
     pub rows: Vec<Row>,
+    #[serde(default)]
+    pub session: crate::studio::session::Session,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     crates: Vec<Crate>,
     #[serde(skip)]
@@ -41,6 +49,7 @@ impl Library {
         let mut library = Self {
             version: VERSION,
             rows: Vec::new(),
+            session: Default::default(),
             crates: Vec::new(),
             file: None,
             by_path: HashMap::new(),
@@ -59,6 +68,7 @@ impl Library {
                             || !row.seconds.is_finite()
                             || row.seconds < 0.0
                             || !row.timing.valid()
+                            || row.cues.iter().flatten().any(|v| !v.is_finite() || *v < 0.)
                             || row.bpm.is_some_and(|v| !(1.0..=999.).contains(&v))
                         {
                             return Err(format!("Invalid library row {}", index + 1));
@@ -76,6 +86,10 @@ impl Library {
         Ok(library)
     }
 
+    pub fn index(&self, path: &Path) -> Option<usize> {
+        self.by_path.get(path).copied()
+    }
+
     pub fn add(&mut self, path: PathBuf) -> usize {
         let path = path::absolute(&path).unwrap_or(path);
         *self.by_path.entry(path.clone()).or_insert_with(|| {
@@ -85,6 +99,9 @@ impl Library {
                 overview: Vec::new(),
                 seconds: 0.0,
                 bpm: None,
+                cues: [None; 8],
+                key: None,
+                tags: Default::default(),
                 timing: Default::default(),
             });
             index
@@ -163,27 +180,7 @@ impl Library {
     }
 }
 
-mod preview {
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(bins: &[[f32; 3]], serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_seq(
-            bins.iter()
-                .map(|bin| bin.map(|x| (x * 255.0).round() as u8)),
-        )
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(reader: D) -> Result<Vec<[f32; 3]>, D::Error> {
-        let bins = Vec::<[u8; 3]>::deserialize(reader)?;
-        if bins.len() > super::BINS {
-            return Err(serde::de::Error::custom("Oversized library preview"));
-        }
-        Ok(bins
-            .into_iter()
-            .map(|bin| bin.map(|x| f32::from(x) / 255.0))
-            .collect())
-    }
-}
+mod preview;
 
 #[cfg(test)]
 mod tests {

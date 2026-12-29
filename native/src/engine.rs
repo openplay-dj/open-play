@@ -1,5 +1,6 @@
 mod loops;
 mod mixer;
+mod performance;
 mod render;
 mod sync;
 #[cfg(test)]

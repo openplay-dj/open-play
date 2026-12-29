@@ -4,6 +4,7 @@ mod audio;
 mod checks;
 mod engine;
 mod grid;
+mod key;
 mod library;
 mod media;
 mod studio;

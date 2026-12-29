@@ -26,7 +26,11 @@ Only the explicit `--audio` launch flag requests stereo output. Start with low h
 2. Click or drag the full-track preview to seek. While paused away from the cue, press **CUE** to set it. Hold at the cue for an audition, release to return, or press Space while holding to latch playback. CUE during normal playback returns paused. **Stop** rewinds that deck. **Pause all** holds positions.
 3. Drag the vertical tempo slider down to speed up, or use the two step buttons for 0.1% changes. Hold the chevrons below them for a temporary nudge. Speed changes also change pitch. The large waveforms share a centered playhead and common time scale. The header zoom buttons adjust that time window.
 4. Drag each EQ vertically. Double-click EQ, level, tempo or crossfader to reset. The mixer order in four-deck mode is C, A, B, D. A/C feed the left side and B/D the right. The center sends both sides at unity, so lower channel levels before layering tracks. The small meters are pre-crossfader. Output clamps at full scale.
-5. Pause C and D before switching to two decks. Both stay loaded. Reopening the app restores library rows and previews only. Deck state, cue points and assignments are session-only.
+5. Pause C and D before switching to two decks. Both stay loaded. After a clean exit, reopen the app and click **Restore decks** to load the last assignments at their saved positions, paused. The app starts with empty decks. A pending or incomplete restore preserves the previous snapshot. Mixer settings, temporary cue, tempo, Sync and loops are session-only.
+
+Click a deck letter to access **Hot cues**, **Beat jump** and **Unload**. Set a pad with a click, click a saved pad to play from its timestamp or Shift-click to clear it. Recalling a pad releases Sync on that deck. A beat jump retains fractional beat phase. Pause before unloading.
+
+The library reads title, artist and album where available. Search by tag, filename or estimated musical key. Click a column to sort by track, BPM, key or length. Click again to reverse, then return to original order. The key estimate can be blank on weak material. Earlier imports get these fields the next time they load.
 
 ## Timing, loops and preparation
 
@@ -38,11 +42,11 @@ Only the explicit `--audio` launch flag requests stereo output. Start with low h
 
 ## Storage and limits
 
-The fresh library at `~/Library/Application Support/Open Play Rust/library.json` contains file paths, durations, crates, BPM, grid corrections and compact previews. Temporary mode skips that file. Use **Relink** to choose a moved original. A file must decode before its replacement path commits. Existing loaded PCM remains until another load or exit. Keep your own backups. The app neither modifies original music nor imports the existing Electron profile.
+The fresh library at `~/Library/Application Support/Open Play Rust/library.json` contains file paths, durations, tags, crates, BPM, key estimates, grid corrections, hot cues, session positions and compact previews. Temporary mode skips that file. Use **Relink** to choose a moved original. A file must decode before its replacement path commits. Existing loaded PCM remains until another load or exit. Keep your own backups. The app neither modifies original music nor imports the existing Electron profile.
 
 One worker decodes one file at a time. Each deck can hold up to 256 MiB of stereo float PCM including overview data, roughly 12.7 minutes at 44.1 kHz. Budget up to 1 GiB for four loaded decks, another 256 MiB during replacement, up to 5 MiB of waveform cache per track and additional decoder, rendering and application overhead. Those are allocation limits, not measured resident memory. A missing source after a completed load does not remove those samples. A physical disconnect during a set still needs a live check.
 
-This preview uses linear interpolation and three-band mixing. Key lock, saved loops, pads, effects, recording, migration and hardware controls remain in the port backlog.
+This preview uses linear interpolation and three-band mixing. Key lock, saved loops, advanced pad modes, effects, recording, migration and hardware controls remain in the port backlog.
 
 ## Verification
 
@@ -54,3 +58,5 @@ OPEN_PLAY_TEST_TRACKS="/music/a.mp3:/music/b.mp3:/music/c.mp3:/music/d.mp3" \
 ```
 
 Four local MP3s near 128, 125, 127 and 125 BPM produced nonzero channel peaks and finite mixed samples. The offscreen check drove Play on all four decks, armed B, synced C and D, restarted the group, resized a loop, adjusted A, released a nudge, rejected hiding playing decks, paused all, returned through both layouts and retried a failed save and reopened four saved previews with the grid shift intact. Eight local estimates agreed with an earlier analyzer within 0.004 BPM. That comparison cannot establish the true beat or downbeat. This does not measure device latency, long-session dropouts, native window behavior or what a listener hears.
+
+A separate muted recovery check moved a generated WAV after loading, rendered to its end, relinked it, reopened an isolated library and clicked Restore decks. All four positions returned paused, a saved hot cue started at its timestamp and the original bytes matched. A clean exit snapshot does not cover a crash or physical disconnect. Key tests used controlled chord and noise inputs. Accuracy on real music remains open.

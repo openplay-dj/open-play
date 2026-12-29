@@ -1,3 +1,4 @@
+mod recovery;
 use super::*;
 use egui::{Context, Event, Pos2, RawInput, Rect, pos2, vec2};
 use std::time::{Duration, Instant};

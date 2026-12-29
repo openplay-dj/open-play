@@ -8,6 +8,8 @@ fn four_decks_cue_latch_and_end() {
         overview: vec![],
         grid: None,
         detail: Default::default(),
+        tags: Default::default(),
+        key: None,
     });
     let mut engine = Engine {
         crossfade: -1.,
@@ -68,6 +70,8 @@ pub(super) fn track(rate: u32, bpm: f64, sample: impl Fn(usize) -> [f32; 2]) -> 
         overview: vec![],
         grid: Grid::fixed(bpm, 0., rate).map(Arc::new),
         detail: Default::default(),
+        tags: Default::default(),
+        key: None,
     })
 }
 

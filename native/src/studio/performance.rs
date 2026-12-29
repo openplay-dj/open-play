@@ -1,0 +1,77 @@
+use super::Studio;
+
+impl Studio {
+    pub fn jump(&mut self, d: usize, n: i32) {
+        let result = self.audio.edit(|e| {
+            e.decks[d].jump_beats(n)?;
+            e.transport_changed();
+            Ok::<_, String>(())
+        });
+        if result.is_ok() {
+            self.pending[d] = None;
+        }
+        self.message = result.err().unwrap_or_default();
+    }
+
+    pub fn hotcue(&mut self, d: usize, pad: usize, clear: bool) {
+        let Some(i) = self.timing_row(d) else {
+            self.message = "Reload the track to edit cues.".into();
+            return;
+        };
+        if self.held[d] || self.pending[d].is_some() {
+            self.message = "Finish loading or release Cue first.".into();
+            return;
+        }
+        let slot = &mut self.library.rows[i].cues[pad];
+        if clear {
+            *slot = None;
+        } else if let Some(time) = *slot {
+            let result = self.audio.edit(|e| {
+                e.decks[d].recall_hotcue(time)?;
+                if e.master_deck == Some(d) {
+                    e.unsync(d);
+                }
+                e.transport_changed();
+                Ok::<_, String>(())
+            });
+            self.message = result.err().unwrap_or_default();
+            return;
+        } else {
+            let time = self.audio.edit(|e| {
+                let deck = &e.decks[d];
+                let track = deck.track.as_ref()?;
+                (deck.position < track.samples.len() as f64)
+                    .then_some(deck.position / track.rate as f64)
+            });
+            if time.is_none() {
+                self.message = "Move inside the track to set a cue.".into();
+                return;
+            }
+            *slot = time;
+        }
+        self.message.clear();
+        self.mark_dirty();
+    }
+
+    pub fn unload(&mut self, d: usize) {
+        let result = self.audio.edit(|e| {
+            let retired = e.decks[d].unload()?;
+            e.unsync(d);
+            e.transport_changed();
+            Ok::<_, String>(retired)
+        });
+        if let Err(e) = result {
+            self.message = e;
+            return;
+        }
+        self.session_unloaded(d);
+        self.loaded[d] = None;
+        self.pending[d] = None;
+        self.held[d] = false;
+        self.pads = None;
+        if self.editor.is_some_and(|(idx, _)| idx == d) {
+            self.editor = None;
+        }
+        self.message.clear();
+    }
+}

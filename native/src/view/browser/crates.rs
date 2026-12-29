@@ -1,5 +1,4 @@
 use super::*;
-use crate::library::Library;
 
 #[derive(Default, Clone)]
 pub(super) struct Browse {
@@ -17,19 +16,6 @@ struct Draft {
 }
 
 impl Browse {
-    pub fn filtered(&self, library: &Library, query: &str) -> Vec<usize> {
-        let matches = |&i: &usize| {
-            query.is_empty() || title(&library.rows[i].path).to_lowercase().contains(query)
-        };
-        if self.open
-            && let Some(c) = library.crates().get(self.target)
-        {
-            c.tracks.iter().copied().filter(matches).collect()
-        } else {
-            (0..library.rows.len()).filter(matches).collect()
-        }
-    }
-
     fn edit(&mut self, ui: &mut Ui, app: &mut Studio, area: Rect) {
         let Some(draft) = &mut self.draft else { return };
         let x = area.left();

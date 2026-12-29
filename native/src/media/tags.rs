@@ -1,0 +1,99 @@
+use serde::{Deserialize, Serialize};
+use symphonia::core::{
+    formats::FormatReader,
+    meta::{StandardTagKey, Value},
+    probe::ProbedMetadata,
+};
+
+#[derive(Default, Serialize, Deserialize, Clone, Debug)]
+#[serde(default, deny_unknown_fields)]
+pub struct Tags {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+}
+
+pub fn read(format: &mut dyn FormatReader, metadata: &mut ProbedMetadata) -> Tags {
+    let mut tags = Tags::default();
+    let mut album_artist = String::new();
+    // The probe can find a leading ID3 tag before the container reader starts.
+    for mut log in [metadata.get(), Some(format.metadata())]
+        .into_iter()
+        .flatten()
+    {
+        let Some(revision) = log.skip_to_latest() else {
+            continue;
+        };
+        for tag in revision.tags() {
+            let target = match tag.std_key {
+                Some(StandardTagKey::TrackTitle) => &mut tags.title,
+                Some(StandardTagKey::Artist) => &mut tags.artist,
+                Some(StandardTagKey::AlbumArtist) => &mut album_artist,
+                Some(StandardTagKey::Album) => &mut tags.album,
+                _ => continue,
+            };
+            if target.is_empty()
+                && let Value::String(value) = &tag.value
+            {
+                // Bound stored text and keep control characters out of single-line labels.
+                let clean: String = value
+                    .chars()
+                    .take(512)
+                    .map(|c| if c.is_control() { ' ' } else { c })
+                    .collect();
+                *target = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+            }
+        }
+    }
+    if tags.artist.is_empty() {
+        tags.artist = album_artist;
+    }
+    tags
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+    use symphonia::core::{io::MediaSourceStream, probe::Hint};
+
+    #[test]
+    fn reads_title_artist_and_album_from_wave_info() {
+        let mut info = b"INFO".to_vec();
+        for (key, text) in [
+            (b"INAM", "Test\ntrack"),
+            (b"IART", "Música"),
+            (b"IPRD", "Record"),
+        ] {
+            info.extend(key);
+            info.extend(((text.len() + 1) as u32).to_le_bytes());
+            info.extend(text.as_bytes());
+            info.push(0);
+            if !info.len().is_multiple_of(2) {
+                info.push(0);
+            }
+        }
+        let mut wav = b"RIFF".to_vec();
+        wav.extend((46 + info.len() as u32).to_le_bytes());
+        wav.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+        wav.extend(32000u32.to_le_bytes());
+        wav.extend(64000u32.to_le_bytes());
+        wav.extend(b"\x02\0\x10\0LIST");
+        wav.extend((info.len() as u32).to_le_bytes());
+        wav.extend(info);
+        wav.extend(b"data\x02\0\0\0\0\0");
+        let source = MediaSourceStream::new(Box::new(Cursor::new(wav)), Default::default());
+        let mut probed = symphonia::default::get_probe()
+            .format(
+                &Hint::new(),
+                source,
+                &Default::default(),
+                &Default::default(),
+            )
+            .unwrap();
+        let tags = read(probed.format.as_mut(), &mut probed.metadata);
+        assert_eq!(tags.title, "Test track");
+        assert_eq!(tags.artist, "Música");
+        assert_eq!(tags.album, "Record");
+    }
+}

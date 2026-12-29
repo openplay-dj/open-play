@@ -34,7 +34,7 @@ impl Timing {
 impl Studio {
     pub fn timing_row(&self, d: usize) -> Option<usize> {
         let path = self.loaded[d].as_ref()?;
-        self.library.rows.iter().position(|row| &row.path == path)
+        self.library.index(path)
     }
 
     pub fn change_grid(&mut self, d: usize, timing: Timing) {
@@ -74,7 +74,7 @@ impl Studio {
             }
         });
         self.library.rows[i].timing = timing;
-        self.dirty = true;
+        self.mark_dirty();
         self.save();
     }
 }

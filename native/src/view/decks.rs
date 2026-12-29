@@ -81,19 +81,37 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
         .hline(area.x_range(), area.top() + 1., (2., color));
     let body = area.shrink2(vec2(10., 5.));
     let (x, y, w) = (body.left(), body.top(), body.width());
-    text(
-        ui,
-        pos2(x + 7., y + 15.),
-        Align2::CENTER_CENTER,
-        NAMES[d],
-        17.,
-        color,
-    );
+    if s.track.is_some() {
+        if button(
+            ui,
+            r(x, y + 2., 46., 26.),
+            "pads",
+            &format!("{}  ▾", NAMES[d]),
+            color,
+            CTRL,
+        )
+        .on_hover_text("Hot cues, beat jump and unload")
+        .clicked()
+        {
+            app.pads = Some(d);
+        }
+    } else {
+        text(
+            ui,
+            pos2(x + 7., y + 15.),
+            Align2::CENTER_CENTER,
+            NAMES[d],
+            17.,
+            color,
+        );
+    }
     let name = if let Some(i) = app.pending[d] {
         format!(
             "Loading  {}",
             crate::studio::title(&app.library.rows[i].path)
         )
+    } else if let Some(t) = s.track.as_ref().filter(|t| !t.tags.title.is_empty()) {
+        t.tags.title.clone()
     } else {
         app.loaded[d]
             .as_deref()
@@ -103,9 +121,9 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
     label(
         ui,
         r(
-            x + 25.,
+            x + if s.track.is_some() { 52. } else { 25. },
             y,
-            w - if s.track.is_some() { 274. } else { 30. },
+            w - if s.track.is_some() { 301. } else { 30. },
             30.,
         ),
         &name,
@@ -154,13 +172,35 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
             ui.painter().vline(edge, span.y_range(), (1., ON));
         }
     }
+    if let Some(i) = app.timing_row(d) {
+        let duration = t.samples.len() as f64 / t.rate as f64;
+        for seconds in app.library.rows[i]
+            .cues
+            .iter()
+            .flatten()
+            .filter(|&&v| v < duration)
+        {
+            let at = x + w * (*seconds / duration) as f32;
+            ui.painter().vline(at, preview.y_range(), (1., ON));
+            ui.painter()
+                .circle_filled(pos2(at, preview.top() + 3.), 3., ON);
+        }
+    }
     let seek = ui
         .interact(preview, ui.id().with("seek"), Sense::click_and_drag())
         .on_hover_cursor(CursorIcon::PointingHand);
     if let Some(p) = seek.interact_pointer_pos() {
         let fraction = ((p.x - preview.left()) / w) as f64;
         if !app.held[d] {
-            app.audio.edit(|e| e.decks[d].seek(fraction));
+            app.pending[d] = None;
+            app.audio.edit(|e| {
+                e.decks[d].seek(fraction);
+                if e.decks[d].playing {
+                    e.grid_changed(d);
+                } else {
+                    e.transport_changed();
+                }
+            });
         }
     }
     let strip = Rect::from_min_max(preview.left_bottom() + vec2(0., 3.), body.right_bottom());

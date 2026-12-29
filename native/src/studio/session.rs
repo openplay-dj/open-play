@@ -1,0 +1,114 @@
+use super::Studio;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Assignment {
+    row: usize,
+    seconds: f64,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Session {
+    decks: [Option<Assignment>; 4],
+}
+
+#[derive(Default)]
+pub(super) struct SessionLoad {
+    // Rows are append-only. Keep their identities even if the path is relinked.
+    loaded: [Option<usize>; 4],
+    seeks: Session,
+    unresolved: [bool; 4],
+}
+
+impl Studio {
+    pub fn has_session(&self) -> bool {
+        let decks = &self.library.session.decks;
+        decks.iter().any(Option::is_some)
+            && decks
+                .iter()
+                .flatten()
+                .all(|a| a.row < self.library.rows.len() && (0.0..=86400.).contains(&a.seconds))
+    }
+
+    // Call before stop_all clears pending requests on clean shutdown.
+    pub fn capture_session(&mut self) {
+        if std::thread::panicking()
+            || self.loaded.iter().all(Option::is_none)
+            || self.pending.iter().any(Option::is_some)
+            || self.session_load.unresolved.contains(&true)
+        {
+            return;
+        }
+        let positions = self.audio.edit(|engine| {
+            engine.decks.each_ref().map(|deck| {
+                let track = deck.track.as_ref()?;
+                Some(deck.position / track.rate as f64)
+            })
+        });
+        let mut saved = Session::default();
+        for (deck, position) in positions.into_iter().enumerate() {
+            match (&self.loaded[deck], self.session_load.loaded[deck], position) {
+                (None, None, None) => {}
+                (Some(_), Some(row), Some(seconds))
+                    if row < self.library.rows.len() && (0.0..=86400.).contains(&seconds) =>
+                {
+                    saved.decks[deck] = Some(Assignment { row, seconds });
+                }
+                _ => return,
+            }
+        }
+        self.library.session = saved;
+        self.mark_dirty();
+    }
+
+    pub fn restore_session(&mut self) {
+        if !self.has_session() {
+            self.message = "No valid session to restore.".into();
+            return;
+        }
+        if self.loaded.iter().any(Option::is_some)
+            || self.pending.iter().any(Option::is_some)
+            || self.busy()
+        {
+            self.message = "Restore requires empty decks and no pending loads.".into();
+            return;
+        }
+        let decks = self.library.session.decks;
+        if self.count < 4 && decks[2..].iter().any(Option::is_some) {
+            self.set_count(4);
+        }
+        for (deck, saved) in decks.into_iter().enumerate() {
+            if let Some(a) = saved {
+                self.request(a.row, deck);
+                self.session_load.seeks.decks[deck] = saved;
+                self.session_load.unresolved[deck] = true;
+            }
+        }
+    }
+
+    // Even a manual request for the same row supersedes its saved seek.
+    pub(super) fn cancel_restore(&mut self, deck: usize) {
+        self.session_load.seeks.decks[deck] = None;
+    }
+
+    pub(super) fn take_restore_seek(&mut self, deck: usize, row: usize) -> Option<f64> {
+        if self.pending[deck] != Some(row) || self.loaded[deck].is_some() {
+            return None;
+        }
+        let saved = self.session_load.seeks.decks[deck].take()?;
+        (saved.row == row).then_some(saved.seconds)
+    }
+
+    pub(super) fn session_unloaded(&mut self, deck: usize) {
+        self.cancel_restore(deck);
+        self.session_load.loaded[deck] = None;
+        self.session_load.unresolved[deck] = false;
+    }
+
+    pub(super) fn session_loaded(&mut self, deck: usize, row: usize) {
+        self.session_load.loaded[deck] = Some(row);
+        self.session_load.unresolved[deck] = false;
+    }
+}

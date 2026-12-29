@@ -3,6 +3,7 @@ mod controls;
 mod decks;
 mod header;
 mod mixer;
+mod performance;
 mod status;
 mod tempo;
 mod timing;
@@ -189,6 +190,7 @@ impl Studio {
                 );
             });
         timing::editor(ctx, self, &s);
+        performance::panel(ctx, self, &s);
         if s.decks.iter().any(|d| d.playing) {
             ctx.request_repaint_after(Duration::from_millis(16));
         } else if self.busy() {
