@@ -57,11 +57,12 @@ impl Deck {
         } else {
             at.round()
         };
-        let first = grid.frame_at(start);
-        let end = grid.frame_at(start + beats);
-        if !(0.0..self.frames()).contains(&self.position)
+        let length = self.frames();
+        let first = LoopRegion::edge(grid.frame_at(start), length);
+        let end = LoopRegion::edge(grid.frame_at(start + beats), length);
+        if !(0.0..length).contains(&self.position)
             || first < 0.
-            || end > self.frames()
+            || end > length
             || end - first < (track.rate as f64 * 0.001).max(1.)
         {
             return Err("The selected roll extends outside this track.");
@@ -252,4 +253,32 @@ fn release_rejoins_the_unrolled_transport_across_a_warp_and_prior_loop() {
     reference.render(&mut plain[..64], 8000);
     assert_eq!(rolled[0], rolled[13036]);
     assert_eq!(rolled[8..64], plain[8..64]);
+}
+
+#[cfg(test)]
+#[test]
+fn warped_roll_excludes_out_during_fractional_read() {
+    use super::{Arc, Engine, tests::track};
+    let mut engine = Engine {
+        master: 1.,
+        ..Engine::default()
+    };
+    let deck = &mut engine.decks[0];
+    deck.load(track(
+        8000,
+        120.,
+        |i| if i == 8180 { [1.; 2] } else { [0.; 2] },
+    ));
+    let grid = deck.grid.as_ref().unwrap().warped([(3860., 115.)]).unwrap();
+    deck.grid = Some(Arc::new(grid));
+    deck.gain = 1.;
+    deck.toggle();
+    deck.begin_roll(2.).unwrap();
+
+    // Resampling at 2x reads frame 8179.5 just before the two-beat OUT.
+    let mut out = vec![[0.; 2]; 16363];
+    engine.render(&mut out, 16000);
+    assert_eq!(out[16359], [0.; 2]);
+    assert_eq!(engine.master_peak, 0.);
+    assert_eq!(engine.decks[0].position, 8181.5);
 }

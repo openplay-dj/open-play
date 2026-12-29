@@ -83,7 +83,6 @@ impl Studio {
             || self.held.contains(&true)
             || self.loaded.iter().all(Option::is_none)
             || self.pending.iter().any(Option::is_some)
-            || self.session_load.unresolved.contains(&true)
         {
             return None;
         }
@@ -96,6 +95,10 @@ impl Studio {
         let mut saved = Session::default();
         for (deck, position) in positions.into_iter().enumerate() {
             match (&self.loaded[deck], self.session_load.loaded[deck], position) {
+                // Keep an offline deck's last assignment while the other decks advance.
+                (None, None, None) if self.session_load.unresolved[deck] => {
+                    saved.decks[deck] = self.library.session.decks[deck];
+                }
                 (None, None, None) => {}
                 (Some(_), Some(row), Some(seconds))
                     if row < self.library.rows.len() && (0.0..=86400.).contains(&seconds) =>

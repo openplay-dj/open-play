@@ -44,6 +44,7 @@ pub struct Engine {
     pub master: f32,
     pub master_peak: f32,
     pub master_deck: Option<usize>,
+    linked_bpm: Option<f64>,
     pub peaks: [f32; 4],
 }
 
@@ -63,6 +64,7 @@ impl Default for Engine {
             master: 0.7,
             master_peak: 0.,
             master_deck: None,
+            linked_bpm: None,
             peaks: [0.; 4],
         }
     }

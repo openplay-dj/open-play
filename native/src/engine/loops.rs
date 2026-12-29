@@ -8,6 +8,21 @@ pub(super) struct LoopRegion {
 }
 
 impl LoopRegion {
+    pub(super) fn tolerance(length: f64) -> f64 {
+        4. * f64::EPSILON * length
+    }
+
+    // Converting beats or seconds to frames can put an integral OUT just
+    // above its sample. ceil() would then expose the first excluded frame.
+    pub(super) fn edge(frame: f64, length: f64) -> f64 {
+        let nearest = frame.round();
+        if (frame - nearest).abs() <= Self::tolerance(length) {
+            nearest
+        } else {
+            frame
+        }
+    }
+
     // Wrap fractional overshoot as well as exact boundary hits.
     pub fn wrap(self, frame: f64) -> f64 {
         if frame >= self.end {
@@ -106,8 +121,10 @@ impl Deck {
             // Keep playing up to a future snapped IN without skipping the lead-in.
             self.mark_position()
         };
-        let end = grid.frame_at(grid.beat_at(start) + beats);
-        if end - start < 1. || end > self.frames() || end <= position {
+        let length = self.frames();
+        let start = LoopRegion::edge(start, length);
+        let end = LoopRegion::edge(grid.frame_at(grid.beat_at(start) + beats), length);
+        if end - start < 1. || end > length || end <= position {
             return Err("Choose a shorter loop or move earlier in the track.");
         }
         Ok(LoopRegion {
@@ -166,4 +183,41 @@ fn master_and_follower_loops_wrap_independently_and_exit_in_place() {
     assert!((e.decks[1].position - before - 7680.).abs() < 1e-6);
     e.decks[0].cue_down();
     assert!(e.decks[0].loop_range().is_none());
+}
+
+#[cfg(test)]
+#[test]
+fn warped_loop_excludes_exact_out_sample_before_and_after_recall() {
+    use super::{Engine, tests::track};
+    use std::sync::Arc;
+    let mut e = Engine {
+        master: 1.,
+        ..Engine::default()
+    };
+    let deck = &mut e.decks[0];
+    deck.load(track(
+        8000,
+        120.,
+        |i| if i == 8180 { [1.; 2] } else { [0.; 2] },
+    ));
+    // At 120 BPM the first 3860 frames consume 0.965 beats.
+    // The remaining 1.035 beats at 115 BPM take exactly 4320 frames.
+    let grid = deck.grid.as_ref().unwrap().warped([(3860., 115.)]).unwrap();
+    deck.grid = Some(Arc::new(grid));
+    deck.gain = 1.;
+    deck.set_loop_beats(2).unwrap();
+    deck.toggle_loop().unwrap();
+    let (start, end) = deck.loop_range().unwrap();
+    for recall in [false, true] {
+        let deck = &mut e.decks[0];
+        if recall {
+            deck.pause();
+            deck.recall_loop(start / 8000., end / 8000.).unwrap();
+        }
+        deck.toggle();
+        let mut out = vec![[0.; 2]; 8183];
+        e.render(&mut out, 8000);
+        assert_eq!(e.master_peak, 0., "recall={recall}, OUT={end:?}");
+        assert_eq!(e.decks[0].position, 3.);
+    }
 }

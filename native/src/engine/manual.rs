@@ -66,26 +66,12 @@ impl Deck {
 
     fn validate_region(&self, start: f64, end: f64, rate: f64) -> Result<LoopRegion, &'static str> {
         let length = self.frames();
-        // A seconds round-trip just above an integral OUT lets ceil() include
-        // the first excluded sample. Keep intentional fractional positions.
-        let tolerance = 4. * f64::EPSILON * length;
-        let normalize = |x: f64| {
-            if (x - x.round()).abs() <= tolerance {
-                x.round()
-            } else {
-                x
-            }
-        };
-        let (start, end) = (normalize(start), normalize(end));
-        if !(0.0..length).contains(&start) || !(0.0..=length + tolerance).contains(&end) {
+        let start = LoopRegion::edge(start, length);
+        let end = LoopRegion::edge(end, length);
+        if !(0.0..length).contains(&start) || !(0.0..=length).contains(&end) {
             return Err("Loop boundaries must be inside the track.");
         }
-        let end = if (end - length).abs() <= tolerance {
-            length
-        } else {
-            end
-        };
-        if end - start + tolerance < (rate * 0.001).max(1.) {
+        if end - start + LoopRegion::tolerance(length) < (rate * 0.001).max(1.) {
             return Err("Loop Out must be at least 1 ms after Loop In.");
         }
         Ok(LoopRegion {

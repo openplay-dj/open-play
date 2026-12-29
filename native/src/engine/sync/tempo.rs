@@ -12,6 +12,24 @@ pub(crate) fn bounded_rate(rate: f64) -> Option<f64> {
 }
 
 impl Engine {
+    // A seek, Cue return or rewind can cross tempo markers with no live
+    // master. Restore the group BPM before electing the next leader.
+    pub(super) fn retime_armed_group(&mut self) {
+        let Some(bpm) = self.linked_bpm.take() else {
+            return;
+        };
+        for deck in self.decks.iter_mut().filter(|d| d.synced) {
+            let Some(grid) = &deck.grid else { continue };
+            if let Some(rate) = bounded_rate(bpm / grid.local_bpm(deck.position)) {
+                deck.rate = rate;
+                self.linked_bpm = Some(bpm);
+            } else {
+                deck.leave();
+                deck.sync_loss = Some(RANGE_ERROR);
+            }
+        }
+    }
+
     // An explicit fader gesture retimes the linked group. Sync engagement
     // still changes only the incoming deck. Validate all rates before writing.
     pub fn set_rate(&mut self, d: usize, rate: f64) -> Result<(), &'static str> {
@@ -40,6 +58,7 @@ impl Engine {
                 rates[i] = Some(bounded_rate(bpm / source_bpm(i)?).ok_or(RANGE_ERROR)?);
             }
         }
+        self.linked_bpm = Some(bpm);
         for (deck, rate) in self.decks.iter_mut().zip(rates) {
             if let Some(rate) = rate {
                 deck.rate = rate;

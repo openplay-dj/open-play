@@ -229,3 +229,49 @@ fn minimum_size_mixer_mute_and_channel_menu() {
         .expect("B routing popover");
     assert!(right < 970.);
 }
+
+#[test]
+fn offline_deck_keeps_its_place_without_freezing_shared_decks() {
+    let dir = std::env::temp_dir().join(format!("openplay-partial-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let state = dir.join("session.json");
+    let local = dir.join("local.wav");
+    let external = dir.join("external.wav");
+    let offline = dir.join("offline.wav");
+    fs::write(&local, fixture_wav()).unwrap();
+    fs::write(&external, fixture_wav()).unwrap();
+    {
+        let mut app = Studio::new(4, Some(state.clone()), false).unwrap();
+        app.import(
+            vec![local.clone(), local.clone(), local, external.clone()],
+            true,
+        );
+        settle(&mut app);
+        app.audio.edit(|e| e.decks[3].seek(0.35));
+    }
+    fs::rename(&external, &offline).unwrap();
+    {
+        let mut app = Studio::new(2, Some(state.clone()), false).unwrap();
+        app.restore_session();
+        settle(&mut app);
+        assert_eq!(app.missing_assignment(3), Some(1));
+        app.audio.edit(|e| {
+            e.decks[0].seek(0.25);
+            e.decks[1].seek(0.50);
+            e.decks[2].seek(0.75);
+        });
+    }
+    fs::rename(&offline, &external).unwrap();
+    let mut resumed = Studio::new(2, Some(state), false).unwrap();
+    resumed.restore_session();
+    settle(&mut resumed);
+    let restored = resumed
+        .audio
+        .edit(|e| e.decks.each_ref().map(|d| (d.position, d.playing)));
+    drop(resumed);
+    fs::remove_dir_all(dir).unwrap();
+    assert_eq!(
+        restored,
+        [20000., 40000., 60000., 28000.].map(|p| (p, false))
+    );
+}

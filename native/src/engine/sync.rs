@@ -110,6 +110,7 @@ impl Engine {
             .ok_or("Play another deck with a beatgrid first.")?;
         self.decks[d].follow(master, true)?;
         self.master_deck = Some(index);
+        self.linked_bpm = Some(master.bpm);
         self.decks[index].leave();
         Ok(())
     }
@@ -175,6 +176,7 @@ impl Engine {
             self.master_deck = None;
         }
         if self.master_deck.is_none() {
+            self.retime_armed_group();
             let Some(i) = self
                 .decks
                 .iter()
@@ -188,6 +190,7 @@ impl Engine {
         let Some(master) = self.master_deck.and_then(|i| self.reference(i)) else {
             return;
         };
+        self.linked_bpm = Some(master.bpm);
         for (i, deck) in self.decks.iter_mut().enumerate() {
             if deck.synced
                 && let Err(reason) = deck.follow(master, deck.armed || realign(i))
@@ -275,3 +278,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod relaunch;
