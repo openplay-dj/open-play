@@ -84,7 +84,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     let mut browse = crates::toolbar(ui, app, r(toolbar, y + 9., end - toolbar - 272., 28.));
     let editing = modal.is_some() || browse.editing_smart || details::dialog(ui, app);
     if !editing {
-        crates::dropped(ui, app, area, &browse);
+        drag::files(ui, app, area, &browse);
     }
     let search = search(ui, &mut app.search, end, y);
     let columns = r(area.left(), y + 46., area.width(), 24.);

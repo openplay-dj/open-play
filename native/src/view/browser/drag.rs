@@ -114,3 +114,47 @@ pub(super) fn crate_picker(ui: &Ui, menu: &Response, app: &Studio) -> Option<(us
         .inner
         .map(|target| (target, row))
 }
+
+pub(super) fn file_target(ui: &Ui, row: &Response) -> bool {
+    ui.input(|i| !i.raw.dropped_files.is_empty())
+        && row.enabled()
+        && drop_position(ui).is_some_and(|p| {
+            row.interact_rect.contains(p) && ui.ctx().layer_id_at(p) == Some(row.layer_id)
+        })
+}
+
+pub(super) fn files(ui: &Ui, app: &mut Studio, area: Rect, browse: &crates::Browse) {
+    use crate::studio::Destination;
+    let paths: Vec<_> = ui.input_mut(|i| {
+        std::mem::take(&mut i.raw.dropped_files)
+            .into_iter()
+            .filter_map(|f| f.path)
+            .collect()
+    });
+    if paths.is_empty() {
+        return;
+    }
+    // A chooser row owns its drop even when it covers a different open crate.
+    let destination = match (browse.drop_target, drop_position(ui)) {
+        (Some(i), _) => Destination::Existing(i),
+        (_, Some(p))
+            if ui
+                .ctx()
+                .layer_id_at(p)
+                .is_some_and(|layer| layer != ui.layer_id()) =>
+        {
+            app.message =
+                "Drop on a crate name or close the menu and drop on the track list.".into();
+            return;
+        }
+        (_, Some(p)) if area.contains(p) && p.y >= area.top() + 46. => {
+            if browse.open {
+                Destination::Existing(browse.target)
+            } else {
+                Destination::Library
+            }
+        }
+        _ => Destination::NewCrates,
+    };
+    app.import_drop(paths, destination);
+}

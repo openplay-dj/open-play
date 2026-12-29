@@ -3,6 +3,34 @@ use recovery::{click_label, fixture_wav, settle};
 use std::fs;
 
 #[test]
+fn missing_crate_drop_cannot_attach_to_a_pending_playlist() {
+    let dir = std::env::temp_dir().join(format!("openplay-stale-drop-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let playlist = dir.join("Opening.m3u8");
+    fs::write(&playlist, "#EXTM3U\nintro.wav\n").unwrap();
+    let mut app = Studio::new(4, None, false).unwrap();
+    app.preparation_paused = true;
+    let stale = app.library.create_crate("Old").unwrap();
+    app.edit_crate_order(stale, studio::CrateEdit::Remove)
+        .unwrap();
+    app.import_drop(vec![playlist], studio::Destination::NewCrates);
+    app.import_drop(
+        vec![dir.join("stray.wav")],
+        studio::Destination::Existing(stale),
+    );
+    let rejection = app.message.clone();
+    settle(&mut app);
+    fs::remove_dir_all(&dir).unwrap();
+
+    assert_eq!(app.library.crates().len(), 1);
+    assert_eq!(app.library.crates()[stale].name, "Opening");
+    assert_eq!(app.library.crates()[stale].tracks, [0]);
+    assert_eq!(app.library.index(&dir.join("intro.wav")), Some(0));
+    assert_eq!(app.library.index(&dir.join("stray.wav")), None);
+    assert!(rejection.contains("crate is missing"), "{rejection}");
+}
+
+#[test]
 fn crate_picker_moves_confirms_and_keeps_music_on_disk() {
     let root = std::env::temp_dir().join(format!("openplay-manage-crate-{}", std::process::id()));
     fs::create_dir(&root).unwrap();

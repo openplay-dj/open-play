@@ -173,6 +173,9 @@ pub(super) fn list(
                         .truncate(),
                 );
                 color::tag(ui, &row, c.color);
+                if drag::file_target(ui, &row) {
+                    choice = Some(Choice::FileDrop(i));
+                }
                 row.dnd_set_drag_payload(DragCrate(i));
                 if let Some(child) = drag::drop_target::<DragCrate>(ui, &row)
                     && child.0 != i

@@ -47,27 +47,43 @@ pub(in crate::view::browser) fn menu(
             }
             ui.label("Show in crate");
             ui.separator();
-            let mut found = false;
+            let matches = containing_crates(&app.library, row);
             ScrollArea::vertical().max_height(220.).show(ui, |ui| {
-                let crates = app.library.crates();
-                for (i, _) in
-                    crate::library::Crate::ordered_by(crates, None, true, app.library.crate_sort)
-                {
-                    let c = &crates[i];
-                    if c.contains_track(row, &app.library.rows[row]) {
-                        found = true;
-                        if ui.button(&c.name).clicked() {
-                            picked = Some(Action::Open(i, row));
-                            ui.close();
-                        }
+                for &i in &matches {
+                    if ui.button(&app.library.crates()[i].name).clicked() {
+                        picked = Some(Action::Open(i, row));
+                        ui.close();
                     }
                 }
             });
-            if !found {
+            if matches.is_empty() {
                 ui.weak("This track isn’t in a crate.");
             }
         });
     picked
+}
+
+fn containing_crates(library: &crate::library::Library, row: usize) -> Vec<usize> {
+    let crates = library.crates();
+    let order = crate::library::Crate::ordered_by(crates, None, true, library.crate_sort);
+    let mut visible = vec![false; crates.len()];
+    // Visit children first. Only manual tracks propagate up the tree.
+    // Smart rules and direct-only settings affect that view, not its ancestors.
+    for &(i, _) in order.iter().rev() {
+        let c = &crates[i];
+        let direct = c.contains_track(row, &library.rows[row]);
+        let inherited = visible[i];
+        if (inherited || (direct && c.smart.is_none()))
+            && let Some(parent) = c.parent
+        {
+            visible[parent] = true;
+        }
+        visible[i] = direct || (inherited && c.smart.is_none() && !c.direct_only);
+    }
+    order
+        .into_iter()
+        .filter_map(|(i, _)| visible[i].then_some(i))
+        .collect()
 }
 
 pub(in crate::view::browser) fn reset_destinations(ui: &Ui, row: usize) {
@@ -170,4 +186,53 @@ pub(in crate::view::browser) fn list(
         return list.vertical_scroll_offset(offset.max(0.));
     }
     list
+}
+
+#[test]
+fn show_in_crate_follows_manual_descendants_after_moves_and_reopen() -> Result<(), String> {
+    use crate::library::{Crate, Library, smart::Smart};
+
+    let file = std::env::temp_dir().join(format!("openplay-show-in-{}.json", std::process::id()));
+    assert!(!file.exists());
+    let mut lib = Library::open(Some(file.clone()))?;
+    let slow = lib.add("slow.wav".into());
+    let fast = lib.add("fast.wav".into());
+    lib.edit_row(slow).bpm = Some(110.);
+    lib.edit_row(fast).bpm = Some(130.);
+    let leaf = lib.create_crate("House")?;
+    lib.append_tracks(leaf, vec![slow])?;
+    let parent = lib.create_crate("Night")?;
+    let smart = lib.save_smart(None, "Fast", Smart::default())?;
+    let root = lib.create_crate("Set")?;
+    lib.set_parent(leaf, Some(parent))?;
+    assert_eq!(containing_crates(&lib, slow), [parent, leaf]);
+
+    let check = |lib: &Library| {
+        for row in [slow, fast] {
+            let expected: Vec<_> = Crate::ordered_by(lib.crates(), None, true, lib.crate_sort)
+                .into_iter()
+                .filter_map(|(i, _)| lib.crate_members(i).unwrap().contains(&row).then_some(i))
+                .collect();
+            assert_eq!(containing_crates(lib, row), expected);
+        }
+    };
+    lib.set_parent(parent, Some(smart))?;
+    lib.set_parent(smart, Some(root))?;
+    lib.toggle_subcrates(parent)?;
+    lib.toggle_fold(root)?;
+    assert_eq!(containing_crates(&lib, slow), [root, leaf]);
+    assert_eq!(containing_crates(&lib, fast), [smart]);
+    assert!(lib.crates()[root].tracks.is_empty());
+    check(&lib);
+    lib.set_parent(leaf, Some(smart))?;
+    lib.remove_crate(smart)?;
+    check(&lib);
+    lib.save()?;
+    let reopened = Library::open(Some(file.clone()));
+    std::fs::remove_file(file).unwrap();
+    let reopened = reopened?;
+    check(&reopened);
+    assert_eq!(containing_crates(&reopened, slow), [root - 1, leaf]);
+    assert_eq!(reopened.crates()[leaf].tracks, [slow]);
+    Ok(())
 }

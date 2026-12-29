@@ -2,6 +2,7 @@ use super::*;
 use crate::library::{Crate, CrateSort};
 pub(super) enum Choice {
     Select(usize),
+    FileDrop(usize),
     Settings(Setting),
     Parent(usize, Option<usize>),
     Include,

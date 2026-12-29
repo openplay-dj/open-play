@@ -30,6 +30,9 @@ fn folder_drop_during_mix_keeps_sources_and_saves_ordered_crates() {
     app.import(vec![two.clone(); 4], true);
     settle(&mut app);
     app.hotcue(0, 0, false);
+    // Quantize can place the first mark slightly after the file starts.
+    let cue = app.library.rows[0].cues[0].expect("initial cue");
+    assert!((0.0..0.01).contains(&cue));
     let sources = app.audio.edit(|e| {
         e.decks.each_mut().map(|d| {
             d.toggle();
@@ -74,7 +77,7 @@ fn folder_drop_during_mix_keeps_sources_and_saves_ordered_crates() {
         assert!(!row.overview.is_empty());
         assert_eq!(fs::read(path).unwrap(), bytes);
     }
-    assert_eq!(saved.rows[0].cues[0], Some(0.));
+    assert_eq!(saved.rows[0].cues[0], Some(cue));
     assert_eq!(saved.crates().len(), 2);
     assert_eq!(saved.crates()[0].name, "Set");
     assert_eq!(saved.crates()[0].tracks, [0, 1, 2]);

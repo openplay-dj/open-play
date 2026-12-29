@@ -166,15 +166,16 @@ impl Studio {
     }
 
     pub fn import_drop(&mut self, paths: Vec<PathBuf>, dest: Destination) {
-        if let Destination::Existing(i) = dest
-            && self
-                .library
-                .crates()
-                .get(i)
-                .is_some_and(|c| c.smart.is_some())
-        {
-            self.message = "Smart crates use rules. Import into All tracks first.".into();
-            return;
+        if let Destination::Existing(i) = dest {
+            // A queued playlist could otherwise create a new crate at this index.
+            let Some(target) = self.library.crates().get(i) else {
+                self.message = "That crate is missing. Choose another crate.".into();
+                return;
+            };
+            if target.smart.is_some() {
+                self.message = "Smart crates use rules. Import into All tracks first.".into();
+                return;
+            }
         }
         self.folders
             .requests

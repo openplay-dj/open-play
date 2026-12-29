@@ -12,7 +12,7 @@ pub(super) mod tree;
 #[derive(Default, Clone)]
 pub(super) struct Browse {
     pub target: usize,
-    drop_on_name: bool,
+    pub drop_target: Option<usize>,
     pub open: bool,
     pub list: Option<setlist::List>,
     draft: Option<Draft>,
@@ -107,12 +107,8 @@ impl Browse {
                     c.tracks.len()
                 )
             };
-            if let Some(p) = drag::drop_position(ui)
-                && response.rect.contains(p)
-                && ui.is_enabled()
-                && ui.ctx().layer_id_at(p) == Some(ui.layer_id())
-            {
-                self.drop_on_name = true;
+            if drag::file_target(ui, &response) {
+                self.drop_target = Some(self.target);
             }
             open_current = response.on_hover_text(hint).clicked();
             let menu = button(
@@ -138,6 +134,10 @@ impl Browse {
             ) {
                 use crate::studio::CrateEdit;
                 let edit = match choice {
+                    chooser::Choice::FileDrop(i) => {
+                        self.drop_target = Some(i);
+                        return;
+                    }
                     chooser::Choice::Select(i) => {
                         self.target = i;
                         self.open = true;
@@ -257,7 +257,7 @@ impl Browse {
 pub(super) fn toolbar(ui: &mut Ui, app: &mut Studio, area: Rect) -> Browse {
     let id = ui.id().with("crate browser");
     let mut state = ui.data(|d| d.get_temp::<Browse>(id)).unwrap_or_default();
-    state.drop_on_name = false;
+    state.drop_target = None;
     if state.draft.is_some() {
         state.edit(ui, app, area);
     } else {
@@ -271,28 +271,4 @@ pub(super) fn toolbar(ui: &mut Ui, app: &mut Studio, area: Rect) -> Browse {
     ui.data_mut(|d| d.insert_temp(id, state.clone()));
     state.reveal = reveal;
     state
-}
-
-pub(super) fn dropped(ui: &mut Ui, app: &mut Studio, area: Rect, browse: &Browse) {
-    let drops: Vec<_> = ui.input_mut(|i| {
-        std::mem::take(&mut i.raw.dropped_files)
-            .into_iter()
-            .filter_map(|f| f.path)
-            .collect()
-    });
-    if !drops.is_empty() {
-        use crate::studio::Destination;
-        let destination = match super::drag::drop_position(ui) {
-            Some(p) if area.contains(p) && p.y >= area.top() + 46. => {
-                if browse.open {
-                    Destination::Existing(browse.target)
-                } else {
-                    Destination::Library
-                }
-            }
-            Some(_) if browse.drop_on_name => Destination::Existing(browse.target),
-            _ => Destination::NewCrates,
-        };
-        app.import_drop(drops, destination);
-    }
 }

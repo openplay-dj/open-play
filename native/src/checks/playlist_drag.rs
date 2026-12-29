@@ -1,3 +1,4 @@
+mod external;
 use super::*;
 use std::{fs, path::PathBuf};
 struct Scratch(PathBuf);
