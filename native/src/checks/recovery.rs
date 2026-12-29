@@ -25,7 +25,7 @@ pub(super) fn settle(app: &mut Studio) {
     assert!(app.save_error.is_none());
 }
 
-fn click_label(app: &mut Studio, ctx: &Context, label: &str) {
+pub(super) fn click_label(app: &mut Studio, ctx: &Context, label: &str) {
     frame(app, ctx, vec![]);
     let output = frame(app, ctx, vec![]);
     let pos = output

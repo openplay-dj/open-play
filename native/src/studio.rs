@@ -18,11 +18,16 @@ use std::{
     },
 };
 
+struct Decoded {
+    track: Track,
+    digest: [u8; 32],
+}
+
 struct Job {
     index: usize,
     path: PathBuf,
     relink: bool,
-    result: Receiver<Result<Track, String>>,
+    result: Receiver<Result<Decoded, String>>,
 }
 
 pub struct Studio {

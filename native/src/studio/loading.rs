@@ -101,7 +101,18 @@ impl Studio {
         let (tx, result) = mpsc::sync_channel(1);
         let input = path.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(media::decode(&input));
+            // Fingerprint on the decoder thread, before any row or deck can change.
+            // Native targets use little-endian stereo f32. Ignore file tags and paths.
+            let _ = tx.send(media::decode(&input).map(|track| {
+                use sha2::{Digest, Sha256};
+                let mut hash = Sha256::new();
+                hash.update(track.rate.to_le_bytes());
+                hash.update(bytemuck::cast_slice::<[f32; 2], u8>(&track.samples));
+                Decoded {
+                    track,
+                    digest: hash.finalize().into(),
+                }
+            }));
         });
         self.job = Some(Job {
             index,
@@ -147,8 +158,8 @@ impl Studio {
             let i = job.index;
             let is_relink = job.relink;
             if let Err(e) = result.and_then(|t| {
-                let track = Arc::new(t);
-                let result = self.complete(job, &track);
+                let track = Arc::new(t.track);
+                let result = self.complete(job, &track, t.digest);
                 self.retire(track);
                 result
             }) {
@@ -171,14 +182,12 @@ impl Studio {
         }
     }
 
-    fn complete(&mut self, job: Job, track: &Arc<Track>) -> Result<(), String> {
+    fn complete(&mut self, job: Job, track: &Arc<Track>, digest: [u8; 32]) -> Result<(), String> {
         let i = job.index;
+        let seconds = track.samples.len() as f64 / track.rate as f64;
+        self.library
+            .check_source(i, digest, &track.overview, seconds)?;
         if job.relink {
-            self.library.check_source(
-                i,
-                &track.overview,
-                track.samples.len() as f64 / track.rate as f64,
-            )?;
             let old = self.library.rows[i].path.clone();
             self.library.relink(i, job.path.clone())?;
             self.queue.remove(&i);
@@ -191,12 +200,9 @@ impl Studio {
         if self.library.rows[i].path != job.path {
             return Err("Track location changed".into());
         }
-        self.library.set_preview(
-            i,
-            &track.overview,
-            track.samples.len() as f64 / track.rate as f64,
-        );
+        self.library.set_preview(i, &track.overview, seconds);
         let row = self.library.edit_row(i);
+        row.pcm_sha256 = Some(digest);
         row.key = track.key.clone();
         row.tags = track.tags.clone();
         row.bpm = track.grid.as_ref().map(|g| g.bpm);

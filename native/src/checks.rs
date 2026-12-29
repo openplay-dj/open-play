@@ -1,6 +1,7 @@
 mod audition;
 pub(crate) mod cost;
 mod during_import;
+mod identity;
 mod interruption;
 mod library_mix;
 mod ownership;

@@ -110,6 +110,21 @@ impl Studio {
         }
     }
 
+    pub fn missing_assignment(&self, deck: usize) -> Option<usize> {
+        if deck >= self.count || self.pending[deck].is_some() || self.loaded[deck].is_some() {
+            return None;
+        }
+        self.session_load.seeks.decks[deck].map(|saved| saved.row)
+    }
+
+    pub fn retry_restore(&mut self, deck: usize) {
+        if let Some(row) = self.missing_assignment(deck) {
+            let saved = self.session_load.seeks.decks[deck];
+            self.request(row, deck);
+            self.session_load.seeks.decks[deck] = saved;
+        }
+    }
+
     // Even a manual request for the same row supersedes its saved seek.
     pub(super) fn cancel_restore(&mut self, deck: usize) {
         self.session_load.seeks.decks[deck] = None;

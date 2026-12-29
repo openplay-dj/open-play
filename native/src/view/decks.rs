@@ -91,6 +91,8 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
             "Loading  {}",
             crate::studio::title(&app.library.rows[i].path)
         )
+    } else if let Some(row) = app.missing_assignment(d) {
+        crate::studio::title(&app.library.rows[row].path)
     } else if let Some(t) = s.track.as_ref().filter(|t| !t.tags.title.is_empty()) {
         t.tags.title.clone()
     } else {
@@ -112,6 +114,25 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
         INK,
     );
     let Some(t) = &s.track else {
+        if let Some(row) = app.missing_assignment(d) {
+            let rect = Rect::from_center_size(area.center(), vec2(112., 32.));
+            if button(
+                ui,
+                rect,
+                ("retry", d, row),
+                &format!("Retry {}", NAMES[d]),
+                GOLD,
+                CTRL,
+            )
+            .on_hover_text(
+                "Reconnect the drive or Relink in the library, then restore this deck paused.",
+            )
+            .clicked()
+            {
+                app.retry_restore(d);
+            }
+            return;
+        }
         text(
             ui,
             area.center(),

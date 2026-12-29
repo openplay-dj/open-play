@@ -131,9 +131,14 @@ fn row(ui: &mut Ui, rect: Rect, app: &Studio, i: usize, target: usize) -> Option
         r(end - 256., y - 12., 62., 24.),
         ("link", i),
         "Relink",
-        SUB,
+        if app.failed.contains(&i) { GOLD } else { SUB },
         DARK,
     )
+    .on_hover_text(if app.failed.contains(&i) {
+        "Could not load this track. Reconnect the drive or locate the original audio."
+    } else {
+        "Locate a moved original while keeping its cues and grid."
+    })
     .clicked()
     {
         return Some(Action::Relink(i));

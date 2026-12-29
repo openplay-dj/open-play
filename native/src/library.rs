@@ -15,6 +15,8 @@ const BINS: usize = 240;
 #[serde(deny_unknown_fields)]
 pub struct Row {
     pub path: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pcm_sha256: Option<[u8; 32]>,
     #[serde(with = "preview")]
     pub overview: Arc<[[f32; 3]]>,
     pub seconds: f64,
@@ -108,6 +110,7 @@ impl Library {
         Arc::make_mut(&mut self.by_path).insert(path.clone(), index);
         self.rows.push(Arc::new(Row {
             path,
+            pcm_sha256: None,
             overview: Arc::default(),
             seconds: 0.0,
             bpm: None,
@@ -128,10 +131,18 @@ impl Library {
     pub fn check_source(
         &self,
         index: usize,
+        digest: [u8; 32],
         overview: &[[f32; 3]],
         seconds: f64,
     ) -> Result<(), String> {
         let row = self.rows.get(index).ok_or("Missing library row")?;
+        if let Some(saved) = row.pcm_sha256 {
+            return if saved == digest {
+                Ok(())
+            } else {
+                Err("Different audio. Relink the original before reusing this path.".into())
+            };
+        }
         // Older rows can be missing analysis. A preview is a guard against obvious
         // mismatches, not proof that two sources are byte-for-byte identical.
         if (row.seconds > 0. && (row.seconds - seconds).abs() > 0.001)
