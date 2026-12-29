@@ -54,7 +54,7 @@ impl Engine {
             };
             let count = self.beat_clock(&mut elapsed[..chunk.len()], sample_rate);
             for (index, deck) in self.decks.iter_mut().enumerate() {
-                if !deck.playing {
+                if !deck.playing && !deck.scratch_only() {
                     continue;
                 }
                 deck.prepare_mixer(index, self.mixer, sides, level(self.master), sample_rate);
@@ -162,6 +162,25 @@ impl Deck {
             return;
         }
         let scale = track.rate as f64 / sample_rate as f64;
+        if self.scratch_only() {
+            for (i, frame) in buses.output.iter_mut().enumerate() {
+                if !self.scratch_only() {
+                    break;
+                }
+                let audible = self
+                    .scratch
+                    .sample([0.; 2], &track.samples, scale, sample_rate);
+                self.mixer.mix(
+                    audible,
+                    frame,
+                    buses.phones.get_mut(i),
+                    buses.mix.get_mut(i),
+                    poles,
+                    peak,
+                );
+            }
+            return;
+        }
         let pitch = pitch::Settings::new(self, sample_rate, scale);
         let bend = 1. + self.bend;
         let len = track.samples.len() as f64;
@@ -206,6 +225,9 @@ impl Deck {
                 self.roll
                     .sample(input, &track.samples, self.grid.as_deref(), step, pitch);
             let audible = self.overlay.sample(audible, &track.samples, step, pitch);
+            let audible = self
+                .scratch
+                .sample(audible, &track.samples, scale, sample_rate);
             self.mixer.mix(
                 audible,
                 frame,

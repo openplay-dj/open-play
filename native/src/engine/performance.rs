@@ -24,6 +24,9 @@ impl Deck {
     }
 
     pub(super) fn move_to(&mut self, target: f64) -> Result<(), String> {
+        if self.scratching() {
+            return Err("Release scratch before moving.".into());
+        }
         if self.overlay.active() {
             return Err("Release Censor or Slip Reverse first.".into());
         }
@@ -134,6 +137,9 @@ impl super::Engine {
         }
         if src.overlay.active() || src.slip_loop() {
             return Err("Release Censor or exit Slip playback first.");
+        }
+        if src.scratching() || dest.scratching() {
+            return Err("Release scratch before doubling.");
         }
         if src.audition || src.bend != 0. || src.fade.is_some() {
             return Err("Finish the cue, nudge or transition first.");

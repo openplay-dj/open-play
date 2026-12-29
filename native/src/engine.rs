@@ -15,6 +15,7 @@ mod render;
 mod repeat;
 mod reverse;
 mod roll;
+mod scratch;
 mod slip;
 mod sync;
 #[cfg(test)]
@@ -86,6 +87,7 @@ pub struct Deck {
     pub sync_loss: Option<&'static str>,
     pub slip: bool,
     overlay: slip::Overlay,
+    scratch: scratch::Scratch,
     pub reverse: bool,
     pub repeat: bool,
     pub quantize: bool,
@@ -128,6 +130,7 @@ impl Default for Deck {
             sync_loss: None,
             slip: false,
             overlay: Default::default(),
+            scratch: Default::default(),
             reverse: false,
             repeat: false,
             quantize: true,
@@ -178,6 +181,7 @@ impl Deck {
     }
 
     pub fn toggle(&mut self) {
+        self.end_scratch();
         if self.playing {
             if self.audition {
                 self.audition = false;
@@ -196,6 +200,7 @@ impl Deck {
 
     pub fn pause(&mut self) {
         self.playing = false;
+        self.scratch = Default::default();
         self.overlay = Default::default();
         self.reader = Default::default();
         self.roll = Default::default();
@@ -220,6 +225,7 @@ impl Deck {
         if !fraction.is_finite() {
             return;
         }
+        self.scratch = Default::default();
         self.overlay = Default::default();
         self.reader = Default::default();
         self.roll = Default::default();
@@ -238,6 +244,7 @@ impl Deck {
         if self.audition || self.frames() == 0. {
             return;
         }
+        self.scratch = Default::default();
         self.overlay = Default::default();
         self.reader = Default::default();
         self.roll = Default::default();
@@ -275,6 +282,6 @@ impl Deck {
     }
 
     pub fn fraction(&self) -> f64 {
-        self.position / self.frames().max(1.)
+        self.display_position() / self.frames().max(1.)
     }
 }

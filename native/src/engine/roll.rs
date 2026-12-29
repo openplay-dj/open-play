@@ -30,6 +30,9 @@ impl Deck {
     }
 
     pub fn begin_roll(&mut self, beats: f64) -> Result<(), &'static str> {
+        if self.scratching() {
+            return Err("Release scratch before a roll.");
+        }
         if self.roll.latched.is_some() {
             return Err("Exit the Slip loop first.");
         }

@@ -9,6 +9,9 @@ impl Engine {
         if deck.frames() == 0. {
             return Err("Load a track first.");
         }
+        if deck.scratching() {
+            return Err("Release scratch first.");
+        }
         if deck.audition || deck.rolling() {
             return Err("Release Cue or Roll first.");
         }

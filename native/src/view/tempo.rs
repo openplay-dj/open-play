@@ -1,8 +1,10 @@
+mod jog;
 use super::{Channel, controls::*};
 use crate::studio::Studio;
 use eframe::egui::*;
+pub(super) use jog::finish_jog;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct PitchRange {
     selected: u16,
     displayed: u16,
@@ -78,14 +80,15 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, str
     let resp = ui.interact(
         Rect::from_center_size(dial, Vec2::splat(radius * 2.)),
         ui.id().with("range"),
-        Sense::click(),
+        Sense::click_and_drag(),
     );
+    super::scratch::dial(&resp, app, d, s);
     resp.widget_info(|| {
         WidgetInfo::labeled(
             WidgetType::Button,
             ui.is_enabled(),
             format!(
-                "Deck {} tempo range {range}, selected ±{}%",
+                "Deck {} tempo range {range}, selected ±{}%. Drag to scratch.",
                 NAMES[d], pitch.selected
             ),
         )
@@ -95,7 +98,7 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, str
     }
     if resp
         .on_hover_text(format!(
-            "Change tempo range · selected ±{}% · {}",
+            "Drag to scratch · Right-click for RPM · Click to change range · selected ±{}% · {}",
             pitch.selected,
             if auto {
                 "auto-expanded to show actual pitch"
@@ -209,7 +212,6 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, str
             );
         }
     }
-    let mut bend = 0.;
     for (i, (name, fine, sign)) in [("‹", "−", -1.), ("›", "+", 1.)].into_iter().enumerate() {
         let x = x + i as f32 * 35.;
         if button(
@@ -227,24 +229,14 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, str
                 (rate + sign * 0.001).clamp(1. - span * 0.5, 1. + span * 0.5)
             });
         }
-        if button(
+        let nudge = button(
             ui,
             r(x, center + 2., 32., 25.),
             ("bend", i),
             name,
-            color,
-            CTRL,
-        )
-        .on_hover_text("Hold to nudge, release to return")
-        .is_pointer_button_down_on()
-        {
-            bend = sign * 0.04;
-        }
-    }
-    if !ui.input(|i| i.focused) || !s.playing {
-        bend = 0.;
-    }
-    if s.bend != bend {
-        app.audio.edit(|e| e.decks[d].bend = bend);
+            if s.bend * sign > 0. { DARK } else { color },
+            if s.bend * sign > 0. { color } else { CTRL },
+        );
+        jog::pointer(nudge, app, d, i, sign);
     }
 }

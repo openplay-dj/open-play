@@ -6,6 +6,7 @@ mod performance;
 mod persistence;
 mod pitch;
 mod pitch_play;
+mod scratch;
 pub mod session;
 mod tap;
 pub mod timing;
@@ -46,6 +47,7 @@ pub struct Studio {
     pub library: Library,
     pub loaded: [Option<PathBuf>; 4],
     taps: [tap::TapTempo; 4],
+    pub scratch: crate::view::scratch::Gesture,
     pub rolls: crate::view::roll::Holds,
     pub censor_hold: Option<crate::view::slip::Hold>,
     pub pitch_play: crate::view::pitch_play::State,
@@ -146,6 +148,7 @@ impl Studio {
             library,
             loaded: Default::default(),
             taps: Default::default(),
+            scratch: Default::default(),
             rolls: Default::default(),
             censor_hold: None,
             pitch: Default::default(),
@@ -183,6 +186,9 @@ impl Studio {
             return;
         }
         if n == 2 {
+            for i in 2..4 {
+                self.end_scratch(i);
+            }
             self.pending[2..].fill(None);
             self.pads = None;
             if self.editor.is_some_and(|(d, _)| d >= 2) {
@@ -199,8 +205,10 @@ impl Studio {
     }
 
     pub fn act(&mut self, d: usize, action: fn(&mut Deck)) {
+        self.scratch.forget(d);
         self.pending[d] = None;
         self.held[d] = self.audio.edit(|e| {
+            e.decks[d].end_scratch();
             action(&mut e.decks[d]);
             e.transport_changed();
             e.decks[d].auditioning()
@@ -208,6 +216,7 @@ impl Studio {
     }
 
     pub fn stop_all(&mut self) {
+        self.scratch = Default::default();
         self.pending.fill(None);
         self.finish_cues(false);
         self.audio.edit(|e| {

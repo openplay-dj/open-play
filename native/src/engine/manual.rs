@@ -16,6 +16,9 @@ impl Deck {
         if self.rolling() {
             return Err("Release roll first.");
         }
+        if self.scratching() {
+            return Err("Release scratch first.");
+        }
         if self.audition {
             return Err("Release cue preview before looping.");
         }

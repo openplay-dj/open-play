@@ -15,7 +15,7 @@ pub(crate) fn fixture_wav() -> Vec<u8> {
     bytes
 }
 
-pub(super) fn settle(app: &mut Studio) {
+pub(crate) fn settle(app: &mut Studio) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while app.busy() {
         app.tick();

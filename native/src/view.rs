@@ -11,6 +11,7 @@ pub(crate) mod pitch_play;
 mod quantize;
 mod record;
 pub(crate) mod roll;
+pub(crate) mod scratch;
 pub(crate) mod slip;
 mod status;
 pub(crate) mod tempo;
@@ -104,6 +105,7 @@ fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
                 lane.max.x -= 180.;
             }
             decks::lane(ui, lane, d, &s.decks[d], app.zoom, &mut app.lanes[d]);
+            scratch::lane(ui, app, lane, d, &s.decks[d]);
         }
     });
     let deck_y = y + lanes_h + 3.;
@@ -216,7 +218,7 @@ impl Studio {
                     region: d.loop_range(),
                     leader: e.master_deck == Some(i),
                     track: d.track.clone(),
-                    position: d.position,
+                    position: d.display_position(),
                     fraction: d.fraction(),
                     cue: d.cue_fraction(),
                     playing: d.playing,
@@ -242,6 +244,7 @@ impl Studio {
     }
     pub fn draw(&mut self, ctx: &Context) {
         timed!(load, self.tick());
+        scratch::release_stale(ctx, self);
         if self.held.contains(&true) {
             if ctx.input(|i| !i.focused || !i.pointer.primary_down()) {
                 self.finish_cues(false);
@@ -272,6 +275,7 @@ impl Studio {
         performance::panel(ctx, self, &s);
         slip::release_stale(ctx, self);
         pitch_play::release_stale(ctx, self);
+        tempo::finish_jog(ctx, self);
         if s.decks.iter().any(|d| d.playing) {
             ctx.request_repaint_after(Duration::from_millis(16));
         } else if self.registering() {

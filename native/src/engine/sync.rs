@@ -13,6 +13,7 @@ impl Deck {
     fn reference(&self) -> Option<Reference> {
         let grid = self.grid.as_ref()?;
         if self.reverse
+            || self.scratch.manual()
             || !self.playing
             || self.audition
             || self.manual_loop()
@@ -33,6 +34,9 @@ impl Deck {
 
     // Validate both the destination and its local tempo before touching the transport.
     fn follow(&mut self, master: Reference, align: bool) -> Result<(), &'static str> {
+        if align && self.playing && self.scratch.manual() {
+            return Err("Release the scratch gesture before aligning.");
+        }
         if self.reverse {
             return Err("Turn Reverse off before syncing.");
         }
@@ -90,6 +94,9 @@ impl Engine {
     pub fn sync(&mut self, d: usize) -> Result<(), String> {
         if d >= self.decks.len() || self.decks[d].audition {
             return Err("Choose a deck outside cue preview.".into());
+        }
+        if self.decks[d].scratch.manual() {
+            return Err("Release the scratch gesture before aligning.".into());
         }
         if self.master_deck == Some(d) && self.reference(d).is_some() {
             return Err("Press Sync on the incoming deck.".into());

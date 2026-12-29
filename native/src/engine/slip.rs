@@ -160,6 +160,9 @@ impl Deck {
     }
 
     fn start_overlay(&mut self, kind: Kind) -> Result<(), &'static str> {
+        if self.scratching() {
+            return Err("Release scratch first.");
+        }
         if !self.playing || self.audition || self.track.is_none() {
             return Err("Play the track and release Cue first.");
         }

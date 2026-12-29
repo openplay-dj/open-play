@@ -13,6 +13,9 @@ impl Engine {
         {
             return Err("Choose a playable cue for this direction.");
         }
+        if deck.scratching() {
+            return Err("Release scratch first.");
+        }
         if deck.auditioning() || deck.rolling() || deck.censoring() || deck.slip_reverse() {
             return Err("Release Cue, Roll, Censor or Slip Reverse first.");
         }

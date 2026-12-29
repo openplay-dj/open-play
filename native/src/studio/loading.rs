@@ -65,7 +65,12 @@ impl Studio {
     }
 
     pub(super) fn advance_deck(&mut self, d: usize) {
-        self.audio.edit(|e| e.decks[d].end_roll());
+        self.scratch.forget(d);
+        self.audio.edit(|e| {
+            e.decks[d].end_scratch();
+            e.decks[d].end_roll();
+            e.decks[d].bend = 0.;
+        });
         self.taps[d] = Default::default();
         self.pitch[d].reset_display();
         self.pitch_cue[d] = 0;

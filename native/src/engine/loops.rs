@@ -87,6 +87,9 @@ impl Deck {
 
     fn loop_at(&self, beats: u8) -> Result<LoopRegion, &'static str> {
         let grid = self.grid.as_ref().ok_or("Set a beatgrid before looping.")?;
+        if self.scratching() {
+            return Err("Release scratch first.");
+        }
         if self.audition {
             return Err("Release cue preview before looping.");
         }

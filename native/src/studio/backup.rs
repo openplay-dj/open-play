@@ -42,11 +42,13 @@ impl Studio {
             return Some("Wait for the current library save to finish.");
         }
         if self.held.contains(&true)
-            || self
-                .audio
-                .edit(|e| e.decks.iter().any(|d| d.playing || d.auditioning()))
+            || self.audio.edit(|e| {
+                e.decks
+                    .iter()
+                    .any(|d| d.playing || d.auditioning() || d.scratching())
+            })
         {
-            return Some("Pause all decks and release Cue first.");
+            return Some("Pause all decks and release Cue and scratch controls first.");
         }
         None
     }
