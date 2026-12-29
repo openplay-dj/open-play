@@ -202,6 +202,8 @@ pub(super) fn row(
     )
     .on_hover_text(if app.failed.contains(&i) {
         "Could not load this track. Reconnect the drive or locate the original audio."
+    } else if t.alternate.is_some() {
+        "Fallback enabled for missing audio. Manage it under Files and playlists → Find duplicate names → Same audio."
     } else {
         "Locate a moved original while keeping its cues and grid."
     })

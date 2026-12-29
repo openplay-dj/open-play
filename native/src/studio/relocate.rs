@@ -1,5 +1,7 @@
 use super::*;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+mod alternate;
+pub(super) use alternate::missing;
 mod rescan;
 mod scan;
 
@@ -17,6 +19,7 @@ pub struct Report {
 
 enum Event {
     Found(Report),
+    Alternate(alternate::Verified),
     Scanned(rescan::Availability),
     Verified(Candidate),
     Skipped,
@@ -188,10 +191,15 @@ impl Studio {
                 self.relocation.skipped += 1;
                 return;
             }
+            Event::Alternate(check) if !cancelled => {
+                self.relocation.status = self.finish_alternate(check).unwrap_or_else(|e| e);
+            }
             Event::Scanned(result) if !cancelled => self.finish_rescan(result),
             Event::Found(mut report) if !cancelled => {
                 for id in report.offline.drain(..) {
-                    if !self.relocation.touched.contains(&id) {
+                    if self.library.rows[id].alternate.is_none()
+                        && !self.relocation.touched.contains(&id)
+                    {
                         self.failed.insert(id);
                     }
                 }

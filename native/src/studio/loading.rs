@@ -128,68 +128,6 @@ impl Studio {
         }
     }
 
-    fn begin(
-        &mut self,
-        index: usize,
-        path: PathBuf,
-        relink: bool,
-        selection: Option<analysis::Request>,
-    ) {
-        let (tx, result) = mpsc::sync_channel(1);
-        let input = path.clone();
-        let phase = self.library.rows[index].phase;
-        let background = (!relink && !self.deck_requested(index)).then_some(self.preparation_epoch);
-        let selection = selection.or_else(|| {
-            background.and_then(|_| {
-                self.library
-                    .import_analysis
-                    .request(&self.library.rows[index])
-            })
-        });
-        let measure_level = selection
-            .as_ref()
-            .map_or_else(|| self.library.rows[index].level.is_none(), |r| r.level);
-        let fields = selection
-            .as_ref()
-            .map(|r| (r.tempo, r.key, r.window_seconds));
-        let owners = relink.then(|| self.library.rows.clone());
-        std::thread::spawn(move || {
-            if let Some(rows) = owners
-                && let Err(error) = super::relink::validate(index, &input, &rows)
-            {
-                let _ = tx.send(Err(error));
-                return;
-            }
-            // Fingerprint on the decoder thread, before any row or deck can change.
-            // Native targets use little-endian stereo f32. Ignore file tags and paths.
-            let audio = match fields {
-                Some((tempo, key, window)) => {
-                    media::decode_window(&input, crate::grid::Phase::BassAttack, tempo, key, window)
-                }
-                None => media::decode_with(&input, phase).map(|track| (track, None)),
-            };
-            let _ = tx.send(audio.map(|(track, key_issue)| {
-                let digest = media::sample_digest(track.rate, &track.samples);
-                Decoded {
-                    level: measure_level
-                        .then(|| crate::loudness::measure(&track.samples, track.rate))
-                        .flatten(),
-                    key_issue,
-                    track,
-                    digest,
-                }
-            }));
-        });
-        self.job = Some(Job {
-            index,
-            path,
-            relink_revision: relink.then_some(self.library.path_revision),
-            selection,
-            background,
-            result,
-        });
-    }
-
     pub fn busy(&self) -> bool {
         self.folders.busy()
             || self.relocation.running()
@@ -224,7 +162,7 @@ impl Studio {
         self.refill_previews();
         self.poll_save();
         if let Some(job) = self.job.take() {
-            let result = match job.result.try_recv() {
+            let mut result = match job.result.try_recv() {
                 Ok(r) => r,
                 Err(TryRecvError::Empty) => {
                     self.job = Some(job);
@@ -233,6 +171,12 @@ impl Studio {
                 Err(TryRecvError::Disconnected) => Err("Decoder stopped".into()),
             };
             let i = job.index;
+            // The alternate lends samples only. Keep the requested row's own tags.
+            if let Ok(decoded) = &mut result
+                && decoded.from_alternate
+            {
+                decoded.track.tags = self.library.rows[i].tags.clone();
+            }
             let is_relink = job.relink_revision.is_some();
             if self.cancelled(&job) && (job.selection.is_some() || !self.deck_requested(i)) {
                 // A cancelled worker still owns its slot until it exits. Drop its

@@ -1,4 +1,5 @@
 use super::*;
+mod fallback;
 use crate::library::Row;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -9,6 +10,7 @@ struct Report {
     audio: Vec<usize>,
     group: HashMap<[u8; 32], usize>,
     unknown: usize,
+    ranges: Vec<std::ops::Range<usize>>,
 }
 
 fn collect(rows: &[Arc<Row>]) -> Report {
@@ -39,7 +41,9 @@ fn collect(rows: &[Arc<Row>]) -> Report {
     copies.sort_unstable_by_key(|(_, ids)| ids[0]);
     for (i, (key, ids)) in copies.into_iter().enumerate() {
         report.group.insert(key, i + 1);
+        let start = report.audio.len();
         report.audio.extend(ids);
+        report.ranges.push(start..report.audio.len());
     }
     report
 }
@@ -50,9 +54,10 @@ struct Review {
     count: usize,
     result: Arc<OnceLock<Result<Report, String>>>,
     by_audio: bool,
+    step: fallback::Step,
 }
 
-fn start(ui: &Ui, app: &Studio, id: Id) {
+fn start(ui: &Ui, app: &Studio, id: Id, by_audio: bool) {
     let result = Arc::new(OnceLock::new());
     let worker = result.clone();
     let rows = app.library.rows.clone();
@@ -70,7 +75,8 @@ fn start(ui: &Ui, app: &Studio, id: Id) {
         generation: app.generation,
         count: app.library.rows.len(),
         result,
-        by_audio: false,
+        by_audio,
+        step: fallback::Step::List,
     };
     ui.data_mut(|d| d.insert_temp(id.with("duplicates"), state));
     ui.ctx().request_repaint();
@@ -89,11 +95,11 @@ pub(super) fn button(ui: &mut Ui, app: &Studio, id: Id) {
         .on_hover_text("Compare titles and saved audio fingerprints, even for renamed tracks.")
         .clicked()
     {
-        start(ui, app, id);
+        start(ui, app, id, false);
     }
 }
 
-pub(super) fn review(ui: &mut Ui, app: &Studio, id: Id) -> bool {
+pub(super) fn review(ui: &mut Ui, app: &mut Studio, id: Id) -> bool {
     let key = id.with("duplicates");
     let Some(mut state) = ui.data(|d| d.get_temp::<Review>(key)) else {
         return false;
@@ -103,7 +109,7 @@ pub(super) fn review(ui: &mut Ui, app: &Studio, id: Id) -> bool {
         return false;
     }
     ui.heading("Duplicate review");
-    ui.label("Read-only comparison of saved library data. Files on disk are not checked.");
+    ui.label("Compare saved titles or audio fingerprints. A matching title alone cannot identify a recording.");
     let Some(result) = state.result.get() else {
         ui.spinner();
         ui.label("Comparing library entries…");
@@ -113,7 +119,7 @@ pub(super) fn review(ui: &mut Ui, app: &Studio, id: Id) -> bool {
     if state.generation != app.generation || state.count != app.library.rows.len() {
         ui.label("Library changed. Refresh to see current results.");
         if ui.button("Refresh results").clicked() {
-            start(ui, app, id);
+            start(ui, app, id, state.by_audio);
         }
         return true;
     }
@@ -137,24 +143,20 @@ pub(super) fn review(ui: &mut Ui, app: &Studio, id: Id) -> bool {
             format!("Same audio ({})", report.audio.len()),
         );
     });
-    ui.label("Matching audio numbers indicate identical saved fingerprints. A unique fingerprint has no match in this library.");
+    if previous != state.by_audio {
+        state.step = fallback::Step::List;
+    }
     if report.unknown > 0 {
         ui.weak(format!(
             "{} tracks have no saved fingerprint.",
             report.unknown
         ));
     }
-    let ids = if state.by_audio {
-        &report.audio
-    } else {
-        &report.titles
-    };
-    if ids.is_empty() {
-        ui.label(if state.by_audio {
-            "No matching saved fingerprints."
-        } else {
-            "No duplicate names."
-        });
+    let ids = &report.titles;
+    if state.by_audio {
+        fallback::show(ui, app, report, &mut state.step);
+    } else if ids.is_empty() {
+        ui.label("No duplicate names.");
     } else {
         let height = 2. * ui.text_style_height(&TextStyle::Body) + ui.spacing().item_spacing.y;
         ScrollArea::vertical()
@@ -177,9 +179,7 @@ pub(super) fn review(ui: &mut Ui, app: &Studio, id: Id) -> bool {
                 }
             });
     }
-    if state.by_audio != previous {
-        ui.data_mut(|d| d.insert_temp(key, state));
-    }
+    ui.data_mut(|d| d.insert_temp(key, state));
     true
 }
 

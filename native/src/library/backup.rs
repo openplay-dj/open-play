@@ -93,6 +93,7 @@ impl Library {
     }
 
     fn check_metadata(&self) -> Result<(), String> {
+        self.validate_alternates()?;
         self.validate_crates()?;
         self.validate_scratch_banks()?;
         self.validate_setlist()?;

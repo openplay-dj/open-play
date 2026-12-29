@@ -3,6 +3,7 @@ mod analysis_import;
 pub use analysis_import::ImportAnalysis;
 mod autoplay;
 mod backup;
+mod decode;
 mod folders;
 pub(crate) use folders::scan::supported as supported_audio;
 mod relink;
@@ -44,6 +45,7 @@ use std::{
 use transport::CueSource;
 
 struct Decoded {
+    from_alternate: bool,
     level: Option<crate::loudness::Level>,
     key_issue: Option<crate::key::Rejection>,
     track: Track,

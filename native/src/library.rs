@@ -5,6 +5,7 @@ use std::io::{self, BufReader, BufWriter, Write};
 use std::path::{self, Path, PathBuf};
 use std::sync::Arc;
 
+mod alternate;
 mod backup;
 mod columns;
 mod crates;

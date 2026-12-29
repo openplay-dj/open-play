@@ -18,6 +18,8 @@ pub struct Row {
     pub plays: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pcm_sha256: Option<[u8; 32]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alternate: Option<usize>,
     #[serde(with = "preview")]
     pub overview: Arc<[[f32; 3]]>,
     pub seconds: f64,
@@ -63,6 +65,7 @@ impl Row {
             path,
             plays: 0,
             pcm_sha256: None,
+            alternate: None,
             overview: std::sync::Arc::default(),
             seconds: 0.0,
             bpm: None,

@@ -36,13 +36,20 @@ impl Studio {
                     }
                     // Do not decode a healthy collection on every drive check.
                     // A failed file must match its saved PCM before Retry goes away.
-                    let issue = match std::fs::metadata(&row.path) {
+                    // A fallback is useful only if it still has the expected samples.
+                    // Check the original first, including if its path has been reused.
+                    let path = row
+                        .alternate
+                        .filter(|_| missing(&row.path))
+                        .and_then(|source| rows.get(source))
+                        .map_or(&row.path, |other| &other.path);
+                    let issue = match std::fs::metadata(path) {
                         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some("Missing"),
                         Ok(file) if file.is_file() => {
-                            if !retry.contains(&i) {
+                            if !retry.contains(&i) && row.alternate.is_none() {
                                 None
                             } else if let Some(expected) = row.pcm_sha256 {
-                                match media::identity(&row.path) {
+                                match media::identity(path) {
                                     Ok(hash) if hash == expected => None,
                                     Ok(_) => Some("Different audio"),
                                     Err(_) => Some("Cannot decode"),
