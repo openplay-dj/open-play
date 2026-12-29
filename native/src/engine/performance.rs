@@ -63,6 +63,7 @@ impl Deck {
             trim_db: self.trim_db,
             route: self.route,
             eq: self.eq,
+            filter: self.filter,
             ..Self::default()
         };
         Ok(retired)

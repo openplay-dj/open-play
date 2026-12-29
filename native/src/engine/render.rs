@@ -49,7 +49,7 @@ impl Engine {
                 if !deck.playing {
                     continue;
                 }
-                deck.prepare_mixer(index, sides, level(self.master), sample_rate);
+                deck.prepare_mixer(index, self.mixer, sides, level(self.master), sample_rate);
                 let linked = deck.synced || self.master_deck == Some(index);
                 deck.mix(
                     chunk,

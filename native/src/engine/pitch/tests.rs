@@ -50,7 +50,6 @@ fn check_window(e: &mut Engine, label: &str, rate: f64, hz: f64) {
 fn pitch_follows_controls_without_moving_the_sync_clock() {
     let mut e = Engine {
         master: 1.,
-        equal_power: false,
         ..Engine::default()
     };
     e.decks[0].load(track(SOURCE, 120., |i| {
@@ -89,7 +88,6 @@ fn pitch_follows_controls_without_moving_the_sync_clock() {
 fn pitch_limits_respect_loop_and_overlay_bounds() {
     let mut e = Engine {
         master: 1.,
-        equal_power: false,
         ..Engine::default()
     };
     let d = &mut e.decks[0];

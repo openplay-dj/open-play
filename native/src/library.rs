@@ -47,6 +47,10 @@ pub struct Library {
     pub division: crate::engine::Division,
     #[serde(default)]
     pub session: crate::studio::session::Session,
+    #[serde(default)]
+    pub mixer: crate::engine::MixerSettings,
+    #[serde(default)]
+    pub routes: [crate::engine::Route; 4],
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     crates: Vec<Crate>,
     #[serde(skip)]
@@ -62,6 +66,8 @@ impl Library {
             rows: Vec::new(),
             division: Default::default(),
             session: Default::default(),
+            mixer: Default::default(),
+            routes: Default::default(),
             crates: Vec::new(),
             file: None,
             by_path: Arc::default(),
@@ -75,6 +81,9 @@ impl Library {
                         return Err(format!("Unsupported library version {}", library.version));
                     }
                     library.validate_crates()?;
+                    if !library.mixer.valid() {
+                        return Err("Invalid mixer settings".into());
+                    }
                     let by_path = Arc::make_mut(&mut library.by_path);
                     for (index, row) in library.rows.iter().enumerate() {
                         if !row.path.is_absolute()

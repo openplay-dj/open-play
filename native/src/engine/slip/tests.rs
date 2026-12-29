@@ -3,7 +3,6 @@ use crate::engine::{Engine, tests::track};
 fn fixture() -> Engine {
     let mut engine = Engine {
         master: 1.,
-        equal_power: false,
         ..Engine::default()
     };
     let d = &mut engine.decks[0];

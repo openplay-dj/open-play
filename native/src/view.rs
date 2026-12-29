@@ -29,7 +29,7 @@ struct Snapshot {
     cue_master: bool,
     cue_split: bool,
     master: f32,
-    equal_power: bool,
+    mixer: crate::engine::MixerSettings,
 }
 
 struct Channel {
@@ -62,6 +62,7 @@ struct Channel {
     rate: f64,
     bend: f64,
     eq: [f32; 3],
+    filter: f32,
     gain: f32,
     peak: f32,
     muted: bool,
@@ -222,6 +223,7 @@ impl Studio {
                     rate: d.rate,
                     bend: d.bend,
                     eq: d.eq,
+                    filter: d.filter,
                     gain: d.gain,
                     muted: d.muted,
                     trim_db: d.trim_db,
@@ -235,7 +237,7 @@ impl Studio {
             cue_master: e.cue_master,
             cue_split: e.cue_split,
             master: e.master,
-            equal_power: e.equal_power,
+            mixer: e.mixer,
         })
     }
     pub fn draw(&mut self, ctx: &Context) {

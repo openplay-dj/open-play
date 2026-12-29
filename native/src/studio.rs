@@ -84,6 +84,22 @@ pub fn title(path: &Path) -> String {
 }
 
 impl Studio {
+    pub fn mixer_settings(&mut self, settings: crate::engine::MixerSettings) {
+        if settings.valid() && settings != self.library.mixer {
+            self.audio.edit(|e| e.mixer = settings);
+            self.library.mixer = settings;
+            self.dirty = true;
+        }
+    }
+    pub fn set_route(&mut self, d: usize, route: crate::engine::Route) {
+        if let Some(current) = self.library.routes.get_mut(d)
+            && *current != route
+        {
+            self.audio.edit(|e| e.decks[d].route = route);
+            *current = route;
+            self.dirty = true;
+        }
+    }
     #[cfg(test)]
     pub fn new(count: usize, file: Option<PathBuf>, audible: bool) -> Result<Self, String> {
         Self::with_cue(count, file, audible, false)
@@ -110,7 +126,9 @@ impl Studio {
             .map_err(|e| format!("Cannot start buffer cleanup: {e}"))?;
         let audio = Audio::with_cue(audible, cue_output)?;
         audio.edit(|e| {
-            for deck in &mut e.decks {
+            e.mixer = library.mixer;
+            for (deck, route) in e.decks.iter_mut().zip(library.routes) {
+                deck.route = route;
                 deck.division = library.division;
             }
         });

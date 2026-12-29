@@ -5,7 +5,6 @@ use std::sync::Arc;
 fn reverse_play_from_zero_renders_last_to_first_and_cue_returns() {
     let mut e = Engine {
         master: 1.,
-        equal_power: false,
         ..Engine::default()
     };
     let d = &mut e.decks[3];
@@ -105,7 +104,6 @@ fn reverse_loops_and_repeats_keep_overshoot_and_double_the_direction() {
 fn reverse_roll_rejoins_a_backwards_loop_without_skipping_a_frame() {
     let mut e = Engine {
         master: 1.,
-        equal_power: false,
         ..Engine::default()
     };
     let d = &mut e.decks[0];

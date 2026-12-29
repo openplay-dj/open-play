@@ -134,24 +134,55 @@ pub fn stepped_fader(
     resp.on_hover_text(format!("{name} · double-click to reset"));
     old != *v
 }
-pub fn dial(ui: &mut Ui, rect: Rect, name: &str, v: &mut f32, color: Color32) -> bool {
+pub enum Dial<'a> {
+    Eq(&'a str),
+    Filter(&'a str),
+}
+
+pub fn dial(ui: &mut Ui, rect: Rect, kind: Dial<'_>, v: &mut f32, color: Color32) -> bool {
+    let (name, min, max, drag, step_size) = match kind {
+        Dial::Eq(band) => (band, -24.0, 12.0, 0.3, 1.),
+        Dial::Filter(_) => ("FILTER", -1., 1., 0.01, 0.01),
+    };
     let resp = ui.interact(rect, ui.id().with(name), Sense::click_and_drag());
     let old = *v;
+    if resp.is_pointer_button_down_on() {
+        resp.request_focus();
+    }
     if resp.dragged() {
-        *v = (*v - resp.drag_delta().y * 0.3).clamp(-24., 12.);
+        *v = (*v - resp.drag_delta().y * drag).clamp(min, max);
     }
     if resp.double_clicked() {
         *v = 0.;
     }
     if resp.has_focus() {
-        let step =
-            ui.input(|i| i.key_pressed(Key::ArrowUp) as i8 - i.key_pressed(Key::ArrowDown) as i8);
-        *v = (*v + step as f32).clamp(-24., 12.);
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                resp.id,
+                EventFilter {
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            )
+        });
+        ui.input(|i| {
+            if i.modifiers.is_none() {
+                let step = i.key_pressed(Key::ArrowUp) as i8 - i.key_pressed(Key::ArrowDown) as i8;
+                *v = if i.key_pressed(Key::Home) {
+                    0.
+                } else {
+                    (*v + step as f32 * step_size).clamp(min, max)
+                };
+            }
+        });
+    }
+    if v.abs() < 0.00001 {
+        *v = 0.;
     }
     let center = rect.center() - vec2(0., 7.);
     let radius = ((rect.height() - 20.) / 2.).clamp(9., 16.);
     let radial = |t: f32| vec2(t.sin(), -t.cos()) * radius;
-    let angle = 2.42 * *v / if *v > 0. { 12. } else { 24. };
+    let angle = 2.42 * *v / if *v > 0. { max } else { -min };
     for i in -20..20 {
         let t = i as f32 * 0.121;
         let col = if t >= angle.min(0.) && t < angle.max(0.) {
@@ -166,12 +197,23 @@ pub fn dial(ui: &mut Ui, rect: Rect, name: &str, v: &mut f32, color: Color32) ->
     }
     ui.painter().line_segment(
         [center + radial(angle) * 0.27, center + radial(angle)],
-        Stroke::new(2., if resp.has_focus() { color } else { INK }),
+        Stroke::new(
+            2.,
+            if resp.has_focus() || resp.hovered() {
+                color
+            } else {
+                INK
+            },
+        ),
     );
-    let s = if resp.hovered() || resp.dragged() || *v != 0. {
-        format!("{:+.1}", *v)
-    } else {
-        name.into()
+    let s = match kind {
+        Dial::Filter(_) if *v != 0. => format!(
+            "{} {:.0}",
+            if *v < 0. { "LP" } else { "HP" },
+            v.abs() * 100.
+        ),
+        Dial::Eq(_) if resp.hovered() || resp.dragged() || *v != 0. => format!("{:+.1}", *v),
+        _ => name.into(),
     };
     text(
         ui,
@@ -181,10 +223,13 @@ pub fn dial(ui: &mut Ui, rect: Rect, name: &str, v: &mut f32, color: Color32) ->
         11.,
         SUB,
     );
-    resp.widget_info(|| WidgetInfo::slider(true, (*v).into(), name));
+    let desc = match kind {
+        Dial::Eq(_) => format!("{name} {:+.1} dB", *v),
+        Dial::Filter(deck) => format!("Deck {deck} filter · down for low-pass, up for high-pass"),
+    };
+    resp.widget_info(|| WidgetInfo::slider(true, (*v).into(), &desc));
     resp.on_hover_text(format!(
-        "{name} {:+.1} dB · drag vertically, double-click to reset",
-        *v
+        "{desc} · drag vertically or use ↑/↓ · double-click or Home to reset"
     ));
     old != *v
 }

@@ -1,3 +1,6 @@
+mod settings;
+#[cfg(test)]
+mod tests;
 use super::{Snapshot, controls::*};
 use crate::{engine::Route, studio::Studio};
 use eframe::egui::*;
@@ -17,20 +20,28 @@ pub fn mixer(ui: &mut Ui, app: &mut Studio, area: Rect, snap: &Snapshot) {
             let color = CHANNEL[d];
             let strip = r(x - w / 2. + 3., y + 2., w - 6., 24.);
             channel_controls(ui, app, d, strip, snap);
-            let h = ((area.height() - 146.) / 3.).min(58.);
+            let rows = if snap.mixer.filters { 4. } else { 3. };
+            let h = ((area.height() - 146.) / rows).clamp(36., 58.);
             for (i, name) in ["LOW", "MID", "HIGH"].iter().enumerate() {
                 let mut db = snap.decks[d].eq[i];
                 if dial(
                     ui,
                     r(x - w / 2. + 3., y + 55. + h * (2 - i) as f32, w - 6., h),
-                    name,
+                    Dial::Eq(name),
                     &mut db,
                     color,
                 ) {
                     app.audio.edit(|e| e.decks[d].eq[i] = db);
                 }
             }
-            let cue = r(strip.left(), y + 57. + 3. * h, strip.width(), 24.);
+            if snap.mixer.filters {
+                let mut filter = snap.decks[d].filter;
+                let area = r(strip.left(), y + 55. + 3. * h, strip.width(), h);
+                if dial(ui, area, Dial::Filter(NAMES[d]), &mut filter, color) {
+                    app.audio.edit(|e| e.decks[d].filter = filter);
+                }
+            }
+            let cue = r(strip.left(), y + 57. + rows * h, strip.width(), 24.);
             super::monitor::channel(ui, app, d, cue, snap.decks[d].headphone);
             let top = cue.bottom() + 3.;
             let bottom = area.bottom() - 7.;
@@ -57,7 +68,10 @@ pub fn mixer(ui: &mut Ui, app: &mut Studio, area: Rect, snap: &Snapshot) {
 }
 
 pub(super) fn side_label(s: &Snapshot, count: usize, left: bool) -> String {
-    let side = usize::from(!left);
+    if s.mixer.disabled {
+        return "THRU".into();
+    }
+    let side = usize::from(left == s.mixer.reverse);
     let mut labels = String::new();
     for (i, &name) in NAMES[..count].iter().enumerate() {
         if s.decks[i].route.side(i) == Some(side) {
@@ -70,7 +84,7 @@ pub(super) fn side_label(s: &Snapshot, count: usize, left: bool) -> String {
     labels
 }
 
-fn channel_controls(ui: &mut Ui, app: &Studio, d: usize, strip: Rect, snap: &Snapshot) {
+fn channel_controls(ui: &mut Ui, app: &mut Studio, d: usize, strip: Rect, snap: &Snapshot) {
     let s = &snap.decks[d];
     let name = NAMES[d];
     let side = match s.route.side(d) {
@@ -128,22 +142,12 @@ fn channel_controls(ui: &mut Ui, app: &Studio, d: usize, strip: Rect, snap: &Sna
                     (Route::Thru, "Thru"),
                 ] {
                     if ui.selectable_label(s.route == route, label).clicked() {
-                        app.audio.edit(|e| e.decks[d].route = route);
+                        app.set_route(d, route);
                     }
                 }
             });
             ui.separator();
-            ui.label("Crossfader curve · all decks");
-            ui.horizontal(|ui| {
-                for (power, label) in [(false, "Linear"), (true, "Constant power")] {
-                    if ui
-                        .selectable_label(snap.equal_power == power, label)
-                        .clicked()
-                    {
-                        app.audio.edit(|e| e.equal_power = power);
-                    }
-                }
-            });
+            settings::global(ui, app, snap);
         });
 
     let rect = strip.translate(vec2(0., 27.));

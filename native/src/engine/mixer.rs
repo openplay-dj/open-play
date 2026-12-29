@@ -1,6 +1,8 @@
-use super::{Deck, Engine, level};
+use super::Deck;
+#[cfg(test)]
+use super::Engine;
 
-#[derive(Debug, Default, Clone, Copy, Eq, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Default, Clone, Copy, Eq, PartialEq)]
 pub enum Route {
     #[default]
     Auto,
@@ -20,27 +22,11 @@ impl Route {
     }
 }
 
-impl Engine {
-    pub(super) fn crossfader_levels(&self) -> [f32; 2] {
-        let x = if self.crossfade.is_finite() {
-            self.crossfade.clamp(-1., 1.)
-        } else {
-            0.
-        };
-        if self.equal_power {
-            let (right, left) = ((x + 1.) * std::f32::consts::FRAC_PI_4).sin_cos();
-            [left.max(0.), right]
-        } else {
-            // The original linear curve leaves both sides at unity in the center.
-            [(1. - x).min(1.), (1. + x).min(1.)]
-        }
-    }
-}
-
 impl Deck {
     pub(super) fn prepare_mixer(
         &mut self,
         index: usize,
+        settings: super::MixerSettings,
         sides: [f32; 2],
         master: f32,
         sample_rate: u32,
@@ -57,15 +43,23 @@ impl Deck {
             master * self.route.side(index).map_or(1., |side| sides[side])
         };
         self.mixer
+            .filter
+            .prepare(if settings.filters { self.filter } else { 0. }, sample_rate);
+        self.mixer
             .pfl
             .target([if self.headphone { trim } else { 0. }], sample_rate);
-        self.mixer
-            .prepare(level(self.gain) * trim, self.eq, bus, sample_rate);
+        self.mixer.prepare(
+            settings.upfader_gain(self.gain) * trim,
+            self.eq,
+            bus,
+            sample_rate,
+        );
     }
 }
 
 #[derive(Default)]
 pub(super) struct Mixer {
+    filter: super::filter::Filter,
     pfl: super::monitor::Ramp<1>,
     low: [f32; 2],
     upper: [f32; 2],
@@ -113,11 +107,14 @@ impl Mixer {
         }
         let [gain, low, mid, high, bus] = self.current;
         let [pfl] = self.pfl.next();
-        for (i, x) in input.into_iter().enumerate() {
+        let equalized = std::array::from_fn(|i| {
+            let x = input[i];
             self.low[i] += pole[0] * (x - self.low[i]);
             self.upper[i] += pole[1] * (x - self.upper[i]);
             // Complementary bands sum to the source exactly at neutral EQ.
-            let filtered = mid * x + (low - mid) * self.low[i] + (high - mid) * (x - self.upper[i]);
+            mid * x + (low - mid) * self.low[i] + (high - mid) * (x - self.upper[i])
+        });
+        for (i, filtered) in self.filter.process(equalized).into_iter().enumerate() {
             if let Some(ref mut cue) = phones {
                 cue[i] += pfl * filtered;
             }
@@ -147,7 +144,7 @@ fn routing_and_mute_ramp_without_interrupting_a_synced_channel() {
     let mut block = [[0.; 2]; 40];
     e.render(&mut block, 8000);
     assert!((block[39][0] - 0.25).abs() < 1e-6);
-    e.equal_power = true;
+    e.mixer.equal_power = true;
     e.render(&mut block, 8000);
     assert!((block[39][0] - 0.25 * std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-6);
     e.crossfade = -1.;
@@ -169,4 +166,35 @@ fn routing_and_mute_ramp_without_interrupting_a_synced_channel() {
     drop(e.decks[1].unload().unwrap());
     let d = &e.decks[1];
     assert!(d.muted && d.route == Route::Thru && d.trim_db == 6.0206);
+}
+
+#[cfg(test)]
+#[test]
+fn filter_bus_is_shared_by_pre_fader_cue_and_master_until_bypass() {
+    let mut e = Engine {
+        master: 1.,
+        cue_mix: 0.,
+        ..Default::default()
+    };
+    let d = &mut e.decks[3];
+    d.load(super::tests::track(48000, 120., |_| [0.25, -0.125]));
+    d.headphone = true;
+    d.gain = 1.;
+    d.filter = 0.75;
+    d.toggle();
+    e.mixer.filters = true;
+    let mut main = [[0.; 2]; 2048];
+    let mut cue = main;
+    e.render_with_cue(&mut main, &mut cue, 48000);
+    assert_eq!(main, cue);
+    assert!(main[2047][0].abs() < 1e-6);
+    e.mixer.filters = false;
+    e.render_with_cue(&mut main, &mut cue, 48000);
+    assert_eq!(main, cue);
+    assert_eq!(main[2047], [0.25, -0.125]);
+    assert_eq!(e.decks[3].filter, 0.75);
+    e.decks[3].gain = 0.;
+    e.render_with_cue(&mut main, &mut cue, 48000);
+    assert_eq!(main[2047], [0.; 2]);
+    assert_eq!(cue[2047], [0.25, -0.125]);
 }

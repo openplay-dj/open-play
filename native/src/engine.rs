@@ -1,7 +1,10 @@
+mod curves;
 mod fade;
+mod filter;
 mod loops;
 mod manual;
 mod mixer;
+pub use curves::MixerSettings;
 mod monitor;
 mod performance;
 mod pitch;
@@ -30,7 +33,7 @@ pub struct Engine {
     pub(crate) recording: Option<crate::recording::Tap>,
     pub decks: [Deck; 4],
     pub crossfade: f32,
-    pub equal_power: bool,
+    pub mixer: MixerSettings,
     pub cue_mix: f32,
     pub cue_level: f32,
     pub cue_master: bool,
@@ -49,7 +52,7 @@ impl Default for Engine {
             recording: None,
             decks: Default::default(),
             crossfade: 0.,
-            equal_power: false,
+            mixer: Default::default(),
             cue_mix: 0.5,
             cue_level: 0.1,
             cue_master: false,
@@ -103,6 +106,7 @@ pub struct Deck {
     pub headphone: bool,
     pub trim_db: f32,
     pub route: Route,
+    pub filter: f32,
     pub eq: [f32; 3],
     cue: f64,
     audition: bool,
@@ -145,6 +149,7 @@ impl Default for Deck {
             trim_db: 0.,
             route: Route::Auto,
             eq: [0.; 3],
+            filter: 0.,
             cue: 0.,
             audition: false,
             pitch_return: None,
