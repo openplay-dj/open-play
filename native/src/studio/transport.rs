@@ -1,11 +1,29 @@
 use super::{Deck, Studio};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CueSource {
+    Pointer,
+    Keyboard,
+    Midi,
+}
+
 impl Studio {
     pub fn act(&mut self, d: usize, action: fn(&mut Deck)) {
+        // A newer on-screen Stop or Play retires older queued MIDI commands.
+        self.midi.invalidate(d);
+        self.act_from(d, action, CueSource::Pointer);
+    }
+
+    pub fn press_cue_key(&mut self, d: usize) {
+        self.midi.invalidate(d);
+        self.act_from(d, Deck::cue_down, CueSource::Keyboard);
+    }
+
+    pub(super) fn act_from(&mut self, d: usize, action: fn(&mut Deck), source: CueSource) {
         self.cancel_autoplay(d);
         self.scratch.forget(d);
         self.pending[d] = None;
-        self.cue_keys[d] = false;
+        self.cue_source[d] = source;
         self.held[d] = self.edit_transport(|e| {
             e.decks[d].end_scratch();
             action(&mut e.decks[d]);
@@ -34,15 +52,22 @@ impl Studio {
 
     pub fn finish_pointer_cue(&mut self, latch: bool) {
         self.finish_owned(
-            std::array::from_fn(|i| self.held[i] && !self.cue_keys[i]),
+            std::array::from_fn(|i| self.held[i] && self.cue_source[i] == CueSource::Pointer),
             latch,
         );
     }
 
     pub fn release_cue_key(&mut self, d: usize) {
-        if self.cue_keys[d] && self.held[d] {
-            self.finish_owned(std::array::from_fn(|i| i == d), false);
-        }
+        self.release_from(CueSource::Keyboard, Some(d));
+    }
+
+    pub(super) fn release_from(&mut self, source: CueSource, deck: Option<usize>) {
+        self.finish_owned(
+            std::array::from_fn(|i| {
+                self.held[i] && self.cue_source[i] == source && deck.is_none_or(|d| d == i)
+            }),
+            false,
+        );
     }
 
     fn finish_owned(&mut self, owners: [bool; 4], latch: bool) {
@@ -51,7 +76,6 @@ impl Studio {
         }
         for (i, owned) in owners.into_iter().enumerate() {
             if owned {
-                self.cue_keys[i] = false;
                 self.held[i] = false;
             }
         }

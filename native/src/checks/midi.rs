@@ -1,3 +1,4 @@
+mod transport;
 use super::*;
 use studio::midi::{Mapping, simulated};
 
@@ -41,6 +42,7 @@ fn midi_tempo_link_relative_takeover_and_replacement() {
         );
     }
     let (input, mut send) = simulated(Mapping::Hercules);
+    assert!(!send(&[0x91, 7, 127]) && !send(&[0x92, 6, 127]));
     app.midi.select(Some(input));
     let mut signal = |app: &mut Studio, ch: u8, value: Option<u16>| {
         if let Some(raw) = value {
@@ -87,7 +89,7 @@ fn midi_tempo_link_relative_takeover_and_replacement() {
     assert!(app.audio.edit(|e| !e.decks[1].playing));
     assert!(app.library.rows.iter().all(|r| !r.overview.is_empty()));
     recovery::click_label(&mut app, &ctx, "Library ▾");
-    recovery::click_label(&mut app, &ctx, "MIDI tempo…");
+    recovery::click_label(&mut app, &ctx, "MIDI controls…");
     recovery::click_label(&mut app, &ctx, "Disconnect");
     assert!(app.midi.active().is_none());
     expect(&app, shared, 1.02);

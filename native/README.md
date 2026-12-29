@@ -30,14 +30,15 @@ For a mono sound system, click a mixer letter and turn on **Mono output**. Both 
 
 Independent monitoring requires an explicit `--audio --cue-output` launch and a four-channel floating-point output configuration at the device’s current sample rate. It uses master 1–2 and headphones 3–4. Check the device’s channel assignments and start with hardware levels down. A stereo-only device cannot use that configuration. The app never folds headphone audio into master. Without `--audio`, both outputs stay silent.
 
-### MIDI tempo and Sync
+### MIDI controls
 
-**Library ▾ → MIDI tempo…** lets you select one input per session. Choose a mapping, click **Scan MIDI inputs**, then **Connect** beside the device. Open Play starts disconnected. The preview sends no MIDI output and leaves Play and Cue under their existing controls.
+**Library ▾ → MIDI controls…** lets you select one input per session. Choose a mapping, click **Scan MIDI inputs**, then **Connect** beside the device. Open Play starts disconnected. The preview sends no MIDI output. The default **Tempo and Sync only** mapping ignores Play and Cue.
 
 - **Hercules Inpulse 300 MK2** uses the original A/B pitch mapping (inverted 14-bit CC 8 and 40 on channels 2 and 3). The shifted channels 5 and 6 move the physical baseline without changing speed. Note 5 engages Sync on the normal channels and releases it on the shifted channels. Physical operation still needs checking.
+- **Tempo and deck controls** adds Hercules A/B Play, temporary Cue, headphone Cue, Slip, Quantize, four-beat loop and Loop In/Out. Shift adds previous track, stutter, tap tempo, tempo range and loop half/double. Tap tempo can edit an unlocked grid. Stutter can start a paused track. Hold temporary Cue to audition, release to return or press Play while holding to continue.
 - **Pitch bend** maps channels 1–4 to visible decks A–D. To take control, move the hardware fader through the current tempo. The selected ±8%, ±16% or ±50% range sets the travel even when the screen expands to show a wider rate.
 - While linked, movements change group tempo. Release Sync once to keep speed and enter **REL**. The fader then moves only that deck. Click **REL** to sync again. To revert to the absolute hardware position, use **Restore physical pitch** in the MIDI window or send a second Sync Off. This can change speed immediately. If no position is known, the first packet takes over. A manual replacement from REL loads paused at the known physical pitch.
-- **Disconnect** clears the input and pickup state without moving the faders. The preview drops the connection on queue overflow or more than 500 ms of input delay. After unplugging, disconnect and rescan manually.
+- **Disconnect** clears the input and pickup state without moving the faders. The preview drops the connection on queue overflow or more than 500 ms of input delay. When the selected input disappears, the preview ends temporary MIDI auditions and leaves normal playback alone. It checks every 200 ms while the UI runs. A quick unplug and replug can go undetected. Scan and connect again to resume control.
 
 ### Record a mix
 

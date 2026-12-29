@@ -1,16 +1,20 @@
 mod fader;
 mod input;
+mod presence;
+mod transport;
 
 use super::Studio;
+use eframe::egui::Context;
 use fader::Fader;
-use input::Action;
-pub use input::{Input, Mapping, sources};
-use std::time::Instant;
+use input::{Action, Input};
+pub use input::{Mapping, sources};
+use std::time::{Duration, Instant};
 
 #[derive(Default)]
 pub struct Midi {
     input: Option<Input>,
     faders: [Fader; 4],
+    watch: Option<(presence::Presence, Instant)>,
 }
 
 impl Midi {
@@ -23,6 +27,20 @@ impl Midi {
             input,
             ..Default::default()
         };
+    }
+
+    pub fn connect(
+        &mut self,
+        id: &str,
+        name: &str,
+        mapping: Mapping,
+        ctx: Context,
+    ) -> Result<(), String> {
+        let source = presence::Presence::new(id)?;
+        let input = Input::connect(id, name, mapping, ctx)?;
+        self.select(Some(input));
+        self.watch = Some((source, Instant::now()));
+        Ok(())
     }
 
     pub fn relative(&self, deck: usize) -> bool {
@@ -77,6 +95,27 @@ impl Studio {
         })
     }
 
+    pub fn disconnect_midi(&mut self) {
+        self.midi.select(None);
+        self.release_from(super::CueSource::Midi, None);
+    }
+
+    pub(crate) fn check_midi(&mut self, ctx: &Context) {
+        let Some((source, next)) = &mut self.midi.watch else {
+            return;
+        };
+        let now = Instant::now();
+        if now >= *next {
+            if !source.connected() {
+                self.disconnect_midi();
+                self.message = "MIDI input lost. Reconnect in MIDI controls.".into();
+                return;
+            }
+            *next = now + Duration::from_millis(200);
+        }
+        ctx.request_repaint_after(next.saturating_duration_since(now));
+    }
+
     pub(crate) fn poll_midi(&mut self) {
         for _ in 0..input::CAPACITY {
             let Some(input) = self.midi.input.as_mut() else {
@@ -86,25 +125,23 @@ impl Studio {
                 Ok(Some(pair)) => pair,
                 Ok(None) => return,
                 Err(err) => {
-                    self.midi.select(None);
+                    self.disconnect_midi();
                     self.message = err.into();
                     return;
                 }
             };
-            if d >= self.count || self.pending[d].is_some() || self.loaded[d].is_none() {
+            if matches!(action, Action::Cue(false)) {
+                self.release_from(super::CueSource::Midi, Some(d));
                 continue;
             }
-            let result = match action {
-                Action::Off => self.release_sync(d),
-                Action::Sync => self.sync_deck(d),
-                Action::Position(value, ignore) => {
-                    let fader = &mut self.midi.faders[d];
-                    let range = self.pitch[d].hardware_span();
-                    self.audio
-                        .edit(|e| fader.motion(e, d, range, value, ignore))
-                        .map_err(String::from)
-                }
-            };
+            if self.staged_backup.is_some()
+                || d >= self.count
+                || self.pending[d].is_some()
+                || self.loaded[d].is_none()
+            {
+                continue;
+            }
+            let result = self.controller_action(d, action);
             if let Err(reason) = result {
                 self.message = format!("MIDI {} · {reason}", (b'A' + d as u8) as char);
             } else if self.message.starts_with("MIDI ") {

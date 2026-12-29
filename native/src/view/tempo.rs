@@ -39,7 +39,7 @@ impl PitchRange {
         self.displayed as f64 / 50.
     }
 
-    fn cycle(&mut self) {
+    pub(crate) fn cycle(&mut self) {
         self.selected = match self.selected {
             8 => 16,
             16 => 50,

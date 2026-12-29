@@ -207,7 +207,7 @@ pub(in crate::view) fn editor(ctx: &Context, app: &mut Studio, s: &Snapshot) {
     }
     if locked != app.library.rows[i].grid_locked {
         app.set_grid_lock(i, locked);
-    } else if tap && let Some(value) = app.tap_bpm(d, ctx.input(|i| i.time) * 1000.) {
+    } else if tap && let Some(value) = app.tap_bpm(d, std::time::Instant::now()) {
         bpm = value;
     }
     app.editor = open.then_some((d, bpm));

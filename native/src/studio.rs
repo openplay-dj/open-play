@@ -38,6 +38,7 @@ use std::{
         mpsc::{self, Receiver, TryRecvError},
     },
 };
+use transport::CueSource;
 
 struct Decoded {
     level: Option<crate::loudness::Level>,
@@ -68,6 +69,7 @@ pub struct Studio {
     pub library: Library,
     pub loaded: [Option<PathBuf>; 4],
     taps: [tap::TapTempo; 4],
+    tap_epoch: std::time::Instant,
     pub scratch: crate::view::scratch::Gesture,
     pub rolls: crate::view::roll::Holds,
     pub censor_hold: Option<crate::view::slip::Hold>,
@@ -77,7 +79,7 @@ pub struct Studio {
     pub deck_epoch: [u64; 4],
     pub pending: [Option<usize>; 4],
     pub held: [bool; 4],
-    pub cue_keys: [bool; 4],
+    cue_source: [CueSource; 4],
     pub search: String,
     pub message: String,
     pub failed: std::collections::HashSet<usize>,
@@ -182,6 +184,7 @@ impl Studio {
             library,
             loaded: Default::default(),
             taps: Default::default(),
+            tap_epoch: std::time::Instant::now(),
             scratch: Default::default(),
             rolls: Default::default(),
             censor_hold: None,
@@ -191,7 +194,7 @@ impl Studio {
             deck_epoch: [0; 4],
             pending: [None; 4],
             held: [false; 4],
-            cue_keys: [false; 4],
+            cue_source: [CueSource::Pointer; 4],
             search: String::new(),
             message: String::new(),
             failed: Default::default(),

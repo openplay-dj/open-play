@@ -2284,6 +2284,7 @@ dependencies = [
  "base64",
  "bytemuck",
  "chrono",
+ "coremidi",
  "cpal",
  "eframe",
  "image",

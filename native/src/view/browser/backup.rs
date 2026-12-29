@@ -13,7 +13,7 @@ fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) -> Result<(), String> {
         files::open(ui, opener);
         ui.close();
     }
-    if ui.button("MIDI tempo…").clicked() {
+    if ui.button("MIDI controls…").clicked() {
         midi::open(ui, opener);
         ui.close();
     }

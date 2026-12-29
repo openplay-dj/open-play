@@ -160,10 +160,7 @@ pub(super) fn keys(ctx: &Context, app: &mut Studio, was_blocked: bool) {
                 }
                 match key {
                     Key::W | Key::S => app.act(d, Deck::toggle),
-                    Key::I | Key::K if !app.held[d] => {
-                        app.act(d, Deck::cue_down);
-                        app.cue_keys[d] = app.held[d];
-                    }
+                    Key::I | Key::K if !app.held[d] => app.press_cue_key(d),
                     Key::Q | Key::A => app.reverse(d),
                     Key::O => app.edit_loop(0, Deck::loop_in),
                     Key::P => app.edit_loop(0, Deck::loop_out),

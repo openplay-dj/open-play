@@ -1,5 +1,5 @@
 use super::*;
-use crate::studio::midi::{Input, Mapping, sources};
+use crate::studio::midi::{Mapping, sources};
 
 #[derive(Default, Clone)]
 struct Picker {
@@ -13,13 +13,21 @@ impl Picker {
         ui.radio_value(
             &mut self.mapping,
             Mapping::Hercules,
-            "Hercules Inpulse 300 MK2 · A/B",
+            "Hercules Inpulse 300 MK2 · Tempo and Sync only",
+        );
+        ui.radio_value(
+            &mut self.mapping,
+            Mapping::HerculesTransport,
+            "Hercules Inpulse 300 MK2 · Tempo and deck controls",
         );
         ui.radio_value(
             &mut self.mapping,
             Mapping::PitchBend,
             "Pitch bend · channels 1–4 → A–D",
         );
+        if self.mapping == Mapping::HerculesTransport {
+            ui.label("Enables Play, Cue, loops and shifted controls on A/B. Play can start audio.");
+        }
         if ui.button("Scan MIDI inputs").clicked() {
             self.sources.clear();
             self.status.clear();
@@ -36,9 +44,8 @@ impl Picker {
                     .inner
                     .clicked()
                 {
-                    match Input::connect(id, name, self.mapping, ui.ctx().clone()) {
-                        Ok(input) => {
-                            app.midi.select(Some(input));
+                    match app.midi.connect(id, name, self.mapping, ui.ctx().clone()) {
+                        Ok(()) => {
                             self.status.clear();
                             self.sources.clear();
                             break;
@@ -55,6 +62,11 @@ impl Picker {
             return self.select(ui, app);
         };
         ui.label(format!("Selected input · {}", input.name));
+        ui.label(match input.mapping {
+            Mapping::HerculesTransport => "Deck controls active on A/B, including Play and Cue.",
+            Mapping::Hercules => "Tempo and Sync only on A/B.",
+            Mapping::PitchBend => "Pitch bend on channels 1–4.",
+        });
         let decks = app.count.min(input.mapping.decks());
         for (d, name) in NAMES.iter().enumerate().take(decks) {
             if app.midi.relative(d) && ui.button(format!("Deck {name} · Restore physical pitch"))
@@ -64,7 +76,7 @@ impl Picker {
             }
         }
         if ui.button("Disconnect").clicked() {
-            app.midi.select(None);
+            app.disconnect_midi();
             self.status = "Disconnected. Deck speeds unchanged.".into();
         }
     }
@@ -82,8 +94,8 @@ pub(super) fn panel(ui: &Ui, app: &mut Studio, opener: &Response) -> bool {
     };
     let modal = Modal::new(id).show(ui.ctx(), |ui| {
         ui.set_width(420.);
-        ui.heading("MIDI tempo");
-        ui.label("Choose one input for this session. Play, Cue and MIDI output stay off.");
+        ui.heading("MIDI controls");
+        ui.label("Choose one input for this session. MIDI output stays off.");
         ui.separator();
         picker.controls(ui, app);
         if !picker.status.is_empty() {

@@ -99,7 +99,8 @@ impl super::Studio {
         self.save();
     }
 
-    pub fn tap_bpm(&mut self, d: usize, time_ms: f64) -> Option<f64> {
+    pub fn tap_bpm(&mut self, d: usize, at: std::time::Instant) -> Option<f64> {
+        let time_ms = at.duration_since(self.tap_epoch).as_secs_f64() * 1000.;
         let row = self.timing_row(d)?;
         if self.pending[d].is_some() || self.library.rows[row].grid_locked {
             self.taps[d] = TapTempo::default();
