@@ -1,0 +1,104 @@
+use super::*;
+use std::fs;
+
+#[test]
+fn held_queue_keeps_explicit_deck_loads_available() {
+    let dir = std::env::temp_dir().join(format!("openplay-queue-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    // Even if one decode finishes per input frame, several jobs remain at release.
+    let paths = [0, 1, 2, 3, 4, 5].map(|s| dir.join(format!("{s}.wav")));
+    for path in &paths {
+        fs::write(path, recovery::fixture_wav()).unwrap();
+    }
+    let mut app = Studio::new(4, None, false).unwrap();
+    let ctx = Context::default();
+    frame(&mut app, &ctx, vec![]);
+    app.import(paths.iter().cycle().take(12).cloned().collect(), false);
+    app.preparation_paused = true;
+    while app.registering() {
+        app.tick();
+    }
+    app.preparation_paused = false;
+    assert_eq!(app.queued(), 6);
+    let y = 46. + 854. * (0.235 + 0.44) + 3. + 36. + 3. + 23.;
+    frame(&mut app, &ctx, vec![]);
+    click(&mut app, &ctx, 132., y);
+    assert!(app.preparation_paused);
+    app.request(5, 2);
+    recovery::settle(&mut app);
+    assert_eq!(app.loaded[2].as_ref(), Some(&paths[5]));
+    assert!(app.library.rows[4].overview.is_empty());
+    app.act(2, engine::Deck::toggle);
+    frame(&mut app, &ctx, vec![]);
+    click(&mut app, &ctx, 132., y);
+    recovery::settle(&mut app);
+    assert_eq!(app.queued(), 0);
+    assert!(app.library.rows.iter().all(|r| !r.overview.is_empty()));
+    assert!(app.audio.edit(|e| e.decks[2].playing));
+    drop(app);
+    for path in paths {
+        fs::remove_file(path).unwrap()
+    }
+    fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn large_import_deduplicates_without_touching_files() {
+    let mut app = Studio::new(4, None, false).unwrap();
+    let paths = (0..10000)
+        .map(|i| std::path::PathBuf::from(format!("track-{i}.wav")))
+        .collect::<Vec<_>>();
+    let both = paths.iter().chain(paths.iter()).cloned().collect();
+    let start = Instant::now();
+    app.import(both, false);
+    let first = start.elapsed();
+    assert!(app.registering() && app.library.rows.len() <= 128);
+    app.preparation_paused = true;
+    let ctx = Context::default();
+    view::style(&ctx);
+    let mut times = vec![];
+    while app.busy() {
+        let t = Instant::now();
+        frame(&mut app, &ctx, vec![]);
+        times.push(t.elapsed());
+        assert!(start.elapsed() < Duration::from_secs(30));
+    }
+    times.sort();
+    println!(
+        "Registration entry {first:?}, {} offscreen frames including UI, p95 {:?}, worst {:?}",
+        times.len(),
+        times[(95 * times.len()).div_ceil(100) - 1],
+        times.last().unwrap()
+    );
+    assert_eq!(app.queued(), 10000);
+    assert_eq!(app.library.rows.len(), 10000);
+    app.search = "track-9999".into();
+    let now = Instant::now();
+    let output = frame(&mut app, &ctx, vec![]);
+    println!("Search and draw {:?}", now.elapsed());
+    assert!(
+        output.shapes.iter().any(
+            |item| matches!(&item.shape,egui::Shape::Text(t) if t.galley.text()=="track-9999")
+        )
+    );
+    assert!(!app.busy());
+}
+
+#[test]
+fn quitting_during_registration_preserves_all_paths() {
+    let state = std::env::temp_dir().join(format!("openplay-import-{}.json", std::process::id()));
+    assert!(!state.exists());
+    let mut app = Studio::new(4, Some(state.clone()), false).unwrap();
+    app.import(
+        (0..500)
+            .map(|i| std::path::PathBuf::from(format!("track-{i}.wav")))
+            .collect(),
+        false,
+    );
+    assert!(app.registering());
+    drop(app);
+    let saved = library::Library::open(Some(state.clone())).unwrap();
+    assert_eq!(saved.rows.len(), 500);
+    assert!(saved.rows.iter().all(|r| r.overview.is_empty()));
+    fs::remove_file(state).unwrap();
+}

@@ -47,6 +47,8 @@ fn row(ui: &mut Ui, rect: Rect, app: &Studio, i: usize, target: usize) -> Option
             Align2::LEFT_CENTER,
             if app.failed.contains(&i) {
                 "Check file"
+            } else if app.preparation_paused {
+                "Load for preview"
             } else if app.busy() {
                 "Preparing…"
             } else {
@@ -184,14 +186,39 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     rows.spacing_mut().item_spacing.y = 0.;
     let q = app.search.trim();
     let count = filtered.len();
-    let status = if app.busy() {
-        format!("Preparing  ·  {count}")
-    } else if count == 1 {
-        "1 track".into()
+    if app.queued() > 0 {
+        let caption = if app.preparation_paused {
+            "Resume"
+        } else {
+            "Pause queue"
+        };
+        let tooltip = format!(
+            "{count} tracks shown. Pause or resume background previews after the current file. Deck loads continue."
+        );
+        if button(
+            ui,
+            r(x + 72., y + 9., 124., 28.),
+            "preparation",
+            &format!("{caption} · {}", app.queued()),
+            ON,
+            CTRL,
+        )
+        .on_hover_text(tooltip)
+        .clicked()
+        {
+            app.preparation_paused = !app.preparation_paused;
+            ui.ctx().request_repaint();
+        }
     } else {
-        format!("{count} tracks")
-    };
-    label(ui, r(x + 72., y, 124., 46.), &status, 13., SUB);
+        let status = if app.busy() {
+            format!("Preparing  ·  {count}")
+        } else if count == 1 {
+            "1 track".into()
+        } else {
+            format!("{count} tracks")
+        };
+        label(ui, r(x + 72., y, 124., 46.), &status, 13., SUB);
+    }
     if filtered.is_empty() {
         let msg = if q.is_empty() && browse.open {
             "Choose All tracks, then Add to put a track in this crate."

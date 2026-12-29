@@ -10,7 +10,7 @@ use crate::{
     media::{self, Track},
 };
 use std::{
-    collections::VecDeque,
+    collections::BTreeSet,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -44,7 +44,9 @@ pub struct Studio {
     pub generation: u64,
     pub editor: Option<(usize, f64)>,
     pub save_error: Option<String>,
-    queue: VecDeque<usize>,
+    imports: std::collections::VecDeque<std::vec::IntoIter<PathBuf>>,
+    queue: BTreeSet<usize>,
+    pub preparation_paused: bool,
     job: Option<Job>,
     dirty: bool,
     temporary: bool,
@@ -95,7 +97,9 @@ impl Studio {
             generation: 0,
             editor: None,
             save_error: None,
-            queue: VecDeque::new(),
+            imports: Default::default(),
+            queue: BTreeSet::new(),
+            preparation_paused: false,
             job: None,
             dirty: false,
             temporary,
@@ -162,6 +166,13 @@ impl Drop for Studio {
     fn drop(&mut self) {
         self.capture_session();
         self.stop_all();
+        // Finish accepted paths on a normal quit, without starting new decodes.
+        if !self.temporary && !std::thread::panicking() && self.registering() {
+            for path in self.imports.drain(..).flatten() {
+                self.library.add(path);
+            }
+            self.dirty = true;
+        }
         self.flush();
     }
 }

@@ -1,16 +1,49 @@
 use super::*;
 impl Studio {
     pub fn import(&mut self, paths: Vec<PathBuf>, preload: bool) {
-        for (i, path) in paths.into_iter().enumerate() {
-            let row = self.library.add(path);
-            if preload && i < self.count {
-                self.request(row, i);
-            } else if self.library.rows[row].overview.is_empty() && !self.queue.contains(&row) {
-                self.queue.push_back(row);
+        let mut paths = paths.into_iter();
+        if preload {
+            for (deck, path) in paths.by_ref().take(self.count).enumerate() {
+                let row = self.register(path);
+                self.request(row, deck);
             }
-            self.mark_dirty();
         }
-        self.save();
+        if paths.len() > 0 {
+            self.imports.push_back(paths);
+            self.register_batch();
+        }
+        if self.imports.is_empty() {
+            self.save();
+        }
+    }
+
+    fn register(&mut self, path: PathBuf) -> usize {
+        let row = self.library.add(path);
+        if self.library.rows[row].overview.is_empty()
+            && self.job.as_ref().is_none_or(|j| j.index != row)
+        {
+            self.queue.insert(row);
+        }
+        self.mark_dirty();
+        row
+    }
+
+    // Budget registration separately from decoding. A large drop must not
+    // monopolize the same thread that reads the faders and draws the lanes.
+    fn register_batch(&mut self) {
+        let Some(mut batch) = self.imports.pop_front() else {
+            return;
+        };
+        let start = std::time::Instant::now();
+        for path in batch.by_ref().take(128) {
+            self.register(path);
+            if start.elapsed() >= std::time::Duration::from_millis(2) {
+                break;
+            }
+        }
+        if batch.len() > 0 {
+            self.imports.push_front(batch);
+        }
     }
 
     pub fn request(&mut self, row: usize, deck: usize) {
@@ -21,10 +54,26 @@ impl Studio {
         self.message.clear();
         self.cancel_restore(deck);
         self.pending[deck] = Some(row);
-        self.queue.retain(|&x| x != row);
-        if self.job.as_ref().is_none_or(|j| j.index != row) {
-            self.queue.push_front(row);
+    }
+
+    pub fn registering(&self) -> bool {
+        !self.imports.is_empty()
+    }
+
+    pub fn queued(&self) -> usize {
+        self.queue.len()
+    }
+
+    fn next_row(&mut self) -> Option<usize> {
+        // Four explicit deck requests always take priority over background analysis.
+        if let Some(&row) = self.pending.iter().flatten().next() {
+            self.queue.remove(&row);
+            return Some(row);
         }
+        if self.preparation_paused {
+            return None;
+        }
+        self.queue.pop_first()
     }
 
     pub fn relink(&mut self, row: usize, path: PathBuf) {
@@ -51,7 +100,10 @@ impl Studio {
     }
 
     pub fn busy(&self) -> bool {
-        self.job.is_some() || !self.queue.is_empty()
+        self.job.is_some()
+            || !self.imports.is_empty()
+            || self.pending.iter().any(Option::is_some)
+            || (!self.preparation_paused && !self.queue.is_empty())
     }
 
     fn retire(&self, track: Arc<Track>) {
@@ -63,6 +115,12 @@ impl Studio {
         // The previous frame's UI snapshot has let go of an explicitly unloaded track.
         if let Some(track) = self.unloaded.take() {
             self.retire(track);
+        }
+        if !self.imports.is_empty() {
+            self.register_batch();
+            if self.imports.is_empty() && self.save_error.is_none() {
+                self.save();
+            }
         }
         self.poll_save();
         if let Some(job) = self.job.take() {
@@ -93,8 +151,11 @@ impl Studio {
                 }
             }
         }
-        if let Some(i) = self.queue.pop_front() {
+        if let Some(i) = self.next_row() {
             self.begin(i, self.library.rows[i].path.clone(), false);
+        }
+        if self.queue.is_empty() && self.imports.is_empty() {
+            self.preparation_paused = false;
         }
     }
 
@@ -108,6 +169,7 @@ impl Studio {
             )?;
             let old = self.library.rows[i].path.clone();
             self.library.relink(i, job.path.clone())?;
+            self.queue.remove(&i);
             for loaded in &mut self.loaded {
                 if loaded.as_ref() == Some(&old) {
                     *loaded = Some(job.path.clone());

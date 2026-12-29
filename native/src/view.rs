@@ -225,6 +225,8 @@ impl Studio {
         performance::panel(ctx, self, &s);
         if s.decks.iter().any(|d| d.playing) {
             ctx.request_repaint_after(Duration::from_millis(16));
+        } else if self.registering() {
+            ctx.request_repaint();
         } else if self.busy() || self.saving() {
             ctx.request_repaint_after(Duration::from_millis(35));
         } else if self.loaded.iter().any(Option::is_some) {
