@@ -64,6 +64,9 @@ impl Browse {
                 };
                 match result {
                     Ok(index) => {
+                        if !self.open || self.target != index {
+                            self.reset_tracks(ui, app);
+                        }
                         self.target = index;
                         self.open = true;
                         app.mark_dirty();

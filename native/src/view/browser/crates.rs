@@ -38,6 +38,14 @@ pub(super) fn add_track(app: &mut Studio, target: usize, row: usize) {
 }
 
 impl Browse {
+    pub(super) fn reset_tracks(&mut self, ui: &Ui, app: &mut Studio) {
+        app.search.clear();
+        self.reveal = None;
+        // The last result carries a manual crate's temporary sort. The
+        // All tracks and smart crate sort lives under a separate ID.
+        ui.data_mut(|d| d.remove::<table::Results>(ui.id().with("library results")));
+    }
+
     pub(super) fn renaming_or_creating(&self) -> bool {
         self.draft.is_some()
     }
@@ -46,8 +54,6 @@ impl Browse {
         let x = area.left();
         let y = area.top();
         let end = area.right();
-        let crates = app.library.crates();
-        let current = crates.get(self.target);
         if button(
             ui,
             r(x, y, 74., 28.),
@@ -64,7 +70,11 @@ impl Browse {
         {
             self.open = false;
             self.list = None;
+            self.reset_tracks(ui, app);
         }
+        let crates = app.library.crates();
+        let current = crates.get(self.target);
+        let mut open_current = false;
         let can_order =
             self.open && current.is_some_and(|c| c.smart.is_none() && c.tracks.len() > 1);
         let mut dropped = None;
@@ -104,9 +114,7 @@ impl Browse {
             {
                 self.drop_on_name = true;
             }
-            if response.on_hover_text(hint).clicked() {
-                self.open = true;
-            }
+            open_current = response.on_hover_text(hint).clicked();
             let menu = button(
                 ui,
                 r(end - 170., y, 24., 28.),
@@ -133,6 +141,7 @@ impl Browse {
                     chooser::Choice::Select(i) => {
                         self.target = i;
                         self.open = true;
+                        self.reset_tracks(ui, app);
                         return;
                     }
                     chooser::Choice::Parent(child, parent) => {
@@ -231,6 +240,10 @@ impl Browse {
                 focus: true,
                 error: String::new(),
             });
+        }
+        if open_current {
+            self.open = true;
+            self.reset_tracks(ui, app);
         }
         if let Some(row) = dropped {
             add_track(app, self.target, row);

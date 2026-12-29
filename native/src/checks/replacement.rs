@@ -102,6 +102,22 @@ fn muted_four_deck_replacement() {
         );
         (positions, [beats[1] - beats[0], beats[2] - beats[0]])
     };
+    let switch = std::env::var_os("OPEN_PLAY_SWITCH_LANES").is_some();
+    let crate_switch = std::env::var_os("OPEN_PLAY_SWITCH_CRATE").is_some();
+    assert!(
+        !(switch && crate_switch),
+        "Choose one action during the load"
+    );
+    let target = if crate_switch {
+        let set = app.library.create_crate("Incoming").unwrap();
+        app.library.append_tracks(set, vec![1, 0]).unwrap();
+        app.mark_dirty();
+        app.search = "this-filter-hides-the-incoming-set".into();
+        super::text_position(&mut app, &ctx, "No matching tracks");
+        Some(super::text_position(&mut app, &ctx, "Incoming"))
+    } else {
+        switch.then(|| egui::pos2(288., 22.))
+    };
     let (start, offsets) = sample(&app);
     assert!(offsets.iter().all(|n| (n - n.round()).abs() < 1e-4));
     app.request(0, 3);
@@ -111,11 +127,9 @@ fn muted_four_deck_replacement() {
     let mut worst = Duration::ZERO;
     let mut stages = Default::default();
     let mut previous = start;
-    let switch = std::env::var_os("OPEN_PLAY_SWITCH_LANES").is_some();
     while app.busy() {
         let n = times.len();
-        let events = if switch && n < 2 {
-            let pos = egui::pos2(288., 22.);
+        let events = if let Some(pos) = target.filter(|_| n < 2) {
             vec![
                 egui::Event::PointerMoved(pos),
                 egui::Event::PointerButton {
@@ -133,9 +147,25 @@ fn muted_four_deck_replacement() {
         let now = Instant::now();
         let output = frame(&mut app, &ctx, events);
         let ui = now.elapsed();
+        if crate_switch && n == 1 {
+            assert_eq!(app.pending[3], Some(0), "D finished before crate switch");
+            assert!(app.search.is_empty());
+            let previews = output
+                .shapes
+                .iter()
+                .filter(|s| {
+                    s.clip_rect.size() == egui::vec2(190., 24.)
+                        && matches!(&s.shape, egui::Shape::Mesh(mesh) if !mesh.vertices.is_empty())
+                })
+                .count();
+            assert!(previews >= 2, "missing crate previews");
+        }
         let mesh = ctx.tessellate(output.shapes, output.pixels_per_point);
         let total = now.elapsed();
         times.push(total);
+        if crate_switch && n == 1 {
+            println!("Opened crate and restored previews during D decode: {total:?}");
+        }
         if switch && n == 1 {
             assert_eq!(app.pending[3], Some(0), "D finished before the lane switch");
             assert!(app.library.vertical_waves);

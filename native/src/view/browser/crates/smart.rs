@@ -228,6 +228,9 @@ pub(super) fn show(ui: &Ui, app: &mut Studio, browse: &mut Browse) -> bool {
             .save_smart(index, &draft.name, draft.smart.clone())
         {
             Ok(i) => {
+                if !browse.open || browse.target != i {
+                    browse.reset_tracks(ui, app);
+                }
                 browse.target = i;
                 browse.open = true;
                 browse.list = None;

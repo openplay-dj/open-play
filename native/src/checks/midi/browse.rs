@@ -65,15 +65,28 @@ fn midi_browse_filtered_order_prepare_and_guarded_load() {
     app.search = "skip".into();
     packet(&mut app, &[load_a]);
     assert_eq!(app.loaded[0].as_ref(), Some(&paths[0]));
-    app.search.clear();
     let focus = [0x90, 0, 127];
-    packet(
-        &mut app,
-        &[focus, [0xb0, 1, 1], focus, [0xb0, 1, 1], load_b],
-    );
+    let next = [0xb0, 1, 1];
+    let previous = [0xb0, 1, 127];
+    app.search = "mix".into();
+    packet(&mut app, &[focus, previous]); // Already at All tracks.
+    assert_eq!(app.search, "mix");
+    packet(&mut app, &[next, focus, next, load_b]);
     assert_eq!(app.loaded[1].as_ref(), Some(&paths[1]));
+    assert!(app.search.is_empty());
+
+    app.search = "skip".into();
+    packet(&mut app, &[focus, next]); // Already at the last crate.
+    assert_eq!(app.search, "skip");
+    // All tracks keeps its global ascending title sort. Rewind to mix-alpha.
+    packet(&mut app, &[previous, focus, [0xb3, 1, 127], load_b]);
+    assert_eq!(app.loaded[1].as_ref(), Some(&paths[2]));
+    assert!(app.search.is_empty());
+
+    app.search = "mix".into();
     packet(&mut app, &[[0x93, 3, 127]]);
-    packet(&mut app, &[[0xb0, 1, 1], load_b]);
+    assert_eq!(app.search, "mix");
+    packet(&mut app, &[next, load_b]);
     assert_eq!(app.loaded[1].as_ref(), Some(&paths[0]));
     assert!(app.library.rows.iter().all(|row| !row.overview.is_empty()));
     assert!(!app.audible);

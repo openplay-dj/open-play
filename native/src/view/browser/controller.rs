@@ -111,7 +111,15 @@ pub(super) fn dispatch(ui: &Ui, app: &mut Studio, browse: &mut crates::Browse, e
                 crates = false;
                 app.message = "Browse tracks · Prepare".into();
             }
-            Step(delta) if crates => step_crate(app, browse, delta),
+            Step(delta) if crates => {
+                let current = browse.open.then_some(browse.target);
+                let from_list = browse.list.is_some();
+                step_crate(app, browse, delta);
+                if !from_list && current == browse.open.then_some(browse.target) {
+                    continue;
+                }
+                browse.reset_tracks(ui, app);
+            }
             _ if crates => {
                 app.message = "Switch to tracks to select a song.".into();
                 continue;

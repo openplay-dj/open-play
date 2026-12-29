@@ -105,10 +105,10 @@ fn playlist_drag_orders_and_prepares_while_filtered_then_reopens() {
     let ids = paths.each_ref().map(|p| app.library.index(p).unwrap());
     app.library.append_tracks(set, ids.to_vec()).unwrap();
     app.mark_dirty();
-    app.search = "mix".into();
     let ctx = Context::default();
     view::style(&ctx);
     hit(&mut app, &ctx, "Set");
+    app.search = "mix".into();
     for _ in 0..2 {
         drag(&mut app, &ctx, "mix-four", "Prepare");
     }
@@ -245,10 +245,10 @@ fn crate_copy_from_open_set_by_menu_and_drag_keeps_current_selection() {
         app.library.create_crate(&format!("Other {i}")).unwrap();
     }
     app.library.toggle_member(0, track).unwrap();
-    app.search = "night".into();
     let ctx = Context::default();
     view::style(&ctx);
     hit(&mut app, &ctx, "Source");
+    app.search = "night".into();
     let from = text_position(&mut app, &ctx, "night");
     for pressed in [true, false] {
         frame(

@@ -101,3 +101,58 @@ fn keyboard_history_tracks_repeated_entries_by_slot() {
     key(&mut app, &ctx, Key::P, Modifiers::COMMAND);
     assert_eq!(app.library.prepared(), [a]);
 }
+
+#[test]
+fn crate_switch_clears_search_before_keyboard_load_and_preserves_order() {
+    let dir = std::env::temp_dir().join(format!("openplay-crate-keys-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let paths = ["zulu", "skip", "alpha"].map(|s| dir.join(format!("{s}.wav")));
+    for file in &paths {
+        fs::write(file, recovery::fixture_wav()).unwrap();
+    }
+    let mut app = Studio::new(4, None, false).unwrap();
+    app.import(paths.to_vec(), false);
+    recovery::settle(&mut app);
+    let [zulu, skip, alpha] = paths.each_ref().map(|p| app.library.index(p).unwrap());
+    let preview = app.library.rows[zulu].overview.clone();
+    assert!(!preview.is_empty());
+    let first = app.library.create_crate("Opening").unwrap();
+    let next = app.library.create_crate("Closing").unwrap();
+    app.library.append_tracks(first, vec![skip, alpha]).unwrap();
+    app.library.append_tracks(next, vec![zulu, alpha]).unwrap();
+    let ctx = Context::default();
+    view::style(&ctx);
+    let hit = |app: &mut Studio, name| recovery::click_label(app, &ctx, name);
+    let y = |app: &mut Studio, name| text_position(app, &ctx, name).y;
+    hit(&mut app, "TRACK");
+    assert!(y(&mut app, "alpha") < y(&mut app, "zulu"));
+    hit(&mut app, "Opening");
+    hit(&mut app, "TRACK");
+    app.search = "skip".into();
+    hit(&mut app, "skip");
+    hit(&mut app, "▾");
+    hit(&mut app, "Closing · 2");
+    assert!(app.search.is_empty(), "previous filter hid the new crate");
+    let top = y(&mut app, "zulu");
+    assert!(top < y(&mut app, "alpha"));
+    assert!(frame(&mut app, &ctx, vec![]).shapes.iter().any(|s| {
+        s.clip_rect.size() == vec2(190., 24.)
+            && s.clip_rect.contains(pos2(105., top))
+            && matches!(&s.shape, egui::Shape::Mesh(mesh) if !mesh.vertices.is_empty())
+    }));
+    key(&mut app, &ctx, Key::ArrowRight, Modifiers::SHIFT);
+    assert!(app.pending[1].is_none() && app.loaded[1].is_none());
+    key(&mut app, &ctx, Key::ArrowDown, Modifiers::NONE);
+    key(&mut app, &ctx, Key::ArrowRight, Modifiers::SHIFT);
+    recovery::settle(&mut app);
+    assert_eq!(app.loaded[1].as_ref(), Some(&paths[0]));
+    assert!(app.audio.edit(|e| e.decks.iter().all(|d| !d.playing)));
+    app.search = "zulu".into();
+    hit(&mut app, "All tracks");
+    assert!(app.search.is_empty());
+    assert!(y(&mut app, "alpha") < y(&mut app, "zulu"));
+    assert_eq!(app.library.crates()[next].tracks, [zulu, alpha]);
+    assert_eq!(app.library.rows[zulu].overview, preview);
+    drop(app);
+    fs::remove_dir_all(dir).unwrap();
+}

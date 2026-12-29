@@ -207,8 +207,13 @@ fn smart_and_all_tracks_share_sort_without_reordering_manual_crates() {
     hit(&mut app, "TRACK");
     hit(&mut app, "TRACK ↑");
     before(&mut app, "mid", "alfa");
+    hit(&mut app, "Prepare");
+    hit(&mut app, "Set");
+    before(&mut app, "alfa", "mid");
+    app.search = "zed".into();
     hit(&mut app, "▾");
     hit(&mut app, "Fast · Live");
+    assert!(app.search.is_empty());
     before(&mut app, "alfa", "mid");
     hit(&mut app, "TRACK ↑");
     hit(&mut app, "All tracks");

@@ -34,7 +34,7 @@ impl Setting {
     }
 }
 
-// Keep a separate query so picking a crate never erases a track search.
+// Typing here leaves the track search alone until a crate is opened.
 pub(super) fn pick(
     menu: &Response,
     crates: &[Crate],
@@ -252,10 +252,13 @@ fn crate_picker_filters_by_name_and_opens_the_original_index() {
         repeat: false,
         modifiers: Modifiers::NONE,
     };
+    assert_eq!(app.search, "bass");
     assert_eq!(frame(&mut app, vec![enter]), Some(wanted));
     assert!(!Popup::is_any_open(&ctx));
-    assert_eq!(app.search, "bass");
+    assert!(app.search.is_empty());
+    app.search = "jazz".into();
     click(&mut app, pos2(48., 44.));
+    assert!(app.search.is_empty());
     assert_eq!(frame(&mut app, vec![]), None);
     assert_eq!(app.library.crates().len(), 41);
 }
