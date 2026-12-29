@@ -71,10 +71,11 @@ pub(super) fn file_type(row: &Row) -> Option<&str> {
 
 fn matches(row: &Row, words: &[&str]) -> bool {
     let haystack = format!(
-        "{} {} {} {} {}",
+        "{} {} {} {} {} {}",
         row.tags.title(),
         row.tags.artist(),
         row.tags.album(),
+        row.tags.comment,
         row.key.as_deref().unwrap_or_default(),
         row.path.file_name().unwrap_or_default().to_string_lossy()
     )
@@ -268,7 +269,7 @@ pub(super) fn search(ui: &mut Ui, query: &mut String, end: f32, y: f32) {
             .desired_width(205.),
     )
     .on_hover_text(
-        "Search title, artist, album, key or filename. Add type:mp3 for an exact file extension.",
+        "Search title, artist, album, comment, key or filename. Add type:mp3 for an exact file extension.",
     );
     if !query.is_empty()
         && button(

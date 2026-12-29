@@ -154,6 +154,9 @@ pub(super) fn row(
                 ui.label(field);
             }
         }
+        if !t.tags.comment.is_empty() {
+            ui.label(format!("Comment · {}", t.tags.comment));
+        }
         ui.weak(t.path.display().to_string());
         ui.label("Click to select. Cmd/Ctrl+P adds the selected track to Prepare.");
         ui.label("Drag onto a paused deck. Right-click for details, Prepare, History and crates.");

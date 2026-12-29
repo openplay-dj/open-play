@@ -41,30 +41,56 @@ fn track_details_survive_reload_and_reset_without_tagging_source() {
     let row_y = text_position(&mut app, &ctx, "untitled").y;
     open(&mut app, &ctx, "untitled");
     frame(&mut app, &ctx, vec![Event::Text("Late set".into())]);
+    let comment = text_position(&mut app, &ctx, "Comment");
+    click(&mut app, &ctx, comment.x, comment.y + 23.);
+    frame(&mut app, &ctx, vec![Event::Text("  Puente suave  ".into())]);
     click_label(&mut app, &ctx, "Save");
     assert_eq!(app.library.rows[0].tags.title(), "Late set");
-    app.search = "late".into();
+    assert_eq!(app.library.rows[0].tags.comment, "Puente suave");
+    app.search = "late PUENTE type:wav".into();
     assert_eq!(text_position(&mut app, &ctx, "Late set").y, row_y);
     drop(app);
-    let mut app = Studio::new(4, Some(file), false).unwrap();
+    let mut app = Studio::new(4, Some(file.clone()), false).unwrap();
     app.restore_session();
     settle(&mut app);
     let ctx = Context::default();
     view::style(&ctx);
     assert_eq!(app.library.rows[0].tags.title(), "Late set");
+    assert_eq!(app.library.rows[0].tags.comment, "Puente suave");
+    let backup = dir.join("backup.json");
+    app.export_backup(backup.clone()).unwrap();
+    let restored = library::Library::read_backup(&backup).unwrap();
+    assert_eq!(restored.rows[0].tags.comment, "Puente suave");
+    let invalid = fs::read_to_string(&backup)
+        .unwrap()
+        .replace("Puente suave", &"x".repeat(513));
+    fs::write(&backup, invalid).unwrap();
+    assert!(library::Library::read_backup(&backup).is_err());
     open(&mut app, &ctx, "Late set");
     click_label(&mut app, &ctx, "Reset to embedded");
+    click_label(&mut app, &ctx, "Clear comment");
     click_label(&mut app, &ctx, "Cancel");
+    assert_eq!(app.library.rows[0].tags.comment, "Puente suave");
     assert_eq!(app.library.rows[0].tags.title(), "Late set");
     open(&mut app, &ctx, "Late set");
     click_label(&mut app, &ctx, "Reset to embedded");
     click_label(&mut app, &ctx, "Save");
     assert_eq!(app.library.rows[0].tags.title(), "");
+    assert_eq!(app.library.rows[0].tags.comment, "Puente suave");
+    open(&mut app, &ctx, "untitled");
+    click_label(&mut app, &ctx, "Clear comment");
+    click_label(&mut app, &ctx, "Save");
     text_position(&mut app, &ctx, "untitled");
     assert!(app.loaded.iter().all(|p| p.as_ref() == Some(&song)));
     assert!(app.audio.edit(|e| e.decks.iter().all(|d| !d.playing)));
     assert!(!app.library.rows[0].overview.is_empty());
     drop(app);
+    assert!(
+        library::Library::open(Some(file)).unwrap().rows[0]
+            .tags
+            .comment
+            .is_empty()
+    );
     assert_eq!(fs::read(&song).unwrap(), bytes);
     fs::remove_dir_all(dir).unwrap();
 }

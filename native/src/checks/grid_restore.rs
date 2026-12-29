@@ -59,3 +59,99 @@ fn restore_ungridded_copies_releases_playing_and_armed_followers() {
         e.master_deck.is_none() && e.decks.iter().all(|d| d.grid.is_some() && !d.synced)
     }));
 }
+
+#[test]
+fn drift_draft_requires_review_and_explicit_save() {
+    let root = std::env::temp_dir().join(format!("openplay-drift-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let source = root.join("drift.wav");
+    let file = root.join("state.json");
+    let mut wav = fixture_wav();
+    let frames = 8000 * 320;
+    wav.truncate(44);
+    wav[4..8].copy_from_slice(&(frames * 2 + 36u32).to_le_bytes());
+    wav[40..44].copy_from_slice(&(frames * 2u32).to_le_bytes());
+    wav.resize(44 + frames as usize * 2, 0);
+    for beat in 0usize..640 {
+        // Start on a fixed grid. Gain 1/4 ms per beat after three minutes.
+        let at = 1000 + beat * 4000 - beat.saturating_sub(360) * 2;
+        for i in at..at + 40 {
+            wav[44 + i * 2..46 + i * 2].copy_from_slice(&12000i16.to_le_bytes());
+        }
+    }
+    fs::write(&source, &wav).unwrap();
+    let mut app = Studio::new(4, Some(file.clone()), false).unwrap();
+    app.import(vec![source.clone(); 4], true);
+    settle(&mut app);
+    let original = studio::timing::Timing {
+        fixed: Some(120.),
+        anchor: 0.125,
+        ..Default::default()
+    };
+    app.change_grid(3, original.clone());
+    let ctx = Context::default();
+    view::style(&ctx);
+    let stage = |app: &mut Studio| {
+        app.editor = Some((3, 120.));
+        click_label(app, &ctx, "Check drift");
+        let end = Instant::now() + Duration::from_secs(5);
+        loop {
+            let frame = frame(app, &ctx, vec![]);
+            let captions: Vec<_> = frame
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Text(t) => Some(t.galley.text()),
+                    _ => None,
+                })
+                .collect();
+            if captions.contains(&"Stage correction") {
+                break;
+            }
+            assert!(
+                Instant::now() < end,
+                "{:?}",
+                &captions[captions.len().saturating_sub(14)..]
+            );
+            std::thread::sleep(Duration::from_millis(6));
+        }
+        click_label(app, &ctx, "Stage correction");
+        text_position(app, &ctx, "Save grid");
+        assert_eq!(app.library.rows[0].timing, original);
+    };
+    stage(&mut app);
+    app.editor = None;
+    frame(&mut app, &ctx, vec![]);
+    assert_eq!(app.library.rows[0].timing, original);
+    stage(&mut app);
+    click_label(&mut app, &ctx, "Save grid");
+    let saved = app.library.rows[0].timing.clone();
+    assert!(!saved.markers.is_empty());
+    app.audio.edit(|e| {
+        for d in &e.decks {
+            let expected = 1000. + 600. * 4000. - 240. * 2.;
+            let error = d.grid.as_ref().unwrap().frame_at(600.) - expected;
+            println!("Late beat error after save {:.2} ms", error / 8.);
+            assert!(!d.playing && error.abs() < 80.);
+        }
+    });
+    drop(app);
+    let mut app = Studio::new(4, Some(file.clone()), false).unwrap();
+    assert_eq!(app.library.rows[0].timing, saved);
+    app.restore_session();
+    settle(&mut app);
+    app.editor = Some((3, 120.));
+    click_label(&mut app, &ctx, "Lock beat grid");
+    click_label(&mut app, &ctx, "Undo last edit");
+    assert!(app.library.rows[0].grid_locked);
+    assert_eq!(app.library.rows[0].timing, saved);
+    click_label(&mut app, &ctx, "Lock beat grid");
+    click_label(&mut app, &ctx, "Undo last edit");
+    assert_eq!(app.library.rows[0].timing, original);
+    assert_eq!(fs::read(&source).unwrap(), wav);
+    drop(app);
+    let reopened = library::Library::open(Some(file)).unwrap();
+    assert_eq!(reopened.rows[0].timing, original);
+    assert!(reopened.rows[0].previous_timing.is_none());
+    fs::remove_dir_all(root).unwrap();
+}

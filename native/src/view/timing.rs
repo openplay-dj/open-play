@@ -1,11 +1,13 @@
+mod review;
 use super::{Channel, Snapshot, controls::*};
 use crate::{
     media::Track,
     studio::{Studio, timing::Timing},
 };
 use eframe::egui::*;
+pub(crate) use review::DriftCheck;
 
-pub fn ticks(p: &Painter, rect: Rect, s: &Channel, t: &Track, zoom: f64) {
+pub(super) fn ticks(p: &Painter, rect: Rect, s: &Channel, t: &Track, zoom: f64) {
     let Some(grid) = &s.grid else { return };
     let span = zoom * t.rate as f64 * s.rate * (1. + s.bend);
     if !span.is_finite() || span <= 0. {
@@ -46,7 +48,7 @@ pub fn ticks(p: &Painter, rect: Rect, s: &Channel, t: &Track, zoom: f64) {
     p.vline(rect.center().x, rect.y_range(), (2., Color32::WHITE));
 }
 
-pub fn controls(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &Snapshot, body: Rect) {
+pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &Snapshot, body: Rect) {
     let s = &snapshot.decks[d];
     let x = body.right();
     let y = body.top() + 2.;
@@ -126,4 +128,4 @@ pub fn controls(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &Snapshot, bo
 }
 
 mod editor;
-pub use editor::editor;
+pub(super) use editor::editor;

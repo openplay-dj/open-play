@@ -11,6 +11,9 @@ pub struct Tags {
     pub title: String,
     pub artist: String,
     pub album: String,
+    // A library note survives reanalysis and does not override embedded tags.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub comment: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     edits: Option<[String; 3]>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -34,15 +37,19 @@ impl Tags {
     pub fn with_edits_from(&self, previous: &Self) -> Self {
         Self {
             edits: previous.edits.clone(),
+            comment: previous.comment.clone(),
             ..self.clone()
         }
     }
+    pub fn valid_field(value: &str) -> bool {
+        value.chars().count() <= 512 && !value.contains(char::is_control)
+    }
     pub fn valid_edits(&self) -> bool {
-        self.edits.as_ref().is_none_or(|fields| {
-            fields
-                .iter()
-                .all(|v| v.chars().count() <= 512 && !v.contains(char::is_control))
-        })
+        Self::valid_field(&self.comment)
+            && self
+                .edits
+                .as_ref()
+                .is_none_or(|fields| fields.iter().all(|v| Self::valid_field(v)))
     }
 }
 

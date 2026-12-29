@@ -37,7 +37,7 @@ pub struct Row {
     pub cues: [Option<f64>; 8],
     #[serde(default)]
     pub loops: [Option<[f64; 2]>; 8],
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_timing: Option<crate::studio::timing::Timing>,
     #[serde(default)]
     pub grid_locked: bool,
@@ -95,6 +95,7 @@ impl Row {
             && self.seconds.is_finite()
             && self.seconds >= 0.
             && self.timing.valid()
+            && self.previous_timing.iter().all(|t| t.valid())
             && self
                 .cues
                 .iter()

@@ -6,7 +6,7 @@ use std::sync::Arc;
 struct Draft {
     row: usize,
     original: Arc<Row>,
-    values: [String; 3],
+    values: [String; 4],
     focus_title: bool,
 }
 
@@ -22,7 +22,7 @@ pub(super) fn open(ui: &Ui, app: &Studio, row: usize) {
     let draft = Draft {
         row,
         original: Arc::clone(original),
-        values: [tags.title(), tags.artist(), tags.album()].map(str::to_owned),
+        values: [tags.title(), tags.artist(), tags.album(), &tags.comment].map(str::to_owned),
         focus_title: true,
     };
     ui.ctx().data_mut(|d| d.insert_temp(id(), draft));
@@ -53,7 +53,10 @@ pub(super) fn dialog(ui: &mut Ui, app: &mut Studio) -> bool {
             .on_hover_text(draft.original.path.display().to_string());
         ui.small("Edits stay in your Open Play library. The music file stays unchanged.");
         ui.separator();
-        for (i, label) in ["Title", "Artist", "Album"].into_iter().enumerate() {
+        for (i, label) in ["Title", "Artist", "Album", "Comment"]
+            .into_iter()
+            .enumerate()
+        {
             let caption = ui.label(label);
             let input = ui
                 .add(
@@ -68,10 +71,16 @@ pub(super) fn dialog(ui: &mut Ui, app: &mut Studio) -> bool {
                 draft.focus_title = false;
             }
         }
+        if ui
+            .add_enabled(!draft.values[3].is_empty(), Button::new("Clear comment"))
+            .clicked()
+        {
+            draft.values[3].clear();
+        }
         let valid = draft
             .values
             .iter()
-            .all(|v| v.chars().count() <= 512 && !v.chars().any(char::is_control));
+            .all(|v| crate::media::tags::Tags::valid_field(v));
         if stale {
             ui.colored_label(GOLD, "This track changed. Cancel and reopen its details.");
         } else if !valid {
@@ -87,7 +96,10 @@ pub(super) fn dialog(ui: &mut Ui, app: &mut Studio) -> bool {
                 .clicked()
             {
                 let t = &draft.original.tags;
-                draft.values = [t.title.clone(), t.artist.clone(), t.album.clone()];
+                let [title, artist, album, _] = &mut draft.values;
+                title.clone_from(&t.title);
+                artist.clone_from(&t.artist);
+                album.clone_from(&t.album);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let save = ui
@@ -110,8 +122,9 @@ pub(super) fn dialog(ui: &mut Ui, app: &mut Studio) -> bool {
         });
         if save {
             let row = app.library.edit_row(draft.row);
-            row.tags
-                .set_edits(draft.values.map(|v| v.trim().to_owned()));
+            let [title, artist, album, comment] = draft.values.map(|v| v.trim().to_owned());
+            row.tags.set_edits([title, artist, album]);
+            row.tags.comment = comment;
             if row.tags != draft.original.tags {
                 app.mark_dirty();
             }

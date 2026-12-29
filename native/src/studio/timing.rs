@@ -90,31 +90,30 @@ impl Studio {
     pub fn undo_grid(&mut self, d: usize) {
         if let Some(i) = self.timing_row(d)
             && let Some(previous) = self.library.rows[i].previous_timing.clone()
-            && self.update_grid(d, previous)
         {
-            self.library.edit_row(i).previous_timing = None;
+            self.update_grid(d, previous, true);
         }
     }
 
     pub fn change_grid(&mut self, d: usize, timing: Timing) {
-        self.update_grid(d, timing);
+        self.update_grid(d, timing, false);
     }
 
-    fn update_grid(&mut self, d: usize, timing: Timing) -> bool {
+    fn update_grid(&mut self, d: usize, timing: Timing, undo: bool) {
         let Some(i) = self.timing_row(d) else {
             self.message = "Reload the relinked track before editing its grid.".into();
-            return false;
+            return;
         };
         if self.library.rows[i].grid_locked {
             self.message = "Unlock this beat grid before editing.".into();
-            return false;
+            return;
         }
         if !timing.valid() {
             self.message = "Check BPM, anchor or grid offset.".into();
-            return false;
+            return;
         }
         if self.library.rows[i].timing == timing {
-            return false;
+            return;
         }
         let tracks = self
             .audio
@@ -136,7 +135,7 @@ impl Studio {
             })
         {
             self.message = "Keep warp markers inside every loaded copy of this track.".into();
-            return false;
+            return;
         }
         self.audio.edit(|e| {
             for (idx, grid) in grids.into_iter().enumerate() {
@@ -158,7 +157,8 @@ impl Studio {
         });
         let row = self.library.edit_row(i);
         let bpm_changed = row.timing.fixed.or(row.bpm) != timing.fixed.or(row.bpm);
-        row.previous_timing = Some(std::mem::replace(&mut row.timing, timing));
+        let previous = std::mem::replace(&mut row.timing, timing);
+        row.previous_timing = (!undo).then_some(previous);
         self.message.clear();
         if bpm_changed {
             self.mark_row(i, false);
@@ -166,7 +166,6 @@ impl Studio {
             self.mark_settings_dirty();
         }
         self.save();
-        true
     }
 }
 

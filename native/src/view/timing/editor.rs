@@ -1,17 +1,20 @@
 use super::*;
 
-pub fn editor(ctx: &Context, app: &mut Studio, s: &Snapshot) {
+pub(in crate::view) fn editor(ctx: &Context, app: &mut Studio, s: &Snapshot) {
     let Some((d, mut bpm)) = app.editor else {
+        app.drift.clear();
         return;
     };
     let deck = &s.decks[d];
     let Some(t) = &deck.track else {
         app.editor = None;
+        app.drift.clear();
         return;
     };
     let Some(i) = app.timing_row(d) else {
         app.editor = None;
         app.message = "Reload the relinked track to edit its grid.".into();
+        app.drift.clear();
         return;
     };
     let timing = &app.library.rows[i].timing;
@@ -183,7 +186,18 @@ pub fn editor(ctx: &Context, app: &mut Studio, s: &Snapshot) {
                 }
             });
             ui.small("Affects all decks loaded with this file.");
+            if locked || deck.grid.is_none() {
+                app.drift.clear();
+            } else if let Some(grid) = &deck.grid {
+                ui.separator();
+                if let Some(draft) = app.drift.show(ui, d, app.deck_epoch[d], t, grid) {
+                    change = Some(draft);
+                }
+            }
         });
+    if !open || locked != app.library.rows[i].grid_locked || undo || change.is_some() || tap {
+        app.drift.clear();
+    }
     if locked != app.library.rows[i].grid_locked {
         app.set_grid_lock(i, locked);
     } else if tap && let Some(value) = app.tap_bpm(d, ctx.input(|i| i.time) * 1000.) {

@@ -1,9 +1,12 @@
 //! Beat coordinates are fractional and remain in decoded source frames at every playback rate.
+pub(crate) mod drift;
+mod proposal;
 #[path = "grid/pulse.rs"]
 mod pulse;
 #[cfg(test)]
 #[path = "grid/tests.rs"]
 mod tests;
+mod witness;
 
 #[derive(Clone, Debug)]
 struct Anchor {

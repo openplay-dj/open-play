@@ -16,7 +16,7 @@ pub(crate) mod scratch;
 pub(crate) mod slip;
 mod status;
 pub(crate) mod tempo;
-mod timing;
+pub(crate) mod timing;
 
 use crate::{media::Track, studio::Studio};
 use controls::*;
