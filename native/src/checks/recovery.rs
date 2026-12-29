@@ -1,7 +1,21 @@
 use super::*;
 use std::fs;
 
-fn settle(app: &mut Studio) {
+pub(super) fn fixture_wav() -> Vec<u8> {
+    let mut bytes = b"RIFF".to_vec();
+    bytes.extend((36 + 160_000u32).to_le_bytes());
+    bytes.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+    bytes.extend(8000u32.to_le_bytes());
+    bytes.extend(16000u32.to_le_bytes());
+    bytes.extend(b"\x02\0\x10\0data");
+    bytes.extend(160_000u32.to_le_bytes());
+    for i in 0..80_000 {
+        bytes.extend(if i % 4000 < 40 { 12000i16 } else { 50i16 }.to_le_bytes());
+    }
+    bytes
+}
+
+pub(super) fn settle(app: &mut Studio) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while app.busy() {
         app.tick();
@@ -35,16 +49,7 @@ fn moved_source_plays_to_end_and_restores_paused_with_cues() {
     let original = dir.join("source.wav");
     let moved = dir.join("moved.wav");
     let library = dir.join("library.json");
-    let mut bytes = b"RIFF".to_vec();
-    bytes.extend((36 + 160_000u32).to_le_bytes());
-    bytes.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
-    bytes.extend(8000u32.to_le_bytes());
-    bytes.extend(16000u32.to_le_bytes());
-    bytes.extend(b"\x02\0\x10\0data");
-    bytes.extend(160_000u32.to_le_bytes());
-    for i in 0..80_000 {
-        bytes.extend(if i % 4000 < 40 { 12000i16 } else { 50i16 }.to_le_bytes());
-    }
+    let bytes = fixture_wav();
     fs::write(&original, &bytes).unwrap();
     let mut app = Studio::new(4, Some(library.clone()), false).unwrap();
     app.import(vec![original.clone(); 4], true);

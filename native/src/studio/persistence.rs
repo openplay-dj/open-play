@@ -24,6 +24,7 @@ impl Studio {
             self.collect_save();
         }
         if self.save_error.is_none() && !self.busy() {
+            self.checkpoint(std::time::Instant::now());
             self.save();
         }
     }

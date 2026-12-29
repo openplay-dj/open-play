@@ -1,4 +1,5 @@
 pub(crate) mod cost;
+mod interruption;
 mod recovery;
 mod replacement;
 use super::*;

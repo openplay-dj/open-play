@@ -233,6 +233,8 @@ impl Studio {
             ctx.request_repaint_after(Duration::from_millis(16));
         } else if self.busy() || self.saving() {
             ctx.request_repaint_after(Duration::from_millis(35));
+        } else if self.loaded.iter().any(Option::is_some) {
+            ctx.request_repaint_after(crate::studio::session::CHECKPOINT_INTERVAL);
         }
     }
 }

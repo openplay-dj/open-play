@@ -1,14 +1,17 @@
 use super::Studio;
 use serde::{Deserialize, Serialize};
+use std::time::{Duration, Instant};
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Assignment {
     row: usize,
     seconds: f64,
 }
 
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Session {
     decks: [Option<Assignment>; 4],
@@ -20,6 +23,7 @@ pub(super) struct SessionLoad {
     loaded: [Option<usize>; 4],
     seeks: Session,
     unresolved: [bool; 4],
+    checked_at: Option<Instant>,
 }
 
 impl Studio {
@@ -32,9 +36,24 @@ impl Studio {
                 .all(|a| a.row < self.library.rows.len() && (0.0..=86400.).contains(&a.seconds))
     }
 
+    pub(super) fn checkpoint(&mut self, now: Instant) {
+        if self.temporary
+            || self.held.contains(&true)
+            || self
+                .session_load
+                .checked_at
+                .is_some_and(|t| now.saturating_duration_since(t) < CHECKPOINT_INTERVAL)
+        {
+            return;
+        }
+        self.session_load.checked_at = Some(now);
+        self.capture_session();
+    }
+
     // Call before stop_all clears pending requests on clean shutdown.
     pub fn capture_session(&mut self) {
         if std::thread::panicking()
+            || self.held.contains(&true)
             || self.loaded.iter().all(Option::is_none)
             || self.pending.iter().any(Option::is_some)
             || self.session_load.unresolved.contains(&true)
@@ -59,8 +78,11 @@ impl Studio {
                 _ => return,
             }
         }
-        self.library.session = saved;
-        self.mark_dirty();
+        if self.library.session != saved {
+            self.library.session = saved;
+            // Deck positions do not invalidate the filtered and sorted library.
+            self.dirty = true;
+        }
     }
 
     pub fn restore_session(&mut self) {
@@ -103,11 +125,13 @@ impl Studio {
 
     pub(super) fn session_unloaded(&mut self, deck: usize) {
         self.cancel_restore(deck);
+        self.session_load.checked_at = None;
         self.session_load.loaded[deck] = None;
         self.session_load.unresolved[deck] = false;
     }
 
     pub(super) fn session_loaded(&mut self, deck: usize, row: usize) {
+        self.session_load.checked_at = None;
         self.session_load.loaded[deck] = Some(row);
         self.session_load.unresolved[deck] = false;
     }
