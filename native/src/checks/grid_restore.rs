@@ -1,4 +1,6 @@
+mod octave;
 mod playhead;
+mod reloop;
 
 use super::*;
 use recovery::{click_label, fixture_wav, settle};

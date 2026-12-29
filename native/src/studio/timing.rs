@@ -1,3 +1,4 @@
+mod tempo;
 use super::{Arc, Studio, Track};
 use crate::grid::Grid;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,9 @@ pub struct Marker {
 #[serde(deny_unknown_fields)]
 pub struct Timing {
     pub fixed: Option<f64>,
+    // Scale the detected pulse, preserving its drift until the first manual marker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detected_scale: Option<f64>,
     pub anchor: f64,
     pub shift: f64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -27,6 +31,7 @@ impl Timing {
     pub(crate) fn from_sections(sections: &[(f64, f64)]) -> Self {
         Self {
             fixed: Some(sections[0].1),
+            detected_scale: None,
             anchor: sections[0].0,
             shift: 0.,
             markers: sections
@@ -38,6 +43,9 @@ impl Timing {
     }
     pub fn valid(&self) -> bool {
         self.fixed.is_none_or(|v| (30.0..=300.).contains(&v))
+            && self
+                .detected_scale
+                .is_none_or(|scale| self.fixed.is_none() && [0.25, 0.5, 2., 4.].contains(&scale))
             && (0.0..=86400.).contains(&self.anchor)
             && self.shift.abs() <= 60.
             && self.markers.len() <= MAX_MARKERS
@@ -73,6 +81,8 @@ impl Timing {
         let rate = track.rate as f64;
         let base = if let Some(bpm) = self.fixed {
             Arc::new(Grid::fixed(bpm, self.anchor * rate, track.rate)?)
+        } else if let Some(scale) = self.detected_scale {
+            Arc::new(track.grid.as_ref()?.scaled_pulse(scale)?)
         } else {
             track.grid.clone()?
         };
@@ -139,7 +149,7 @@ impl Studio {
         let row = &self.library.rows[i];
         // Shifting a grid or adding a later marker does not extend the
         // source interval used to estimate its base tempo.
-        let keep_window = edit == GridEdit::Adjust && row.timing.fixed == timing.fixed;
+        let keep_window = edit == GridEdit::Adjust;
         if row.timing == timing && !undo && (keep_window || row.tempo_window_seconds.is_none()) {
             return;
         }
@@ -156,12 +166,16 @@ impl Studio {
                 "Release scratch, Cue or Pitch Play on all copies before editing the grid.".into();
             return;
         };
-        let grids = std::array::from_fn::<_, 4, _>(|idx| {
+        let mut grids = std::array::from_fn::<_, 4, _>(|idx| {
             tracks[idx]
                 .as_ref()
                 .filter(|_| affected[idx])
                 .and_then(|track| timing.apply(track))
         });
+        if timing.detected_scale.is_some() && (0..4).any(|i| affected[i] && grids[i].is_none()) {
+            self.message = "Cannot scale this detected grid within 30–300 BPM.".into();
+            return;
+        }
         if let Some(last) = timing.markers.last()
             && (0..4).any(|idx| {
                 affected[idx]
@@ -174,17 +188,20 @@ impl Studio {
             self.message = "Keep warp markers inside every loaded copy of this track.".into();
             return;
         }
-        self.audio.edit(|e| {
-            for (idx, grid) in grids.into_iter().enumerate() {
-                if affected[idx] {
-                    e.decks[idx].end_roll();
-                    e.decks[idx].grid = grid;
+        if let Err(message) = self.audio.edit(|e| {
+            e.install_grids(affected, &mut grids)?;
+            for (i, changed) in affected.into_iter().enumerate() {
+                if changed {
+                    self.manual[i].refresh_span(&e.decks[i]);
                 }
             }
-            e.grids_changed(affected);
-        });
+            Ok::<_, &'static str>(())
+        }) {
+            self.message = message.into();
+            return;
+        }
         let row = self.library.edit_row(i);
-        let bpm_changed = row.timing.fixed.or(row.bpm) != timing.fixed.or(row.bpm);
+        let bpm_changed = row.timing.base_bpm(row.bpm) != timing.base_bpm(row.bpm);
         let previous = std::mem::replace(&mut row.timing, timing);
         let prior_window = row.tempo_window_seconds.take();
         if undo {

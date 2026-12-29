@@ -86,6 +86,10 @@ impl Row {
         }
     }
 
+    pub fn base_bpm(&self) -> Option<f64> {
+        self.timing.base_bpm(self.bpm)
+    }
+
     pub(super) fn marks_fit(&self, duration: f64) -> bool {
         self.cues.iter().flatten().all(|t| *t <= duration + 1e-6)
             && self.loops.iter().flatten().all(|r| r[1] <= duration + 1e-6)
@@ -130,8 +134,14 @@ impl Row {
                     && self.previous_timing.is_some()))
             && self.seconds.is_finite()
             && self.seconds >= 0.
-            && self.timing.valid()
-            && self.previous_timing.iter().all(|t| t.valid())
+            && std::iter::once(&self.timing)
+                .chain(&self.previous_timing)
+                .all(|t| {
+                    t.valid()
+                        && (t.detected_scale.is_none()
+                            || t.base_bpm(self.bpm)
+                                .is_some_and(|bpm| (30.0..=300.).contains(&bpm)))
+                })
             && self
                 .cues
                 .iter()

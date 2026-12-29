@@ -141,10 +141,15 @@ impl super::Studio {
             if next.fixed.is_none() {
                 next.anchor = origin.max(0.);
             }
+            next.detected_scale = None;
             next.fixed = Some(bpm);
         }
         if next != self.library.rows[row].timing {
-            self.adjust_grid(d, next.clone());
+            if next.fixed == self.library.rows[row].timing.fixed {
+                self.adjust_grid(d, next.clone());
+            } else {
+                self.change_grid(d, next.clone());
+            }
             if self.library.rows[row].timing != next {
                 return None;
             }

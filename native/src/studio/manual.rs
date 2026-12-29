@@ -12,6 +12,14 @@ fn span(deck: &Deck) -> Option<[f64; 2]> {
     Some([a / rate, b / rate])
 }
 
+impl Memory {
+    pub(super) fn refresh_span(&mut self, deck: &Deck) {
+        if let Some(active) = span(deck) {
+            self.last = Some(active);
+        }
+    }
+}
+
 impl Studio {
     pub(super) fn current_span(&self, d: usize) -> Option<[f64; 2]> {
         self.audio.edit(|e| span(&e.decks[d]))

@@ -55,13 +55,15 @@ impl Column {
         let (value, color): (Cow<'_, str>, _) = match self {
             Self::Track => return,
             Self::Bpm => (
-                row.timing
-                    .fixed
-                    .or(row.bpm)
+                row.base_bpm()
                     .map(|b| format!("{b:.2}"))
                     .unwrap_or_default()
                     .into(),
-                if row.timing.fixed.is_some() { ON } else { INK },
+                if row.timing.fixed.is_some() || row.timing.detected_scale.is_some() {
+                    ON
+                } else {
+                    INK
+                },
             ),
             Self::Key => (row.key.as_deref().unwrap_or_default().into(), INK),
             Self::Length if row.seconds > 0. => (time(row.seconds).into(), SUB),

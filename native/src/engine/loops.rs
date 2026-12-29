@@ -143,11 +143,16 @@ impl Deck {
         Ok(())
     }
 
-    pub(super) fn refresh_loop(&mut self, master: bool) {
+    pub(super) fn loop_after_grid_edit(
+        &self,
+        master: bool,
+    ) -> Result<Option<LoopRegion>, &'static str> {
         if let Some(domain) = self.slice_domain() {
-            self.region = self.slice_region(domain, master).ok();
+            self.slice_region(domain, master).map(Some)
         } else if let Some(beats) = self.region.and_then(|r| r.beats) {
-            self.region = self.loop_at(beats).ok();
+            self.loop_at(beats).map(Some)
+        } else {
+            Ok(self.region)
         }
     }
 

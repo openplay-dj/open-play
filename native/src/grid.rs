@@ -61,6 +61,19 @@ impl Grid {
         })
     }
 
+    pub(crate) fn scaled_pulse(&self, factor: f64) -> Option<Self> {
+        let mut next = self.clone();
+        next.bpm *= factor;
+        if !(30.0..=300.).contains(&next.bpm) {
+            return None;
+        }
+        for a in &mut next.anchors {
+            a.beat *= factor;
+            a.period /= factor;
+        }
+        Some(next)
+    }
+
     pub fn shifted(&self, delta_frames: f64) -> Self {
         let mut next = self.clone();
         let delta = bounded(delta_frames);

@@ -77,6 +77,10 @@ Each row is a port boundary. The linked modules are starting points. Unlisted ac
 
 [Marker placement](src/checks/grid_restore/playhead.rs) compares the nearest beat to the exact playhead across four copies of a shifted track, including a later marker and Undo. [Tempo bounds](src/grid/tests.rs) compare an impulse train at 190.476 BPM under 190 and 191 BPM limits. A supported slower pulse is eligible under the lower ceiling. Pulse selection alone cannot identify the intended musical downbeat.
 
+[Half and double](../prototype/panels.js#L528) change the base pulse after confirmation. The [native editor](src/view/timing/octave.rs) retains shifts and explicit markers even when the playhead is past a different tempo. Raw detections store a scale to keep their internal tempo changes. [Control and reload checks](src/checks/grid_restore/octave.rs) include cancel, lock, rollback, persistence and Undo. Older previews may reject a scaled detection.
+
+[Shared loop edits](src/engine/sync/grid_edit.rs) validate every affected loop before updating the group. A four-beat loop at 7.66 s cannot fit in a ten-second file after halving 120 BPM. The edit leaves the previous grid and Undo state intact. [Reloop](src/checks/grid_restore/reloop.rs) retains a successful resize across a seek without rewriting saved slots. Audible loop transitions remain open.
+
 ## Four-deck replacement and file selection
 
 [View](src/view.rs) releases the display snapshot before installing a replacement. [Buffer cleanup](src/studio/retirement.rs) stages the first displacement on each deck through the frame. Only the last owner needs a worker slot. A full cleanup queue can still cause local release.

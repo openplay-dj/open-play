@@ -87,6 +87,9 @@ pub(in crate::view) fn editor(
                     grid.local_bpm(deck.position),
                     timing.shift * 1000.
                 ));
+                if let Some(next) = octave::controls(ui, timing, t, app.deck_epoch[d]) {
+                    change = Some(next);
+                }
                 ui.horizontal(|ui| {
                     for (label, ms) in [
                         ("−10 ms", -10.),

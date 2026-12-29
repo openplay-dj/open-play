@@ -1,3 +1,4 @@
+mod octave;
 mod review;
 use super::{Channel, Snapshot, controls::*};
 use crate::{

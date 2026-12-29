@@ -196,7 +196,7 @@ impl Field {
             Self::Filename => Text(row.path.file_name().unwrap_or_default().to_string_lossy()),
             Self::Type => Text(row.path.extension().unwrap_or_default().to_string_lossy()),
             Self::Key => Text(row.key.as_deref().unwrap_or_default().into()),
-            Self::Bpm => Numeric(row.timing.fixed.or(row.bpm)),
+            Self::Bpm => Numeric(row.base_bpm()),
             Self::Plays => Numeric(Some(row.plays as f64)),
             Self::Rating => Numeric(row.tags.rating.map(f64::from)),
             Self::Length => Numeric((row.seconds > 0.).then_some(row.seconds)),

@@ -1,6 +1,7 @@
 use super::{Arc, Deck, Engine, Fade, Grid, Track};
 
 mod alignment;
+mod grid_edit;
 mod order;
 use alignment::Alignment;
 mod tempo;
@@ -172,12 +173,22 @@ impl Engine {
         }
     }
 
-    pub fn grids_changed(&mut self, affected: [bool; 4]) {
+    pub fn grids_changed(&mut self, affected: [bool; 4]) -> bool {
+        // Compute all four windows before changing a loop or handing off Sync.
+        let mut regions = [None; 4];
+        for (i, (deck, changed)) in self.decks.iter().zip(affected).enumerate() {
+            if changed {
+                let Ok(region) = deck.loop_after_grid_edit(self.master_deck == Some(i)) else {
+                    return false;
+                };
+                regions[i] = region;
+            }
+        }
         for (i, (deck, changed)) in self.decks.iter_mut().zip(affected).enumerate() {
             if !changed {
                 continue;
             }
-            deck.refresh_loop(self.master_deck == Some(i));
+            deck.region = regions[i];
             // A shared edit can remove every grid, leaving no master to refresh followers.
             if deck.synced && deck.grid.is_none() {
                 deck.leave();
@@ -186,6 +197,7 @@ impl Engine {
         }
         let master_changed = self.master_deck.is_some_and(|m| affected[m]);
         self.refresh(|i| master_changed || affected[i]);
+        true
     }
 
     pub fn transport_changed(&mut self) {

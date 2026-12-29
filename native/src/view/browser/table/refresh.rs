@@ -213,7 +213,7 @@ impl Column {
     pub(super) fn compare_rows(self, a: &Row, b: &Row, desc: bool) -> Ordering {
         use Column::*;
         match self {
-            Bpm => compare(a.timing.fixed.or(a.bpm), b.timing.fixed.or(b.bpm), desc),
+            Bpm => compare(a.base_bpm(), b.base_bpm(), desc),
             Length => compare(
                 (a.seconds > 0.).then_some(a.seconds),
                 (b.seconds > 0.).then_some(b.seconds),
