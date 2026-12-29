@@ -62,6 +62,7 @@ pub(super) struct Folders {
     worker: Option<Receiver<Result<Batch, String>>>,
     export: Option<export::Export>,
     history: Option<export::Export>,
+    recovery: Option<export::Export>,
 }
 
 impl Folders {
@@ -70,6 +71,7 @@ impl Folders {
             || !self.requests.is_empty()
             || self.export.is_some()
             || self.history.is_some()
+            || self.recovery.is_some()
     }
 }
 
@@ -239,5 +241,29 @@ impl Studio {
                 Err(error) => self.message = format!("Could not start import: {error}"),
             }
         }
+    }
+}
+
+impl Studio {
+    pub(crate) fn recovering_recording(&self) -> bool {
+        self.folders.recovery.is_some()
+    }
+
+    pub(crate) fn recover_recording(&mut self, path: PathBuf) -> Result<(), String> {
+        use crate::recording::{Status, recover};
+        if self.recovering_recording()
+            || matches!(
+                self.audio.record_status(),
+                Status::Recording { .. } | Status::Finishing
+            )
+        {
+            return Err("Finish recording or recovery before choosing another take.".into());
+        }
+        let folder = self.audio.recording_folder()?.to_owned();
+        self.folders.recovery = Some(export::Export::start("open-play-recovery", move || {
+            recover(&folder, &path)
+        })?);
+        self.message = "Recovering a separate WAV copy…".into();
+        Ok(())
     }
 }

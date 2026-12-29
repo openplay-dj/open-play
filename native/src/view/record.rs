@@ -25,6 +25,8 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, s: &Snapshot, rect: Rect) 
         .on_hover_text("Recording controls and file location");
     let mut start = false;
     let mut stop = false;
+    let mut recover = false;
+    let recovering = app.recovering_recording();
     Popup::menu(&response)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .width(310.)
@@ -34,7 +36,7 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, s: &Snapshot, rect: Rect) 
             ui.horizontal(|ui| {
                 start = ui
                     .add_enabled(
-                        !busy && !app.audio.failed(),
+                        !busy && !recovering && !app.audio.failed(),
                         Button::new("Start recording").min_size(vec2(136., 30.)),
                     )
                     .clicked();
@@ -85,6 +87,20 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, s: &Snapshot, rect: Rect) 
                     ui.colored_label(GOLD, error);
                 }
             }
+            ui.separator();
+            if recovering {
+                ui.label("Recovering a separate WAV copy…");
+            } else if ui
+                .add_enabled(
+                    !busy && !app.picker.pending(),
+                    Button::new("Recover interrupted WAV…"),
+                )
+                .on_hover_text("Save complete frames to a separate file beside the original take.")
+                .clicked()
+            {
+                recover = true;
+                ui.close();
+            }
             if app.audio.failed() {
                 ui.colored_label(GOLD, "Choose an output in the header before recording.");
             }
@@ -97,7 +113,9 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, s: &Snapshot, rect: Rect) 
         });
     }
     app.audio.record_input = input;
-    if stop {
+    if recover {
+        browser::picker::recover_recording(app, ui.ctx());
+    } else if stop {
         app.audio.stop_recording();
     } else if start && let Err(error) = app.audio.start_recording() {
         app.message = error;
@@ -207,3 +225,6 @@ fn recording_header_saves_one_muted_take_at_minimum_size() {
     std::fs::remove_file(saved).unwrap();
     std::fs::remove_dir(dir).unwrap();
 }
+
+#[cfg(test)]
+mod recovery;

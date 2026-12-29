@@ -8,7 +8,7 @@ use std::{
 };
 
 // Decimal 2 GB, including the header and both 24-bit channels.
-const PART_FRAMES: u64 = (2_000_000_000 - 44) / 6;
+pub(super) const PART_FRAMES: u64 = (2_000_000_000 - 44) / 6;
 
 pub(super) fn run(
     input: Consumer<Frame>,

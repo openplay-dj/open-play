@@ -3,6 +3,7 @@
 mod input;
 pub use input::{Input, Source};
 mod wav;
+pub(crate) use wav::recovery::recover;
 mod writer;
 use rtrb::{Producer, RingBuffer};
 use std::{
@@ -126,11 +127,13 @@ impl Recorder {
     pub fn set_folder(&mut self, path: PathBuf) {
         self.folder = Some(path);
     }
+    pub(crate) fn folder(&self) -> Result<&Path, String> {
+        self.folder
+            .as_deref()
+            .ok_or_else(|| "No home folder available for recording.".into())
+    }
     pub fn destination(&self) -> Result<PathBuf, String> {
-        let folder = self
-            .folder
-            .as_ref()
-            .ok_or("No home folder available for recording.")?;
+        let folder = self.folder()?;
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| "Check the system clock.")?

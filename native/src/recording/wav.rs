@@ -9,6 +9,18 @@ const FRAME_BYTES: usize = 6;
 const HEADER_BYTES: u64 = 44;
 pub(super) const MAX_FRAMES: u64 = (u32::MAX as u64 - (HEADER_BYTES - 8)) / FRAME_BYTES as u64;
 
+pub(crate) mod recovery;
+
+fn header(rate: u32, frames: u64) -> [u8; 44] {
+    let end = HEADER_BYTES + frames * FRAME_BYTES as u64;
+    let mut header = *b"RIFF____WAVEfmt \x10\0\0\0\x01\0\x02\0________\x06\0\x18\0data____";
+    header[4..8].copy_from_slice(&((end - 8) as u32).to_le_bytes());
+    header[24..28].copy_from_slice(&rate.to_le_bytes());
+    header[28..32].copy_from_slice(&(rate * FRAME_BYTES as u32).to_le_bytes());
+    header[40..44].copy_from_slice(&((end - HEADER_BYTES) as u32).to_le_bytes());
+    header
+}
+
 pub(super) struct Wave {
     file: File,
     rate: u32,
@@ -30,6 +42,8 @@ impl Wave {
             frames: 0,
             interrupted: false,
         };
+        // A temporary session can share the recordings folder with the main app.
+        wave.file.try_lock()?;
         wave.update_header()?;
         Ok(wave)
     }
@@ -79,11 +93,7 @@ impl Wave {
     }
 
     fn update_header(&mut self) -> io::Result<()> {
-        let mut header = *b"RIFF____WAVEfmt \x10\0\0\0\x01\0\x02\0________\x06\0\x18\0data____";
-        header[4..8].copy_from_slice(&((self.end() - 8) as u32).to_le_bytes());
-        header[24..28].copy_from_slice(&self.rate.to_le_bytes());
-        header[28..32].copy_from_slice(&(self.rate * FRAME_BYTES as u32).to_le_bytes());
-        header[40..44].copy_from_slice(&((self.end() - HEADER_BYTES) as u32).to_le_bytes());
+        let header = header(self.rate, self.frames);
         self.file.rewind()?;
         self.file.write_all(&header)?;
         self.file.flush()

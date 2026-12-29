@@ -67,6 +67,10 @@ impl Audio {
         self.recording.status()
     }
 
+    pub(crate) fn recording_folder(&self) -> Result<&std::path::Path, String> {
+        self.recording.folder()
+    }
+
     pub fn start_recording(&mut self) -> Result<(), String> {
         let path = self.recording.destination()?;
         self.start_recording_at(path)

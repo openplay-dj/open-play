@@ -92,7 +92,23 @@ pub(super) fn relink(app: &mut Studio, ctx: &Context, index: usize) {
     });
 }
 
+pub(crate) fn recover_recording(app: &mut Studio, ctx: &Context) {
+    let dir = match app.audio.recording_folder() {
+        Ok(folder) => folder.to_owned(),
+        Err(e) => {
+            app.message = e;
+            return;
+        }
+    };
+    request(app, ctx, Kind::RecoverRecording(dir), |app, _, path| {
+        if let Err(e) = app.recover_recording(path) {
+            app.message = e;
+        }
+    });
+}
+
 pub(super) enum Kind {
+    RecoverRecording(PathBuf),
     ImportFolder,
     Relink,
     ImportPlaylist,
@@ -108,6 +124,14 @@ impl Kind {
         let dialog = rfd::AsyncFileDialog::new();
         let file = match self {
             Self::ImportFolder | Self::LocateFolder => dialog.pick_folder().await,
+            Self::RecoverRecording(folder) => {
+                dialog
+                    .set_title("Recover an interrupted Open Play recording as a new WAV")
+                    .set_directory(folder)
+                    .add_filter("Stereo WAV", &["wav"])
+                    .pick_file()
+                    .await
+            }
             Self::Relink => music().pick_file().await,
             Self::ImportPlaylist => {
                 dialog

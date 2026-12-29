@@ -90,7 +90,11 @@ impl Studio {
     }
 
     pub(super) fn poll_exports(&mut self) {
-        for slot in [&mut self.folders.export, &mut self.folders.history] {
+        for slot in [
+            &mut self.folders.export,
+            &mut self.folders.history,
+            &mut self.folders.recovery,
+        ] {
             if slot.as_ref().is_some_and(Export::ready)
                 && let Some(export) = slot.take()
             {
