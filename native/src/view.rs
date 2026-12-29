@@ -5,6 +5,7 @@ mod header;
 mod mixer;
 mod performance;
 mod phase;
+mod quantize;
 pub(crate) mod roll;
 mod status;
 pub(crate) mod tempo;
@@ -28,6 +29,7 @@ struct Channel {
     sync_loss: Option<&'static str>,
     loop_beats: u8,
     manual: bool,
+    quantize: bool,
     loop_in: Option<f64>,
     region: Option<(f64, f64)>,
     leader: bool,
@@ -173,6 +175,7 @@ impl Studio {
                     sync_loss: d.sync_loss,
                     loop_beats: d.loop_beats,
                     manual: d.manual_loop(),
+                    quantize: d.quantize,
                     loop_in: d.pending_loop_in(),
                     region: d.loop_range(),
                     leader: e.master_deck == Some(i),

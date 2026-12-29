@@ -25,15 +25,16 @@ impl Deck {
 
     pub fn loop_in(&mut self) -> Result<(), String> {
         let rate = self.loop_rate()?;
-        self.validate_region(self.position, self.frames(), rate)?;
+        let start = self.mark_position();
+        self.validate_region(start, self.frames(), rate)?;
         self.region = None;
-        self.pending_in = Some(self.position);
+        self.pending_in = Some(start);
         Ok(())
     }
 
     pub fn loop_out(&mut self) -> Result<(), String> {
         let start = self.pending_in.ok_or("Set Loop In first.")?;
-        let region = self.validate_region(start, self.position, self.loop_rate()?)?;
+        let region = self.validate_region(start, self.mark_position(), self.loop_rate()?)?;
         self.activate_manual(region, start)
     }
 
@@ -177,6 +178,7 @@ mod tests {
         }
         e.decks[1].muted = true;
         e.sync(1).unwrap();
+        e.decks[0].quantize = false;
         e.decks[0].loop_in().unwrap();
         let mut out = [[0.; 2]; 101];
         e.render(&mut out, 8000);

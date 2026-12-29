@@ -51,6 +51,8 @@ impl Deck {
         }
         let retired = self.track.take();
         *self = Self {
+            quantize: self.quantize,
+            division: self.division,
             gain: self.gain,
             muted: self.muted,
             trim_db: self.trim_db,

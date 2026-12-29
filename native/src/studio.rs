@@ -88,11 +88,17 @@ impl Studio {
                 }
             })
             .map_err(|e| format!("Cannot start buffer cleanup: {e}"))?;
+        let audio = Audio::new(audible)?;
+        audio.edit(|e| {
+            for deck in &mut e.decks {
+                deck.division = library.division;
+            }
+        });
         Ok(Self {
             retire,
             unloaded: None,
             session_load: Default::default(),
-            audio: Audio::new(audible)?,
+            audio,
             audible,
             count,
             library,

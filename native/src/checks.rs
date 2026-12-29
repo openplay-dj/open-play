@@ -7,6 +7,7 @@ mod interruption;
 mod library_mix;
 mod ownership;
 mod preparation;
+mod quantize;
 mod recovery;
 mod replacement;
 mod tempo_controls;

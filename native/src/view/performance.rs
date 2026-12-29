@@ -11,6 +11,7 @@ pub(super) fn panel(ctx: &Context, app: &mut Studio, s: &Snapshot) {
                 .timing_row(d)
                 .map(|i| app.library.rows[i].cues)
                 .unwrap_or_default();
+            quantize::deck(ui, app, s, d);
             ui.label("Hot cues");
             Grid::new(("cues", d)).spacing(vec2(5., 5.)).show(ui, |ui| {
                 for (pad, cue) in cues.into_iter().enumerate() {
@@ -131,8 +132,11 @@ fn loops(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.;
         for (index, slot) in slots.into_iter().enumerate() {
-            let button =
-                Button::new((index + 1).to_string()).fill(if slot.is_some() { BLUE } else { CTRL });
+            let button = Button::new(format!("L{}", index + 1)).fill(if slot.is_some() {
+                BLUE
+            } else {
+                CTRL
+            });
             let tip = slot.map_or_else(
                 || "Save current loop".into(),
                 |[a, b]| format!("Recall {a:.3}–{b:.3} s · Shift-click to clear"),

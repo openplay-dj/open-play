@@ -41,7 +41,7 @@ impl Studio {
                 let deck = &e.decks[d];
                 let track = deck.track.as_ref()?;
                 (deck.position < track.samples.len() as f64)
-                    .then_some(deck.position / track.rate as f64)
+                    .then_some(deck.cue_position() / track.rate as f64)
             });
             if time.is_none() {
                 self.message = "Move inside the track to set a cue.".into();

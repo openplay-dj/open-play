@@ -2,6 +2,8 @@ mod loops;
 mod manual;
 mod mixer;
 mod performance;
+mod quantize;
+pub use quantize::Division;
 mod render;
 mod roll;
 mod sync;
@@ -54,6 +56,8 @@ pub struct Deck {
     pub grid: Option<Arc<Grid>>,
     pub synced: bool,
     pub sync_loss: Option<&'static str>,
+    pub quantize: bool,
+    pub division: Division,
     pub loop_beats: u8,
     region: Option<LoopRegion>,
     roll: roll::Roll,
@@ -82,6 +86,8 @@ impl Default for Deck {
             grid: None,
             synced: false,
             sync_loss: None,
+            quantize: true,
+            division: Division::default(),
             loop_beats: 4,
             region: None,
             roll: Default::default(),
@@ -180,7 +186,8 @@ impl Deck {
             self.pause();
             self.position = self.cue;
         } else if self.position != self.cue {
-            self.cue = self.position;
+            self.cue = self.cue_position();
+            self.position = self.cue;
         } else {
             self.audition = true;
             self.stopped = false;

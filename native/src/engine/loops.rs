@@ -73,12 +73,14 @@ impl Deck {
         // resize nor release should jump back to a previous phrase.
         let beats = f64::from(beats);
         let now = grid.beat_at(self.position);
-        let anchor = self.region.map_or_else(
-            || now.floor().max(grid.beat_at(0.)),
-            |r| grid.beat_at(r.start),
-        );
-        let first = anchor + ((now - anchor) / beats).floor() * beats;
-        let start = grid.frame_at(first).max(0.).min(self.position);
+        let start = if let Some(region) = self.region {
+            let anchor = grid.beat_at(region.start);
+            let first = anchor + ((now - anchor) / beats).floor().max(0.) * beats;
+            grid.frame_at(first).max(0.)
+        } else {
+            // Keep playing up to a future snapped IN without skipping the lead-in.
+            self.mark_position()
+        };
         let end = grid.frame_at(grid.beat_at(start) + beats);
         if end - start < 1. || end > self.frames() || end <= self.position {
             return Err("Choose a shorter loop or move earlier in the track.");

@@ -44,6 +44,8 @@ pub struct Library {
     version: u32,
     pub rows: Vec<Arc<Row>>,
     #[serde(default)]
+    pub division: crate::engine::Division,
+    #[serde(default)]
     pub session: crate::studio::session::Session,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     crates: Vec<Crate>,
@@ -58,6 +60,7 @@ impl Library {
         let mut library = Self {
             version: VERSION,
             rows: Vec::new(),
+            division: Default::default(),
             session: Default::default(),
             crates: Vec::new(),
             file: None,

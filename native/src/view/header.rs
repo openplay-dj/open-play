@@ -73,6 +73,9 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     {
         app.phase = !app.phase;
     }
+    if app.loaded.iter().any(Option::is_some) {
+        quantize::global(ui, app, s, r(x + 490., y + 8., 30., 28.));
+    }
     let state = if app.audio.failed() {
         "Output lost"
     } else if !app.audible {

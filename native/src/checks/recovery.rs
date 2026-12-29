@@ -70,7 +70,7 @@ fn moved_source_plays_to_end_and_restores_paused_with_cues() {
     click_label(&mut app, &ctx, "In");
     app.audio.edit(|e| e.decks[3].seek(0.4));
     click_label(&mut app, &ctx, "Out");
-    click_label(&mut app, &ctx, "8");
+    click_label(&mut app, &ctx, "L8");
     assert_eq!(app.library.rows[0].loops[7], Some([2., 4.]));
     click_label(&mut app, &ctx, "Exit loop");
     assert!(app.audio.edit(|e| e.decks[3].loop_range().is_none()));
@@ -125,7 +125,7 @@ fn moved_source_plays_to_end_and_restores_paused_with_cues() {
     assert_eq!(positions, [80000., 0., 0., 16000.]);
     assert_eq!(app.library.rows[0].timing.markers.len(), 1);
     app.pads = Some(2);
-    click_label(&mut app, &ctx, "8");
+    click_label(&mut app, &ctx, "L8");
     assert!(
         app.audio
             .edit(|e| !e.decks[2].playing && e.decks[2].loop_range() == Some((16000., 32000.)))
