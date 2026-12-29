@@ -6,7 +6,7 @@ struct Takes(PathBuf);
 
 impl Drop for Takes {
     fn drop(&mut self) {
-        for name in ["one.wav", "duplicate.wav", "two.wav"] {
+        for name in ["one.wav", "duplicate.wav", "two.wav", "mix.wav"] {
             let _ = fs::remove_file(self.0.join(name));
         }
         let _ = fs::remove_dir(&self.0);
@@ -76,6 +76,7 @@ fn record_master_mix_excludes_cue_and_keeps_rapid_commands_on_one_take() {
             match app.audio.record_status() {
                 Status::Saved {
                     path: saved,
+                    parts: 1,
                     frames,
                     warning,
                 } => {
@@ -110,4 +111,57 @@ fn record_master_mix_excludes_cue_and_keeps_rapid_commands_on_one_take() {
         );
     }
     assert_eq!(fs::read_dir(&takes.0).unwrap().count(), 2);
+}
+
+#[test]
+fn record_pre_master_preserves_mix_and_excludes_headphones_at_zero_output() {
+    use crate::recording::Source;
+    let dir = std::env::temp_dir().join(format!("openplay-premaster-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let takes = Takes(dir);
+    let path = takes.0.join("mix.wav");
+    let mut app = Studio::new(4, None, false).unwrap();
+    app.audio.record_input.source = Source::Mix;
+    app.audio.start_recording_at(path.clone()).unwrap();
+    let program = source(vec![[0.25, -0.5]; 4096]);
+    let listener = source(vec![[0.75, 0.75]; 4096]);
+    let (main, silent, phones, peak) = app.audio.edit(|e| {
+        e.master = 0.;
+        e.cue_mix = 0.;
+        e.crossfade = -1.;
+        e.decks[2].load(program);
+        e.decks[2].gain = 0.5;
+        e.decks[2].toggle();
+        e.decks[3].load(listener);
+        e.decks[3].headphone = true;
+        e.decks[3].toggle();
+        let mut output = [[0.; 2]; 512];
+        let mut phones = output;
+        e.render_with_cue(&mut output, &mut phones, 48000);
+        let silent = output.iter().all(|v| *v == [0.; 2]);
+        e.master = 1.;
+        e.render(&mut output, 48000);
+        let main = output[511];
+        let tap = e.recording.as_mut().unwrap();
+        let peak = tap.take_peak();
+        tap.trim(-6.0206);
+        e.render(&mut output, 48000);
+        e.decks[2].muted = true;
+        e.render(&mut output, 48000);
+        e.decks[2].pause();
+        e.decks[3].pause();
+        (main, silent, phones[511], peak)
+    });
+    app.audio.stop_recording();
+    drop(app);
+    assert!(silent);
+    assert_eq!(main, [0.125, -0.25]);
+    assert_eq!(phones, [0.75; 2]);
+    assert_eq!(peak, 0.25);
+    let recorded = media::decode(&path).unwrap();
+    let frames = recorded.samples.iter().position(|f| *f != [0.; 2]).unwrap();
+    let mix = &recorded.samples[frames..];
+    assert!(mix[..1024].iter().all(|f| *f == main));
+    assert!((mix[1535][0] - 0.0625).abs() < 1e-6);
+    assert!(mix[1792..].iter().all(|f| *f == [0.; 2]));
 }

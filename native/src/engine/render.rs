@@ -41,9 +41,17 @@ impl Engine {
         let sides = self.crossfader_levels();
         let mut elapsed = [0.; 256];
         self.transport_changed();
+        let pre_master = self.recording.as_ref().is_some_and(|tap| tap.pre_master());
+        let mut pre = [[0.; 2]; 256];
         let mut buffers = headphones.chunks_mut(elapsed.len());
         for chunk in output.chunks_mut(elapsed.len()) {
             let phones = buffers.next().unwrap_or_default();
+            let mix = if pre_master {
+                pre[..chunk.len()].fill([0.; 2]);
+                &mut pre[..chunk.len()]
+            } else {
+                &mut pre[..0]
+            };
             let count = self.beat_clock(&mut elapsed[..chunk.len()], sample_rate);
             for (index, deck) in self.decks.iter_mut().enumerate() {
                 if !deck.playing {
@@ -52,13 +60,19 @@ impl Engine {
                 deck.prepare_mixer(index, self.mixer, sides, level(self.master), sample_rate);
                 let linked = deck.synced || self.master_deck == Some(index);
                 deck.mix(
-                    chunk,
-                    phones,
+                    Buses {
+                        output: chunk,
+                        phones,
+                        mix,
+                    },
                     if linked { &elapsed[..count] } else { &[] },
                     sample_rate,
                     poles,
                     &mut self.peaks[index],
                 );
+            }
+            if pre_master && let Some(tap) = &mut self.recording {
+                tap.capture(mix, sample_rate);
             }
             self.transport_changed();
         }
@@ -70,7 +84,7 @@ impl Engine {
                 *sample = 0.;
             }
         }
-        if let Some(tap) = &mut self.recording {
+        if !pre_master && let Some(tap) = &mut self.recording {
             tap.capture(output, sample_rate);
         }
         self.monitor.finish(output, headphones);
@@ -124,11 +138,16 @@ impl Engine {
     }
 }
 
+struct Buses<'a> {
+    output: &'a mut [[f32; 2]],
+    phones: &'a mut [[f32; 2]],
+    mix: &'a mut [[f32; 2]],
+}
+
 impl Deck {
     fn mix(
         &mut self,
-        output: &mut [[f32; 2]],
-        phones: &mut [[f32; 2]],
+        buses: Buses<'_>,
         beats: &[f64],
         sample_rate: u32,
         poles: [f32; 2],
@@ -163,7 +182,7 @@ impl Deck {
             .as_ref()
             .filter(|_| self.synced && !self.audition)
             .map(|grid| (grid, grid.beat_at(self.position)));
-        for (i, frame) in output.iter_mut().enumerate() {
+        for (i, frame) in buses.output.iter_mut().enumerate() {
             if !super::reverse::available(self.reverse, self.position, len) {
                 break;
             }
@@ -187,8 +206,14 @@ impl Deck {
                 self.roll
                     .sample(input, &track.samples, self.grid.as_deref(), step, pitch);
             let audible = self.overlay.sample(audible, &track.samples, step, pitch);
-            self.mixer
-                .mix(audible, frame, phones.get_mut(i), poles, peak);
+            self.mixer.mix(
+                audible,
+                frame,
+                buses.phones.get_mut(i),
+                buses.mix.get_mut(i),
+                poles,
+                peak,
+            );
             let mut next = if self.reverse {
                 let pos = self.position - step;
                 region.map_or(pos, |r| r.wrap_back(pos))

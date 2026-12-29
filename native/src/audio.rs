@@ -28,6 +28,7 @@ pub struct Audio {
     status: Arc<Status>,
     worker: Option<JoinHandle<()>>,
     recording: crate::recording::Recorder,
+    pub record_input: crate::recording::Input,
     stream: Option<cpal::Stream>,
 }
 
@@ -54,6 +55,7 @@ impl Audio {
             status,
             worker: Some(worker),
             recording,
+            record_input: Default::default(),
             stream,
         })
     }
@@ -91,7 +93,8 @@ impl Audio {
         if self.failed() {
             return Err("Restore the audio output before recording.".into());
         }
-        if let Some(tap) = self.recording.start(path)? {
+        if let Some(mut tap) = self.recording.start(path)? {
+            tap.configure(self.record_input);
             self.edit(|e| e.recording = Some(tap));
         }
         Ok(())

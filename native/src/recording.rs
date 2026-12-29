@@ -1,5 +1,7 @@
 // The mix thread publishes frames only. The writer owns the file until
 // finalization, including on device loss, queue exhaustion and app shutdown.
+mod input;
+pub use input::{Input, Source};
 mod wav;
 mod writer;
 use rtrb::{Producer, RingBuffer};
@@ -32,6 +34,7 @@ pub enum Status<'a> {
     },
     Finishing,
     Saved {
+        parts: u32,
         path: &'a Path,
         frames: u64,
         warning: Option<&'a str>,
@@ -46,12 +49,17 @@ struct Progress {
 }
 
 pub struct Tap {
+    input: Input,
+    gain: f32,
+    target: f32,
+    remaining: u32,
+    peak: f32,
     out: Producer<Frame>,
     state: Arc<Progress>,
     rate: u32,
 }
 impl Tap {
-    pub fn capture(&mut self, frames: &[Frame], rate: u32) {
+    fn publish(&mut self, frames: &[Frame], rate: u32) {
         if self.state.end.load(Acquire) != LIVE {
             return;
         }
@@ -77,6 +85,7 @@ struct Session {
     path: PathBuf,
 }
 struct Saved {
+    parts: u32,
     frames: u64,
     warning: Option<String>,
     path: PathBuf,
@@ -126,6 +135,7 @@ impl Recorder {
         match &self.result {
             None => Status::Idle,
             Some(Ok(s)) => Status::Saved {
+                parts: s.parts,
                 path: &s.path,
                 frames: s.frames,
                 warning: s.warning.as_deref(),
@@ -154,7 +164,16 @@ impl Recorder {
             path,
         });
         self.result = None;
-        Ok(Some(Tap { state, out, rate }))
+        Ok(Some(Tap {
+            state,
+            out,
+            rate,
+            input: Input::default(),
+            gain: 1.,
+            target: 1.,
+            remaining: 0,
+            peak: 0.,
+        }))
     }
     // Called after the UI has removed the producer under the engine lock.
     pub fn stop(&self) {

@@ -40,7 +40,7 @@ impl Deck {
         let bus = if self.muted {
             0.
         } else {
-            master * self.route.side(index).map_or(1., |side| sides[side])
+            self.route.side(index).map_or(1., |side| sides[side])
         };
         self.mixer
             .filter
@@ -51,7 +51,7 @@ impl Deck {
         self.mixer.prepare(
             settings.upfader_gain(self.gain) * trim,
             self.eq,
-            bus,
+            [master * bus, bus],
             sample_rate,
         );
     }
@@ -63,14 +63,14 @@ pub(super) struct Mixer {
     pfl: super::monitor::Ramp<1>,
     low: [f32; 2],
     upper: [f32; 2],
-    current: [f32; 5],
-    target: [f32; 5],
+    current: [f32; 6],
+    target: [f32; 6],
     remaining: u32,
     ready: bool,
 }
 
 impl Mixer {
-    fn prepare(&mut self, gain: f32, eq: [f32; 3], bus: f32, sample_rate: u32) {
+    fn prepare(&mut self, gain: f32, eq: [f32; 3], bus: [f32; 2], sample_rate: u32) {
         let [low, mid, high] = eq.map(|db| {
             let db = if db.is_finite() {
                 db.clamp(-24., 12.)
@@ -79,7 +79,7 @@ impl Mixer {
             };
             10_f32.powf(db / 20.)
         });
-        let target = [gain, low, mid, high, bus];
+        let target = [gain, low, mid, high, bus[0], bus[1]];
         if !self.ready {
             self.current = target;
             self.target = target;
@@ -95,6 +95,7 @@ impl Mixer {
         input: [f32; 2],
         output: &mut [f32; 2],
         mut phones: Option<&mut [f32; 2]>,
+        mut mix: Option<&mut [f32; 2]>,
         pole: [f32; 2],
         peak: &mut f32,
     ) {
@@ -105,7 +106,7 @@ impl Mixer {
             }
             self.remaining -= 1;
         }
-        let [gain, low, mid, high, bus] = self.current;
+        let [gain, low, mid, high, bus, pre] = self.current;
         let [pfl] = self.pfl.next();
         let equalized = std::array::from_fn(|i| {
             let x = input[i];
@@ -121,6 +122,9 @@ impl Mixer {
             let y = gain * filtered;
             *peak = peak.max(y.abs());
             output[i] += bus * y;
+            if let Some(ref mut recording) = mix {
+                recording[i] += pre * y;
+            }
         }
     }
 }

@@ -30,9 +30,11 @@ Independent monitoring requires an explicit `--audio --cue-output` launch and a 
 
 ### Record a mix
 
-Open **REC** in the header and choose **Start recording**. The timer shows the captured duration. **Pause all** pauses playback and continues recording silence. Use **Stop recording** to finish, then open **Saved** to see the file path. Each take goes to a new stereo 24-bit WAV in `~/Music/Open Play/Recordings`. The recording includes Master level changes and excludes headphone-only audio. Muted preview can record with the physical outputs off.
+Open **REC** and choose a source before starting a take. **Master** is the default and follows the master output level. **Mix · pre-master** follows the EQ, filters, channel faders, mutes and crossfader while ignoring the master level. Both exclude headphone-only audio. To change the source, finish the current take first.
 
-At 48 kHz a minute takes about 17 MB. The writer stops at the WAV size limit (roughly four hours at that rate). If output drops or the disk falls behind, **Check file** shows the interruption and the location of any finalized audio. The writer refreshes the WAV header every second. This can leave an interrupted file readable up to a checkpoint. An abrupt shutdown can still lose audio.
+Choose **Start recording**. Use **Rec gain** to set recording level independently of the speakers. Watch the peak meter and lower the gain if it shows **CLIP**. Double-click the slider to reset. For a clipped Master signal, lower the upstream level too. **Pause all** continues recording silence. **Stop recording** finishes the take. Open **Saved** to see its location. Muted preview can record with physical output off.
+
+Each take goes to a new stereo 24-bit WAV in `~/Music/Open Play/Recordings`. At 48 kHz a minute takes about 17 MB. Files split at 2 GB (about 1 h 56 min at 48 kHz), continuing with ` - 002.wav`, ` - 003.wav` and so on. The recorder stops at a filename collision. **Check file** shows interruptions and the location of finalized audio. Header checkpoints every second can leave interrupted recordings readable. An abrupt shutdown can still lose audio.
 
 ## Mix
 

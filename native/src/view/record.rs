@@ -1,7 +1,8 @@
 use super::*;
-use crate::recording::Status;
+use crate::recording::{Source, Status};
 
 pub(super) fn controls(ui: &mut Ui, app: &mut Studio, s: &Snapshot, rect: Rect) {
+    let mut input = app.audio.record_input;
     let status = app.audio.record_status();
     let (title, color) = match status {
         Status::Idle => ("REC".into(), INK),
@@ -21,14 +22,14 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, s: &Snapshot, rect: Rect) 
         ui.ctx().request_repaint_after(Duration::from_millis(125));
     }
     let response = button(ui, rect, "record", &title, color, CTRL)
-        .on_hover_text("Record the master mix · show controls and file location");
+        .on_hover_text("Recording controls and file location");
     let mut start = false;
     let mut stop = false;
     Popup::menu(&response)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .width(310.)
         .show(|ui| {
-            ui.strong("Record master mix");
+            ui.strong("Record stereo WAV");
             // Keep separate, stable targets when a fast stop finishes between clicks.
             ui.horizontal(|ui| {
                 start = ui
@@ -45,10 +46,11 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, s: &Snapshot, rect: Rect) 
                     .clicked();
             });
             ui.separator();
+            recording_input(ui, app, &mut input, busy, active);
             match status {
                 Status::Idle => {
                     ui.label("Stereo WAV · ~/Music/Open Play/Recordings");
-                    ui.small("Records the master signal only. Headphone cues stay private.");
+                    ui.small("Automatically starts a new file at 2 GB.");
                 }
                 Status::Recording { path, .. } => {
                     if !s.decks.iter().any(|deck| deck.playing) {
@@ -56,7 +58,7 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, s: &Snapshot, rect: Rect) 
                     } else if !app.audible {
                         ui.label("Recording the mix with device output muted");
                     } else {
-                        ui.label("Recording master mix");
+                        ui.label("Recording stereo mix");
                     }
                     ui.label(path.display().to_string());
                 }
@@ -66,12 +68,16 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, s: &Snapshot, rect: Rect) 
                 Status::Saved {
                     path,
                     frames,
+                    parts,
                     warning,
                 } => {
                     if let Some(warning) = warning {
                         ui.colored_label(GOLD, warning);
                     } else {
                         ui.label(format!("Saved {frames} stereo frames"));
+                    }
+                    if parts > 1 {
+                        ui.label(format!("{parts} WAV files starting at"));
                     }
                     ui.label(path.display().to_string());
                 }
@@ -83,6 +89,14 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, s: &Snapshot, rect: Rect) 
                 ui.colored_label(GOLD, "Output lost. Restart Open Play before recording.");
             }
         });
+    if input.db != app.audio.record_input.db && active {
+        app.audio.edit(|e| {
+            if let Some(tap) = &mut e.recording {
+                tap.trim(input.db)
+            }
+        });
+    }
+    app.audio.record_input = input;
     if stop {
         app.audio.stop_recording();
     } else if start && let Err(error) = app.audio.start_recording() {
@@ -90,6 +104,55 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, s: &Snapshot, rect: Rect) 
     }
     if start || stop {
         ui.ctx().request_repaint();
+    }
+}
+
+fn recording_input(
+    ui: &mut Ui,
+    app: &Studio,
+    input: &mut crate::recording::Input,
+    busy: bool,
+    active: bool,
+) {
+    ui.add_enabled_ui(!busy, |ui| {
+        ui.horizontal(|ui| {
+            ui.label("Source");
+            ui.selectable_value(&mut input.source, Source::Master, "Master");
+            ui.selectable_value(&mut input.source, Source::Mix, "Mix · pre-master");
+        });
+    });
+    ui.small(match input.source {
+        Source::Master => "Follows the master level. Headphone cues stay private.",
+        Source::Mix => {
+            "Follows channel faders and crossfader. Ignores master level and headphone cues."
+        }
+    });
+    let gain = ui.add(
+        Slider::new(&mut input.db, -24.0..=12.0)
+            .step_by(0.5)
+            .text("Rec gain")
+            .suffix(" dB"),
+    );
+    if gain.double_clicked() {
+        input.db = 0.;
+    }
+    if active {
+        let peak = app
+            .audio
+            .edit(|e| e.recording.as_mut().map_or(0., |tap| tap.take_peak()));
+        let db = 20. * peak.max(0.001).log10();
+        let text = if peak >= 1. {
+            format!("CLIP  {db:+.1} dBFS")
+        } else if peak < 0.001 {
+            "Silent".into()
+        } else {
+            format!("{db:.1} dBFS")
+        };
+        ui.add(
+            ProgressBar::new(((db + 60.) / 60.).clamp(0., 1.))
+                .fill(if peak >= 1. { GOLD } else { BLUE })
+                .text(text),
+        );
     }
 }
 
@@ -146,7 +209,7 @@ fn recording_header_saves_one_muted_take_at_minimum_size() {
             );
         }
     };
-    for name in ["REC", "Start recording"] {
+    for name in ["REC", "Mix · pre-master", "Start recording"] {
         let pos = find(&mut app, name);
         click(&mut app, pos);
     }
@@ -155,6 +218,7 @@ fn recording_header_saves_one_muted_take_at_minimum_size() {
         "{}",
         app.message
     );
+    assert_eq!(app.audio.record_input.source, Source::Mix);
     app.audio.edit(|e| e.render(&mut [[0.; 2]; 256], 48000));
     let stop = find(&mut app, "Stop recording");
     click(&mut app, stop);
@@ -166,6 +230,7 @@ fn recording_header_saves_one_muted_take_at_minimum_size() {
                 path,
                 frames,
                 warning: None,
+                parts: 1,
             } => {
                 assert!(frames >= 256);
                 assert_eq!(path.parent(), Some(dir.as_path()));
