@@ -1,3 +1,4 @@
+mod refresh;
 use super::*;
 use crate::library::{Library, Row};
 use std::{borrow::Cow, cmp::Ordering, sync::Arc};
@@ -22,13 +23,14 @@ struct Query {
 pub(super) struct Results {
     query: Query,
     rows: Rows,
+    order: Option<Arc<std::collections::HashMap<usize, usize>>>,
 }
 
 // The default view follows append-only library indices, even while a batch grows.
 #[derive(Clone)]
 pub(super) enum Rows {
     All(usize),
-    Ordered(Arc<[usize]>),
+    Ordered(Arc<Vec<usize>>),
 }
 
 impl Rows {
@@ -108,16 +110,10 @@ impl Query {
             return ids;
         };
         let track = |&i: &usize| track_name(&rows[i]).to_lowercase();
-        let bpm = |i: usize| rows[i].timing.fixed.or(rows[i].bpm);
-        let length = |i: usize| (rows[i].seconds > 0.).then_some(rows[i].seconds);
         match column {
             Column::Track if descending => ids.sort_by_cached_key(|i| std::cmp::Reverse(track(i))),
             Column::Track => ids.sort_by_cached_key(track),
-            Column::Bpm => ids.sort_by(|&a, &b| compare(bpm(a), bpm(b), descending)),
-            Column::Length => ids.sort_by(|&a, &b| compare(length(a), length(b), descending)),
-            Column::Key => ids.sort_by(|&a, &b| {
-                compare(rows[a].key.as_deref(), rows[b].key.as_deref(), descending)
-            }),
+            other => ids.sort_by(|&a, &b| other.compare_rows(&rows[a], &rows[b], descending)),
         }
         ids
     }
@@ -200,21 +196,14 @@ pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, scope: Option<usize>
         search: app.search.trim().to_lowercase(),
         sort,
     };
-    if let Some(last) = stored
+    if let Some(last) = &stored
         && last.query == query
     {
-        return last.rows;
+        return last.rows.clone();
     }
-    let rows = query.rows(&app.library);
-    ui.data_mut(|data| {
-        data.insert_temp(
-            id,
-            Results {
-                query,
-                rows: rows.clone(),
-            },
-        )
-    });
+    let updated = query.resolve(&app.library, stored, app.changed_row);
+    let rows = updated.rows.clone();
+    ui.data_mut(|data| data.insert_temp(id, updated));
     rows
 }
 
@@ -296,3 +285,6 @@ fn unfiltered_batches_use_only_the_current_count() {
     .rows(&library);
     assert_eq!(sorted.row(1), 2);
 }
+
+#[cfg(test)]
+mod tests;

@@ -4,14 +4,30 @@ use std::thread::{self, JoinHandle};
 pub(super) type Writer = JoinHandle<Result<(), String>>;
 
 impl Studio {
-    pub fn mark_dirty(&mut self) {
+    // A cue, saved loop or preference changes the file, but no browser sort key.
+    pub fn mark_settings_dirty(&mut self) {
         self.dirty = true;
+    }
+
+    pub fn mark_dirty(&mut self) {
+        self.mark_settings_dirty();
         self.generation = self.generation.wrapping_add(1);
     }
 
     pub(super) fn mark_batch(&mut self) {
         self.batch_dirty = true;
         self.generation = self.generation.wrapping_add(1);
+    }
+
+    // Only the most recent change is retained. A skipped generation forces
+    // a full query, including when a crate edit intervenes during an import.
+    pub(super) fn mark_row(&mut self, row: usize, batch: bool) {
+        if batch {
+            self.mark_batch();
+        } else {
+            self.mark_dirty();
+        }
+        self.changed_row = Some((self.generation, row));
     }
 
     fn collect_save(&mut self) {

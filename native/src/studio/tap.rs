@@ -95,7 +95,7 @@ impl super::Studio {
             }
         }
         self.library.edit_row(row).grid_locked = locked;
-        self.mark_dirty();
+        self.mark_settings_dirty();
         self.save();
     }
 

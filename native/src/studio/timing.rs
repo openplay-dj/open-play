@@ -157,9 +157,14 @@ impl Studio {
             }
         });
         let row = self.library.edit_row(i);
+        let bpm_changed = row.timing.fixed.or(row.bpm) != timing.fixed.or(row.bpm);
         row.previous_timing = Some(std::mem::replace(&mut row.timing, timing));
         self.message.clear();
-        self.mark_dirty();
+        if bpm_changed {
+            self.mark_row(i, false);
+        } else {
+            self.mark_settings_dirty();
+        }
         self.save();
         true
     }

@@ -62,7 +62,7 @@ pub(super) fn deck(ui: &mut Ui, app: &mut Studio, s: &Snapshot, d: usize) {
                 }
             });
             app.library.division = value;
-            app.mark_dirty();
+            app.mark_settings_dirty();
         }
     });
 }

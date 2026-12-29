@@ -21,7 +21,7 @@ impl Studio {
         let count = self.library.rows.len();
         let row = self.library.add(path);
         if row == count {
-            self.mark_batch();
+            self.mark_row(row, true);
         }
         if self.library.rows[row].overview.is_empty()
             && self.job.as_ref().is_none_or(|j| j.index != row)
@@ -251,11 +251,7 @@ impl Studio {
             row.key = track.key.clone();
             row.tags = track.tags.clone();
             row.bpm = bpm;
-            if job.relink {
-                self.mark_dirty();
-            } else {
-                self.mark_batch();
-            }
+            self.mark_row(i, !job.relink);
         }
         let grid = self.library.rows[i].timing.apply(track);
         self.failed.remove(&i);

@@ -59,7 +59,7 @@ impl Studio {
             *slot = time;
         }
         self.message.clear();
-        self.mark_dirty();
+        self.mark_settings_dirty();
     }
 
     pub fn unload(&mut self, d: usize) {
@@ -127,7 +127,7 @@ impl Studio {
             };
             *slot = Some(range);
         }
-        self.mark_dirty();
+        self.mark_settings_dirty();
         self.message.clear();
     }
 }
