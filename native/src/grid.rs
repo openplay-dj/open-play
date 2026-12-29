@@ -1,4 +1,5 @@
 //! Beat coordinates are fractional and remain in decoded source frames at every playback rate.
+mod attack;
 pub(crate) mod drift;
 mod proposal;
 #[path = "grid/pulse.rs"]
@@ -7,6 +8,13 @@ mod pulse;
 #[path = "grid/tests.rs"]
 mod tests;
 mod witness;
+
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub enum Phase {
+    #[default]
+    Legacy,
+    BassAttack,
+}
 
 #[derive(Clone, Debug)]
 struct Anchor {
@@ -123,8 +131,13 @@ impl Grid {
     }
 }
 
-/// Fit the entire track off the audio thread. Unreliable regions add no timing anchors.
+#[cfg(test)]
 pub fn analyze(samples: &[[f32; 2]], rate: u32) -> Option<Grid> {
+    analyze_with(samples, rate, Phase::BassAttack)
+}
+
+/// Fit the entire track off the audio thread. Unreliable regions add no timing anchors.
+pub fn analyze_with(samples: &[[f32; 2]], rate: u32, detector: Phase) -> Option<Grid> {
     if !(8000..=384000).contains(&rate) || samples.len() < 6 * rate as usize {
         return None;
     }
@@ -132,21 +145,36 @@ pub fn analyze(samples: &[[f32; 2]], rate: u32) -> Option<Grid> {
     let hz = rate as f64 / hop as f64;
     let (flux, broadband) = pulse::envelope(samples, rate, hop)?;
     let (period, confidence) = pulse::period(&broadband, hz)?;
+    let (events, block, period) = match detector {
+        Phase::Legacy => (None, hop, period),
+        Phase::BassAttack => {
+            let (mut attacks, block) = attack::envelope(samples, rate);
+            let scaled = period * hop as f64 / block as f64;
+            attack::select(&mut attacks, rate as f64 / block as f64, scaled);
+            (Some(attacks), block, scaled)
+        }
+    };
+    let phase_flux = events.as_ref().unwrap_or(&flux);
     let width = (24. * period).round() as usize;
     let mut fits = vec![];
-    for (i, section) in flux.chunks(width).enumerate() {
+    for (i, section) in phase_flux.chunks(width).enumerate() {
         let Some((center, local)) = pulse::fit(section, period) else {
             continue;
         };
-        let frame = (center + (i * width) as f64) * hop as f64;
-        let local = local * hop as f64;
+        let start = i * width;
+        let mut frame = (center + start as f64) * block as f64;
+        if events.is_some() {
+            frame += attack::refine(section, start, center, local, block, &flux, hop);
+        }
+        let local = local * block as f64;
         fits.push((frame, local));
     }
-    if fits.is_empty() || (confidence < 0.28 && fits.len() < flux.len().div_ceil(width).div_ceil(2))
+    if fits.is_empty()
+        || (confidence < 0.28 && fits.len() < phase_flux.len().div_ceil(width).div_ceil(2))
     {
         return None;
     }
-    let typical = period * hop as f64;
+    let typical = period * block as f64;
     // Select an attack supported by other sections. Intros sometimes emphasize
     // a different subdivision from the body of the recording.
     let mut votes = [0.; 64];

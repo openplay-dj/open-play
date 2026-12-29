@@ -138,10 +138,11 @@ impl Studio {
     fn begin(&mut self, index: usize, path: PathBuf, relink: bool) {
         let (tx, result) = mpsc::sync_channel(1);
         let input = path.clone();
+        let phase = self.library.rows[index].phase;
         std::thread::spawn(move || {
             // Fingerprint on the decoder thread, before any row or deck can change.
             // Native targets use little-endian stereo f32. Ignore file tags and paths.
-            let _ = tx.send(media::decode(&input).map(|track| {
+            let _ = tx.send(media::decode_with(&input, phase).map(|track| {
                 use sha2::{Digest, Sha256};
                 let mut hash = Sha256::new();
                 hash.update(track.rate.to_le_bytes());

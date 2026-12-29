@@ -11,10 +11,11 @@ pub enum Column {
     Album,
     Plays,
     Type,
+    Rating,
 }
 
 impl Column {
-    pub const OPTIONAL: [Self; 7] = [
+    pub const OPTIONAL: [Self; 8] = [
         Self::Bpm,
         Self::Key,
         Self::Length,
@@ -22,6 +23,7 @@ impl Column {
         Self::Album,
         Self::Plays,
         Self::Type,
+        Self::Rating,
     ];
 }
 

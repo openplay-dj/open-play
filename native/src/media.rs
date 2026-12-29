@@ -28,7 +28,12 @@ const MAX_FRAMES: usize =
     (256 * 1024 * 1024 - BINS * size_of::<[f32; 3]>()) / size_of::<[f32; 2]>();
 const TOO_LARGE: &str = "This track exceeds the 256 MiB decoded audio limit.";
 
+#[cfg(test)]
 pub fn decode(path: &Path) -> Result<Track, String> {
+    decode_with(path, crate::grid::Phase::BassAttack)
+}
+
+pub fn decode_with(path: &Path, phase: crate::grid::Phase) -> Result<Track, String> {
     if !path.metadata().map_err(|e| e.to_string())?.is_file() {
         return Err("Choose a local audio file.".into());
     }
@@ -38,11 +43,11 @@ pub fn decode(path: &Path) -> Result<Track, String> {
         hint.with_extension(ext);
     }
     // Invalid container fields can trigger assertions inside the codec library.
-    std::panic::catch_unwind(|| read_track(file, hint))
+    std::panic::catch_unwind(|| read_track(file, hint, phase))
         .map_err(|_| "Invalid or damaged audio file.".to_string())?
 }
 
-fn read_track(file: File, hint: Hint) -> Result<Track, String> {
+fn read_track(file: File, hint: Hint, phase: crate::grid::Phase) -> Result<Track, String> {
     let source = MediaSourceStream::new(Box::new(file), Default::default());
     let options = FormatOptions {
         enable_gapless: true,
@@ -96,7 +101,7 @@ fn read_track(file: File, hint: Hint) -> Result<Track, String> {
     Ok(Track {
         tags,
         key: crate::key::estimate(&pcm.samples, rate),
-        grid: crate::grid::analyze(&pcm.samples, rate).map(std::sync::Arc::new),
+        grid: crate::grid::analyze_with(&pcm.samples, rate, phase).map(std::sync::Arc::new),
         detail: crate::wave::Detail::new(&pcm.samples, rate),
         samples: pcm.samples,
         rate,

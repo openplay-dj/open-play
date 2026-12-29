@@ -149,6 +149,9 @@ pub(super) fn row(
         }
         ui.label(name.as_ref());
         ui.label(format!("Plays · {}", t.plays));
+        if let Some(stars) = t.tags.rating {
+            ui.label(format!("Rating · {stars}/5"));
+        }
         for field in [t.tags.artist(), t.tags.album()] {
             if !field.is_empty() {
                 ui.label(field);

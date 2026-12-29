@@ -7,6 +7,7 @@ struct Draft {
     row: usize,
     original: Arc<Row>,
     values: [String; 4],
+    rating: Option<u8>,
     focus_title: bool,
 }
 
@@ -23,6 +24,7 @@ pub(super) fn open(ui: &Ui, app: &Studio, row: usize) {
         row,
         original: Arc::clone(original),
         values: [tags.title(), tags.artist(), tags.album(), &tags.comment].map(str::to_owned),
+        rating: tags.rating,
         focus_title: true,
     };
     ui.ctx().data_mut(|d| d.insert_temp(id(), draft));
@@ -77,6 +79,13 @@ pub(super) fn dialog(ui: &mut Ui, app: &mut Studio) -> bool {
         {
             draft.values[3].clear();
         }
+        ui.horizontal(|ui| {
+            ui.label("Rating");
+            ui.selectable_value(&mut draft.rating, None, "Unrated");
+            for stars in 1..=5 {
+                ui.selectable_value(&mut draft.rating, Some(stars), format!("{stars}/5"));
+            }
+        });
         let valid = draft
             .values
             .iter()
@@ -125,6 +134,7 @@ pub(super) fn dialog(ui: &mut Ui, app: &mut Studio) -> bool {
             let [title, artist, album, comment] = draft.values.map(|v| v.trim().to_owned());
             row.tags.set_edits([title, artist, album]);
             row.tags.comment = comment;
+            row.tags.rating = draft.rating;
             if row.tags != draft.original.tags {
                 app.mark_dirty();
             }

@@ -238,7 +238,8 @@ pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, browse: &crates::Bro
             Some((c, desc)) if c == col => (format!("{name} {}", if desc { "↓" } else { "↑" }), ON),
             _ => (name.to_string(), SUB),
         };
-        text(ui, pos2(left, y), Align2::LEFT_CENTER, caption, 11., color);
+        let font = if layout.tight { 10. } else { 11. };
+        text(ui, pos2(left, y), Align2::LEFT_CENTER, caption, font, color);
     }
     let query = Query {
         generation: app.generation,

@@ -15,6 +15,8 @@ pub struct Tags {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub comment: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub rating: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     edits: Option<[String; 3]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cover: Option<super::artwork::Cover>,
@@ -38,6 +40,7 @@ impl Tags {
         Self {
             edits: previous.edits.clone(),
             comment: previous.comment.clone(),
+            rating: previous.rating,
             ..self.clone()
         }
     }
@@ -46,6 +49,7 @@ impl Tags {
     }
     pub fn valid_edits(&self) -> bool {
         Self::valid_field(&self.comment)
+            && self.rating.is_none_or(|stars| (1..=5).contains(&stars))
             && self
                 .edits
                 .as_ref()

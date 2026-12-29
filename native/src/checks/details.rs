@@ -2,7 +2,7 @@ use super::*;
 use recovery::{click_label, fixture_wav, settle};
 use std::fs;
 
-fn open(app: &mut Studio, ctx: &Context, title: &str) {
+pub(super) fn open(app: &mut Studio, ctx: &Context, title: &str) {
     frame(app, ctx, vec![]);
     let from = text_position(app, ctx, title);
     for pressed in [true, false] {

@@ -155,3 +155,59 @@ fn drift_draft_requires_review_and_explicit_save() {
     assert!(reopened.rows[0].previous_timing.is_none());
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn existing_relative_grid_keeps_its_clock_after_relink() {
+    use crate::grid::Phase;
+    let root = std::env::temp_dir().join(format!("openplay-clock-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let src = root.join("original.wav");
+    let moved = root.join("moved.wav");
+    let file = root.join("state.json");
+    let mut wav = fixture_wav();
+    for (i, frame) in wav[44..].chunks_exact_mut(2).enumerate() {
+        let v: i16 = match i % 4000 {
+            640..=680 => 8000,
+            1120..=1160 => 24000,
+            _ => 0,
+        };
+        frame.copy_from_slice(&v.to_le_bytes());
+    }
+    fs::write(&src, &wav).unwrap();
+    let mut app = Studio::new(2, Some(file.clone()), false).unwrap();
+    app.import(vec![src.clone()], true);
+    settle(&mut app);
+    assert_eq!(app.library.rows[0].phase, Phase::BassAttack);
+    let at = |app: &mut Studio| {
+        app.audio
+            .edit(|e| e.decks[0].grid.as_ref().unwrap().frame_at(5.))
+    };
+    let fresh = at(&mut app);
+    assert!((fresh - 20640.).abs() < 40.);
+    drop(app);
+    let mut state: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    let row = &mut state["rows"][0];
+    assert!(row.as_object_mut().unwrap().remove("phase").is_some());
+    row["grid_locked"] = true.into();
+    row["timing"]["shift"] = 0.01.into();
+    fs::write(&file, serde_json::to_vec(&state).unwrap()).unwrap();
+    let mut app = Studio::new(2, Some(file.clone()), false).unwrap();
+    app.restore_session();
+    settle(&mut app);
+    let original = at(&mut app);
+    assert!((original - 21200.).abs() < 40.);
+    fs::rename(&src, &moved).unwrap();
+    app.relink(0, moved.clone());
+    settle(&mut app);
+    drop(app);
+    let mut app = Studio::new(2, Some(file), false).unwrap();
+    app.restore_session();
+    settle(&mut app);
+    assert_eq!(app.library.rows[0].phase, Phase::Legacy);
+    assert!(app.library.rows[0].grid_locked);
+    assert_eq!(app.library.rows[0].path, moved);
+    assert_eq!(at(&mut app), original);
+    assert_eq!(fs::read(moved).unwrap(), wav);
+    drop(app);
+    fs::remove_dir_all(root).unwrap();
+}

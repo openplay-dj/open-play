@@ -13,10 +13,24 @@ impl Column {
             Self::Album => "ALBUM",
             Self::Plays => "PLAYS",
             Self::Type => "TYPE",
+            Self::Rating => "RATING",
         }
     }
 
-    fn width(self, extra: f32) -> f32 {
+    fn width(self, extra: f32, tight: bool) -> f32 {
+        if tight {
+            return match self {
+                Self::Track => unreachable!("title takes the remaining width"),
+                Self::Bpm => 48.,
+                Self::Key => 36.,
+                Self::Length => 53.,
+                Self::Artist => 44.,
+                Self::Album => 45.,
+                Self::Plays => 42.,
+                Self::Type => 40.,
+                Self::Rating => 46.,
+            };
+        }
         match self {
             Self::Track => unreachable!("title takes the remaining width"),
             Self::Bpm => 58. + extra.min(10.),
@@ -25,6 +39,7 @@ impl Column {
             Self::Artist | Self::Album => 58. + extra,
             Self::Plays => 52.,
             Self::Type => 46.,
+            Self::Rating => 56.,
         }
     }
 
@@ -46,6 +61,10 @@ impl Column {
             Self::Artist => (row.tags.artist().into(), INK),
             Self::Album => (row.tags.album().into(), INK),
             Self::Plays => (row.plays.to_string().into(), SUB),
+            Self::Rating => match row.tags.rating {
+                Some(stars) => (format!("{stars}/5").into(), GOLD),
+                None => ("".into(), SUB),
+            },
             Self::Type => (
                 table::file_type(row)
                     .unwrap_or_default()
@@ -71,19 +90,23 @@ pub(super) struct Layout<'a> {
     pub title: Rect,
     pub tabs: f32,
     pub compact: bool,
+    pub tight: bool,
 }
 
 impl<'a> Layout<'a> {
     pub fn new(area: Rect, columns: &'a Columns) -> Self {
         let fields = columns.visible();
-        // With all seven fields, borrow up to six points from the five
-        // flexible cells to keep the title and its sort arrow readable.
-        let extra = if fields.len() == Column::OPTIONAL.len() {
-            ((area.width() - 1000.) / 5.).clamp(-6., 108.)
+        // Preserve the full waveform, a readable title and all deck buttons
+        // even at minimum window width with every column selected.
+        let extra = if fields.len() >= 7 {
+            let base = if fields.len() == 8 { 1056. } else { 1000. };
+            ((area.width() - base) / 5.).clamp(-6., 108.)
         } else {
             ((area.width() - 970.) / 4.).clamp(0., 108.)
         };
-        let width: f32 = fields.iter().map(|c| c.width(extra)).sum();
+        let total = |tight| fields.iter().map(|c| c.width(extra, tight)).sum::<f32>();
+        let tight = area.width() - 332. - 228. - total(false) < 56.;
+        let width = total(tight);
         let right = area.right() - 332. - width;
         let title = area.with_min_x(area.left() + 220.).with_max_x(right - 8.);
         let compact = title.width() < 216.;
@@ -98,6 +121,7 @@ impl<'a> Layout<'a> {
             extra,
             tabs,
             compact,
+            tight,
         }
     }
 
@@ -107,7 +131,7 @@ impl<'a> Layout<'a> {
             let rect = r(
                 left,
                 self.title.top(),
-                col.width(self.extra),
+                col.width(self.extra, self.tight),
                 self.title.height(),
             );
             left = rect.right();

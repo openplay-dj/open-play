@@ -17,9 +17,18 @@ fn library_column_picker_changes_sort_and_restores_order() {
     settle(&mut app);
     app.library.edit_row(0).tags.album = "Zebra".into();
     app.library.edit_row(1).tags.album = "amber".into();
+    app.library.edit_row(0).tags.comment = "Opener".into();
+    app.library.edit_row(1).tags.rating = Some(2);
     app.mark_dirty();
     let ctx = Context::default();
     crate::view::style(&ctx);
+    assert!(!app.library.columns.contains(Column::Rating));
+    details::open(&mut app, &ctx, "first");
+    click_label(&mut app, &ctx, "4/5");
+    click_label(&mut app, &ctx, "Save");
+    assert_eq!(app.library.rows[0].tags.rating, Some(4));
+    assert_eq!(app.library.rows[0].tags.comment, "Opener");
+    assert_eq!(fs::read(&paths[0]).unwrap(), fixture_wav());
     for name in [
         "Library ▾",
         "Columns…",
@@ -28,6 +37,7 @@ fn library_column_picker_changes_sort_and_restores_order() {
         "ARTIST",
         "PLAYS",
         "TYPE",
+        "RATING",
         "Done",
     ] {
         click_label(&mut app, &ctx, name);
@@ -42,6 +52,7 @@ fn library_column_picker_changes_sort_and_restores_order() {
             Column::Artist,
             Column::Plays,
             Column::Type,
+            Column::Rating,
         ]
     );
     let above = |app: &mut Studio, a, b| {
@@ -55,6 +66,11 @@ fn library_column_picker_changes_sort_and_restores_order() {
     click_label(&mut app, &ctx, "ALBUM ↑");
     above(&mut app, "first", "last");
     above(&mut app, "last", "missing-tag");
+    click_label(&mut app, &ctx, "RATING");
+    above(&mut app, "2/5", "4/5");
+    click_label(&mut app, &ctx, "RATING ↑");
+    above(&mut app, "first", "last");
+    above(&mut app, "last", "missing-tag");
     click_label(&mut app, &ctx, "PLAYS");
     app.act(0, engine::Deck::toggle);
     above(&mut app, "last", "first");
@@ -63,6 +79,7 @@ fn library_column_picker_changes_sort_and_restores_order() {
     drop(app);
     let mut app = Studio::new(4, Some(file), false).unwrap();
     assert_eq!(app.library.columns, order);
+    assert_eq!(app.library.rows[0].tags.rating, Some(4));
     assert!(app.library.rows.iter().all(|row| !row.overview.is_empty()));
     let ctx = Context::default();
     let screen = Rect::from_min_size(Pos2::ZERO, vec2(970., 700.));
@@ -85,6 +102,7 @@ fn library_column_picker_changes_sort_and_restores_order() {
         "ARTIST",
         "PLAYS",
         "TYPE",
+        "RATING",
         "Autoplay off",
     ] {
         let bounds = out

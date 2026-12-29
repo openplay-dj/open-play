@@ -114,6 +114,7 @@ impl Column {
                 desc,
             ),
             Column::Key => compare(a.key.as_deref(), b.key.as_deref(), desc),
+            Column::Rating => compare(a.tags.rating, b.tags.rating, desc),
             Column::Plays => compare(Some(a.plays), Some(b.plays), desc),
             Column::Track | Column::Artist | Column::Album | Column::Type => {
                 unreachable!("text sorts use cached lowercase keys")
