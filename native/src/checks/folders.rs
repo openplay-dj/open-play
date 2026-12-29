@@ -139,12 +139,14 @@ fn text_position(app: &mut Studio, ctx: &Context, text: &str) -> Pos2 {
     frame(app, ctx, vec![])
         .shapes
         .iter()
-        .find_map(|s| match &s.shape {
+        .filter_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.text() == text => {
                 Some(t.pos + t.galley.rect.center().to_vec2())
             }
             _ => None,
         })
+        // The same song can appear on multiple decks above the library.
+        .max_by(|a, b| a.y.total_cmp(&b.y))
         .unwrap_or_else(|| panic!("Missing {text}"))
 }
 
@@ -179,4 +181,64 @@ fn drag_library_title_to_crate_appends_once_and_saves_order() {
     let saved = library::Library::open(Some(state.clone())).unwrap();
     assert_eq!(saved.crates()[target].tracks, [second, first]);
     fs::remove_file(state).unwrap();
+}
+
+#[test]
+fn same_track_library_double_prefers_pair_but_restore_keeps_independent_positions() {
+    let root = std::env::temp_dir().join(format!("openplay-library-double-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let first = root.join("first.wav");
+    let other = root.join("other.wav");
+    let state = root.join("library.json");
+    for p in [&first, &other] {
+        fs::write(p, fixture_wav()).unwrap();
+    }
+    let mut app = Studio::new(4, Some(state.clone()), false).unwrap();
+    app.import(vec![first.clone(), other.clone(), first.clone()], true);
+    settle(&mut app);
+    assert!(!app.library.instant_doubles);
+    app.audio.edit(|e| {
+        e.decks[0].seek(0.1);
+        e.decks[2].seek(0.6);
+    });
+    let ctx = Context::default();
+    recovery::click_label(&mut app, &ctx, "Library ▾");
+    recovery::click_label(&mut app, &ctx, "Instant Doubles");
+    assert!(app.library.instant_doubles);
+    click(&mut app, &ctx, 2., 2.);
+    // The source is still buffered even though the original volume disappeared.
+    let moved = root.join("unmounted.wav");
+    fs::rename(&first, &moved).unwrap();
+    drag_title(&mut app, &ctx, "first", pos2(925., 535.));
+    assert_eq!(app.loaded[3], Some(first.clone()), "{}", app.message);
+    let linked = app.audio.edit(|e| {
+        let c = &e.decks[2];
+        let d = &e.decks[3];
+        d.muted
+            && d.position == 48000.
+            && std::sync::Arc::ptr_eq(c.track.as_ref().unwrap(), d.track.as_ref().unwrap())
+    });
+    assert!(linked);
+    // C's paired deck D has the wrong row. Prefer a matching source over any other track.
+    app.load_from_library(1, 2);
+    assert_eq!(app.loaded[2], Some(other.clone()));
+    app.audio.edit(|e| e.decks[3].seek(0.7));
+    fs::rename(moved, &first).unwrap();
+    drop(app);
+    let mut app = Studio::new(2, Some(state), false).unwrap();
+    assert!(app.library.instant_doubles);
+    app.restore_session();
+    settle(&mut app);
+    assert_eq!(app.count, 4);
+    let states = app.audio.edit(|e| {
+        e.decks
+            .each_ref()
+            .map(|d| (d.playing, d.position.round() as u64))
+    });
+    assert_eq!(
+        states,
+        [(false, 8000), (false, 0), (false, 0), (false, 56000)]
+    );
+    drop(app);
+    fs::remove_dir_all(root).unwrap();
 }

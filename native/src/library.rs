@@ -45,6 +45,8 @@ pub struct Library {
     version: u32,
     pub rows: Vec<Arc<Row>>,
     #[serde(default)]
+    pub instant_doubles: bool,
+    #[serde(default)]
     pub division: crate::engine::Division,
     #[serde(default)]
     pub session: crate::studio::session::Session,
@@ -85,6 +87,7 @@ impl Library {
         let mut library = Self {
             version: VERSION,
             rows: Vec::new(),
+            instant_doubles: false,
             division: Default::default(),
             session: Default::default(),
             mixer: Default::default(),

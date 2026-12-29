@@ -133,20 +133,51 @@ impl Studio {
 }
 
 impl Studio {
-    // Keep the original deck pairing, including the first loaded fallback.
+    pub fn set_instant_doubles(&mut self, enabled: bool) {
+        self.library.instant_doubles = enabled;
+        self.dirty = true;
+    }
+
+    // Only explicit library actions can opt into copying another deck's transport.
+    // Startup, file imports, Retry and session restore always load at their own position.
+    pub fn load_from_library(&mut self, row: usize, dest: usize) {
+        if row >= self.library.rows.len() || dest >= self.count {
+            return;
+        }
+        if self.library.instant_doubles
+            && let Some(src) = self.matching_source(dest, Some(row))
+        {
+            self.copy_deck(src, dest);
+        } else {
+            self.request(row, dest);
+        }
+    }
+
     pub fn double_source(&self, dest: usize) -> Option<usize> {
+        self.matching_source(dest, None)
+    }
+
+    fn matching_source(&self, dest: usize, row: Option<usize>) -> Option<usize> {
         if dest >= self.count || self.missing_assignment(dest).is_some() {
             return None;
         }
-        std::iter::once(dest ^ 1)
-            .chain(0..self.count)
-            .find(|&src| src != dest && self.loaded[src].is_some())
+        let paired = dest ^ 1;
+        std::iter::once(paired)
+            .chain((0..self.count).filter(|&i| i != paired))
+            .find(|&src| {
+                src != dest
+                    && self.loaded[src].is_some()
+                    && row.is_none_or(|id| self.timing_row(src) == Some(id))
+            })
     }
 
     pub fn double(&mut self, dest: usize) {
-        let Some(src) = self.double_source(dest) else {
-            return;
-        };
+        if let Some(src) = self.double_source(dest) {
+            self.copy_deck(src, dest);
+        }
+    }
+
+    fn copy_deck(&mut self, src: usize, dest: usize) {
         if [src, dest]
             .into_iter()
             .any(|d| self.pending[d].is_some() || self.held[d])

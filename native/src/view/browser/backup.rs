@@ -7,6 +7,12 @@ fn picker() -> rfd::FileDialog {
 
 fn choose(ui: &mut Ui, app: &mut Studio) -> Result<(), String> {
     ui.set_width(245.);
+    let mut doubles = app.library.instant_doubles;
+    if ui.checkbox(&mut doubles, "Instant Doubles").changed() {
+        app.set_instant_doubles(doubles);
+    }
+    ui.small("Loading a track already on another deck copies its position and play state. The new channel starts muted.");
+    ui.separator();
     ui.strong("Library backup");
     ui.label("Includes file paths and metadata. Audio stays in its original location.");
     ui.separator();
@@ -54,7 +60,7 @@ fn confirm(ui: &Ui, app: &mut Studio, tracks: usize, crates: usize) -> Result<()
         ui.label(format!("Current · {current}"));
         ui.strong(format!("Backup · {}", counts(tracks, crates)));
         ui.separator();
-        ui.label("This unloads paused decks and replaces tracks, crates, cues, grids, loops, mixer settings and the saved session. Music files stay in place.");
+        ui.label("This unloads paused decks and replaces tracks, crates, cues, grids, loops, Instant Doubles, mixer settings and the saved session. Music files stay in place.");
         if app.is_temporary() {
             ui.colored_label(GOLD, "Temporary session. Export the current library first if you want to keep it.");
         } else {
@@ -93,7 +99,7 @@ fn confirm(ui: &Ui, app: &mut Studio, tracks: usize, crates: usize) -> Result<()
 
 pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> bool {
     let opener = button(ui, rect, "library backup", "Library ▾", INK, CTRL)
-        .on_hover_text("Export or restore a library backup");
+        .on_hover_text("Instant Doubles and library backups");
     let error_id = opener.id.with("error");
     if let Some(error) = ui.data(|d| d.get_temp::<String>(error_id)) {
         let dialog = Modal::new(error_id).show(ui.ctx(), |ui| {

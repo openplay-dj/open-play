@@ -48,6 +48,8 @@ Click a deck letter to access **Hot cues**, **Beat jump** and **Unload**. Set a 
 
 For an **Instant double**, choose **Double** on the empty destination or click a paused deck letter and choose **Double** to replace it. The button names the source, preferring the paired deck (A/B or C/D) then the first other loaded deck. The copy shares the decoded audio, position, cue, tempo and active loop. A copy of the master follows it. A copied follower keeps its phase adjustment. The destination retains its gain, trim, EQ and routing and starts muted even when playing. Unmute to bring it in. Finish nudging or auditioning first. Decks awaiting restore are reserved.
 
+**Library ▾ → Instant Doubles** is off by default. Turn it on to copy the same track when you load it with a library button or drag its title to another deck. A matching paired deck wins, then the first matching deck in the current layout. The destination starts muted. Startup, external imports and session recovery keep their own positions.
+
 The library reads title, artist and album where available. Search by tag, filename or estimated musical key. Click a column to sort by track, BPM, key or length. Click again to reverse, then return to original order. The key estimate can be blank on weak material. Earlier imports get these fields the next time they load.
 
 ## Timing, loops and preparation

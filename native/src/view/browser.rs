@@ -273,7 +273,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
             }
         });
     match action {
-        Some(Action::Load(i, d)) => app.request(i, d),
+        Some(Action::Load(i, d)) => app.load_from_library(i, d),
         Some(Action::Toggle(i)) => match app.library.toggle_member(browse.target, i) {
             Ok(()) => app.mark_dirty(),
             Err(e) => app.message = e,

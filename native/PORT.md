@@ -12,7 +12,7 @@ Each row is a port boundary. The linked modules are starting points. Unlisted ac
 | --- | --- | --- |
 | [Tempo](../prototype/deck-tempo.js), [tap](../prototype/deck-tap-tempo.js), [pitch slider](../prototype/tempo-slider.js) | [Tempo strip](src/view/tempo.rs) | Range, linked rate changes and Tap are available. Check controller pickup and the 30–300 BPM editor boundary. |
 | [Loop pads](../prototype/loop-pads.js), [manual loops](../prototype/manual-loops.js), [hold/release](../prototype/holds.js) | [Performance](src/view/performance.rs), [loop engine](src/engine/loops.rs) | Muted roll release crossed a warp and prior loop. [Quantize](src/checks/quantize.rs) covers local and global controls and saved division. Compare physical hold ownership. |
-| [Transport](../prototype/playback-intents.js), [Instant Double](../prototype/instant-double.js) | [Deck controls](src/view/decks.rs), [engine](src/engine/performance.rs) | Preserve the paired source, temporary cue ownership and channel controls. Add automatic same-file doubles. |
+| [Transport](../prototype/playback-intents.js), [Instant Double](../prototype/instant-double.js) | [Deck controls](src/view/decks.rs), [engine](src/engine/performance.rs) | Preserve the paired source, temporary cue ownership and channel controls. Check same-file drag and restore with Instant Doubles enabled. |
 | [Reverse](../prototype/deck-reverse.js) | [Signed playback](src/engine/reverse.rs) and [boundary checks](src/engine/reverse/tests.rs) | Reverse reads the original PCM and releases beat Sync. Check audible transitions and controller behavior. |
 | [Censor](../prototype/censor.js), [Slip](../prototype/engine.js) | [Reversed output](src/engine/slip.rs), [temporary loops](src/engine/roll.rs), [control ownership](src/view/slip.rs) | Muted checks cover whole-deck Censor, Slip Reverse and auto loops. Scratch gestures, stems and device input remain separate. |
 | [Repeat](../prototype/repeat-restart.js) | [Render boundary](src/engine/repeat.rs) | Check audible seams and timing on real material. Native Repeat clears on load and avoids asynchronous restarts. |
@@ -35,7 +35,7 @@ Each row is a port boundary. The linked modules are starting points. Unlisted ac
 
 The original destination button first chooses the paired deck, then the first other loaded deck. Gain, trim, EQ and routing belong to the destination. Rust shares the already decoded audio and copies transport within one mixer edit. A copied follower keeps its manual phase offset. [Muted regression](src/checks/doubles.rs) covers C to D across a loop and master tempo change with the source file removed.
 
-The Rust destination starts muted as a deliberate safety difference. It copies the pitch reader, shift and lock without joining the source Key Sync group. Automatic same-file loading, sampler destinations and audible equivalence remain open.
+The Rust destination starts muted as a deliberate safety difference. It copies the pitch reader, shift and lock without joining the source Key Sync group. Opt into same-file doubles in the Library menu. [Library drag and restore](src/checks/folders.rs) checks paired and fallback sources independently of session restoration. Sampler destinations and audible equivalence remain open.
 
 ## Tempo and roll comparison
 

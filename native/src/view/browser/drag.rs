@@ -64,7 +64,7 @@ pub(in crate::view) fn deck(ui: &mut Ui, app: &mut Studio, d: usize, area: Rect,
         && let Some(row) = DragAndDrop::take_payload::<TrackRow>(ui.ctx())
     {
         if idle && row.0 < app.library.rows.len() {
-            app.request(row.0, d);
+            app.load_from_library(row.0, d);
         } else {
             app.message = format!(
                 "Wait for deck {} to finish loading or pause it first.",
