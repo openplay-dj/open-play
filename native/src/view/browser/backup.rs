@@ -66,6 +66,12 @@ fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) -> Result<(), String> {
         .changed() {
         app.mark_settings_dirty();
     }
+    if ui.checkbox(&mut app.library.bar_sync, "Align Sync to bars")
+        .on_hover_text("On the next Sync or armed launch, match the same beat of a four-beat bar. Set both grid downbeats first. Short loops match tempo only.")
+        .changed() {
+        app.audio.edit(|e| e.bar_sync = app.library.bar_sync);
+        app.mark_settings_dirty();
+    }
     if ui.checkbox(&mut app.library.maintain_sync_on_load, "Maintain Sync on track load")
         .on_hover_text("Keep a linked deck ready to join the group when you replace its track. Press Play to start.")
         .changed() {

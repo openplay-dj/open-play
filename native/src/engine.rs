@@ -24,10 +24,9 @@ mod sync;
 mod tests;
 
 use crate::grid::Grid;
+use crate::media::Track;
 use fade::Fade;
 use loops::LoopRegion;
-
-use crate::media::Track;
 use mixer::Mixer;
 pub use mixer::Route;
 use std::sync::Arc;
@@ -44,6 +43,7 @@ pub struct Engine {
     monitor: monitor::Monitor,
     pub master: f32,
     pub master_peak: f32,
+    pub bar_sync: bool,
     pub master_deck: Option<usize>,
     linked_bpm: Option<f64>,
     pub peaks: [f32; 4],
@@ -64,6 +64,7 @@ impl Default for Engine {
             monitor: Default::default(),
             master: 0.7,
             master_peak: 0.,
+            bar_sync: false,
             master_deck: None,
             linked_bpm: None,
             peaks: [0.; 4],

@@ -48,6 +48,8 @@ pub struct Library {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub maintain_sync_on_load: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bar_sync: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub playback_shift: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub play_from_first_cue: bool,
@@ -91,6 +93,7 @@ impl Library {
             instant_doubles: false,
             protect_seek: false,
             maintain_sync_on_load: false,
+            bar_sync: false,
             playback_shift: false,
             play_from_first_cue: false,
             chronological_pads: false,

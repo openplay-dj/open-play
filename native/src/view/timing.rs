@@ -82,13 +82,12 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &Snaps
         });
         app.message = result.err().unwrap_or_default();
     }
-    let offset =
-        s.synced && s.playing && super::phase::offset_ms(snapshot, d).is_some_and(|ms| ms != 0);
+    let warning = super::phase::sync_warning(snapshot, d, app.library.bar_sync);
     let label = if s.sync_loss.is_some() {
         "Off !"
     } else if !s.synced {
         "Sync"
-    } else if offset {
+    } else if warning.is_some() {
         "Tempo"
     } else if s.playing {
         "Synced"
@@ -105,10 +104,12 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &Snaps
     )
     .on_hover_text(if let Some(reason) = s.sync_loss {
         reason
-    } else if offset {
-        "Tempo linked, beats offset. Shift-click to align beats or click to release Sync."
+    } else if let Some(reason) = warning {
+        reason
     } else if s.synced {
         "Release Sync at the current tempo"
+    } else if app.library.bar_sync {
+        "Match the master’s four-beat grid on launch or now. Short loops match tempo only."
     } else {
         "Match the playing master on launch or now"
     })

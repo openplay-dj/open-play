@@ -1,16 +1,19 @@
 use super::{Arc, Deck, Engine, Fade, Grid, Track};
 
+mod alignment;
+use alignment::Alignment;
 mod tempo;
 pub(super) use tempo::{RANGE_ERROR, bounded_rate};
 
 #[derive(Clone, Copy)]
 struct Reference {
+    alignment: Alignment,
     beat: f64,
     bpm: f64,
 }
 
 impl Deck {
-    fn reference(&self) -> Option<Reference> {
+    fn reference(&self, bar_sync: bool) -> Option<Reference> {
         let grid = self.grid.as_ref()?;
         if self.reverse
             || self.scratch.manual()
@@ -23,7 +26,11 @@ impl Deck {
         }
         let beat = grid.beat_at(self.position);
         let bpm = grid.local_bpm(self.position) * self.rate;
-        (beat.is_finite() && bpm.is_finite() && bpm > 0.).then_some(Reference { beat, bpm })
+        (beat.is_finite() && bpm.is_finite() && bpm > 0.).then_some(Reference {
+            beat,
+            bpm,
+            alignment: Alignment::for_master(self, bar_sync),
+        })
     }
 
     pub(crate) fn replace_paused(
@@ -75,26 +82,11 @@ impl Deck {
         }
         let mut target = self.position;
         if align && self.playing && !self.audition {
-            let beat = grid.beat_at(target);
-            let nearest = master.beat + (beat - master.beat).round();
-            // Preserve a snapped lead-in. At IN, sub-sample rounding must
-            // not turn a deck already in phase into a jump to OUT.
-            let candidate = grid.frame_at(nearest);
-            if (candidate - self.position).abs() > 1e-5 {
-                target = self
-                    .region
-                    .filter(|r| self.position >= r.start)
-                    .and_then(|r| r.align(grid, nearest))
-                    .unwrap_or(candidate);
-            }
-            if target < 0. {
-                target = grid.frame_at(nearest + 1.);
-            } else if target >= self.frames() {
-                target = grid.frame_at(nearest - 1.);
-            }
-            if !(0.0..self.frames()).contains(&target) {
-                return Err("No matching beat in this track.");
-            }
+            target = match master.alignment {
+                Alignment::Beat => self.beat_target(grid, master.beat)?,
+                Alignment::Bar if self.bar_compatible() => self.bar_target(grid, master.beat)?,
+                Alignment::Bar | Alignment::Tempo => self.position,
+            };
         }
         let rate = bounded_rate(master.bpm / grid.local_bpm(target)).ok_or(RANGE_ERROR)?;
         if (target - self.position).abs() > 1e-5 {
@@ -117,7 +109,7 @@ impl Deck {
 
 impl Engine {
     fn reference(&self, d: usize) -> Option<Reference> {
-        self.decks.get(d)?.reference()
+        self.decks.get(d)?.reference(self.bar_sync)
     }
 
     pub fn sync(&mut self, d: usize) -> Result<(), String> {
@@ -225,7 +217,7 @@ impl Engine {
             let Some(i) = self
                 .decks
                 .iter()
-                .position(|deck| deck.synced && deck.reference().is_some())
+                .position(|deck| deck.synced && deck.reference(self.bar_sync).is_some())
             else {
                 return;
             };

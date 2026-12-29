@@ -24,10 +24,24 @@ fn lag(reference: f64, deck: f64) -> f64 {
     beats - beats.round()
 }
 
-pub(super) fn offset_ms(s: &Snapshot, d: usize) -> Option<i32> {
-    let master = pulse(s.decks.iter().find(|c| c.leader && c.playing)?)?;
-    let deck = pulse(&s.decks[d])?;
-    Some((lag(master.beat, deck.beat) * 60000. / master.bpm).round() as i32)
+pub(super) fn sync_warning(s: &Snapshot, d: usize, bars: bool) -> Option<&'static str> {
+    let follower = &s.decks[d];
+    if !follower.synced || !follower.playing {
+        return None;
+    }
+    let leader = s.decks.iter().find(|c| c.leader && c.playing)?;
+    if bars && !(leader.bar_compatible && follower.bar_compatible) {
+        return Some("Tempo only during short loops. Exit the loop and Shift-click to align bars.");
+    }
+    let master = pulse(leader)?;
+    let deck = pulse(follower)?;
+    let span = if bars { 4. } else { 1. };
+    let ms = lag(master.beat / span, deck.beat / span) * span * 60000. / master.bpm;
+    (ms.round() != 0.).then_some(if bars {
+        "Tempo linked, bars offset. Shift-click to align bars or click to release Sync."
+    } else {
+        "Tempo linked, beats offset. Shift-click to align beats or click to release Sync."
+    })
 }
 
 fn readout(d: &Channel, reference: Option<Pulse>) -> (String, Option<f64>) {

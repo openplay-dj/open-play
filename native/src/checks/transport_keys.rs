@@ -187,3 +187,22 @@ fn transport_keys_yield_to_search_and_pause_all() {
     assert_eq!(app.search, "w");
     silence(&app);
 }
+
+#[test]
+fn sync_bar_preference_reaches_transport_and_reopens() {
+    let root = std::env::temp_dir().join(format!("openplay-bar-sync-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let path = root.join("prefs.json");
+    let mut app = Studio::new(4, Some(path.clone()), false).unwrap();
+    let ctx = Context::default();
+    view::style(&ctx);
+    assert!(!app.audio.edit(|e| e.bar_sync));
+    recovery::click_label(&mut app, &ctx, "Library ▾");
+    recovery::click_label(&mut app, &ctx, "Align Sync to bars");
+    assert!(app.library.bar_sync && app.audio.edit(|e| e.bar_sync));
+    drop(app);
+    let app = Studio::new(2, Some(path), false).unwrap();
+    assert!(app.library.bar_sync && app.audio.edit(|e| e.bar_sync));
+    drop(app);
+    std::fs::remove_dir_all(root).unwrap();
+}

@@ -158,6 +158,7 @@ impl Studio {
         let audio = Audio::with_cue(audible, cue_output)?;
         audio.edit(|e| {
             e.apply_mixer(library.mixer);
+            e.bar_sync = library.bar_sync;
             for (deck, route) in e.decks.iter_mut().zip(library.routes) {
                 deck.route = route;
                 deck.division = library.division;

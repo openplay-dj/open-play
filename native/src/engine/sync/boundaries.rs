@@ -112,3 +112,59 @@ fn sync_boundary_out_of_range_jump_leaves_group_in_place() {
     assert_eq!(e.decks[0].rate, 0.5);
     assert!(e.decks[3].synced && e.decks[3].armed);
 }
+
+#[test]
+fn sync_bar_matches_original_positions_and_short_loop_fallback() {
+    // At 120 BPM the master is 125 ms in and the followers are 625 ms in.
+    // The original alignedBarPosition chooses 125 ms, or 2125 ms inside
+    // the four-beat loop [500, 2500). Simple beat matching stays at 625 ms.
+    for enabled in [false, true] {
+        let mut e = loaded([120.; 4]);
+        e.bar_sync = enabled;
+        let a = &mut e.decks[0];
+        a.position = 1000.;
+        a.toggle();
+        for i in 1..4 {
+            let d = &mut e.decks[i];
+            d.position = 5000.;
+            if i > 1 {
+                d.set_loop_beats(if i == 2 { 4 } else { 2 }).unwrap();
+                d.toggle_loop().unwrap();
+            }
+            if i != 2 {
+                d.toggle();
+            }
+            e.sync(i).unwrap();
+        }
+        assert_eq!(e.decks[2].position, 5000.);
+        e.decks[2].toggle();
+        e.transport_changed();
+        let positions = e.decks.each_ref().map(|d| d.position);
+        assert_eq!(
+            positions,
+            if enabled {
+                [1000., 1000., 17000., 5000.]
+            } else {
+                [1000., 5000., 5000., 5000.]
+            }
+        );
+        e.render(&mut [[0.; 2]; 128], 8000);
+        for (deck, start) in e.decks.iter().zip(positions) {
+            assert_eq!(deck.position, start + 128.);
+        }
+    }
+}
+
+#[test]
+fn sync_bar_rejects_missing_phase_without_retiming() {
+    let mut e = loaded([120., 60., 120., 120.]);
+    e.bar_sync = true;
+    e.decks[0].position = 14000.;
+    e.decks[0].toggle();
+    e.decks[1].toggle();
+    assert!(e.sync(1).is_err());
+    assert_eq!(e.decks[1].rate, 1.);
+    assert_eq!(e.decks[1].position, 0.);
+    assert!(!e.decks[1].synced);
+    assert_eq!(e.master_deck, None);
+}

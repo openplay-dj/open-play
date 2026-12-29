@@ -38,6 +38,7 @@ struct Snapshot {
 struct Channel {
     grid: Option<Arc<crate::grid::Grid>>,
     synced: bool,
+    bar_compatible: bool,
     sync_loss: Option<&'static str>,
     loop_beats: u8,
     manual: bool,
@@ -193,6 +194,7 @@ impl Studio {
                 Channel {
                     grid: d.grid.clone(),
                     synced: d.synced,
+                    bar_compatible: d.bar_compatible(),
                     sync_loss: d.sync_loss,
                     loop_beats: d.loop_beats,
                     manual: d.manual_loop(),

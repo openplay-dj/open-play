@@ -93,6 +93,7 @@ impl Studio {
         self.batch_dirty = false;
         self.audio.edit(|e| {
             e.apply_mixer(self.library.mixer);
+            e.bar_sync = self.library.bar_sync;
             for (d, route) in e.decks.iter_mut().zip(self.library.routes) {
                 d.division = self.library.division;
                 d.route = route;
