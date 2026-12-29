@@ -59,6 +59,8 @@ pub struct Library {
     pub chronological_pads: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub vertical_waves: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide_library_waves: bool,
     #[serde(default, skip_serializing_if = "scratch::empty")]
     pub scratch_banks: [[ScratchSlot; 8]; 4],
     #[serde(default)]
@@ -104,6 +106,7 @@ impl Library {
             play_from_first_cue: false,
             chronological_pads: false,
             vertical_waves: false,
+            hide_library_waves: false,
             scratch_banks: Default::default(),
             platter_speed: Default::default(),
             division: Default::default(),

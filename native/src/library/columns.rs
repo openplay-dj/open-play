@@ -35,7 +35,7 @@ impl Column {
     ];
 }
 
-// Track and its preview stay fixed. Only the ordered optional fields are saved.
+// Preview visibility is separate from the ordered, sortable fields.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Vec<Column>")]
 pub struct Columns(Vec<Column>);

@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) enum Action {
+    Preview(usize),
     Claim(usize),
     Load(usize, usize),
     Relink(usize),
@@ -31,10 +32,17 @@ pub(super) fn row(
         .position(|s| s.as_ref() == Some(&t.path))
         .map(|d| CHANNEL[d]);
     let layout = header.at_row(rect);
-    let target = layout.title.shrink2(vec2(0., 1.));
-    let title = ui.interact(target, ui.id().with(("file", i)), Sense::click_and_drag());
+    let mut target = layout.title.shrink2(vec2(0., 1.));
+    if app.library.hide_library_waves {
+        target = target.with_min_x(x);
+    }
+    let ready = !t.overview.is_empty() && !app.failed.contains(&i);
+    let select = if ready { target.with_min_x(x) } else { target };
+    let title = ui.interact(select, ui.id().with(("file", i)), Sense::click_and_drag());
     let name = table::track_name(t);
+    let load = preview::double_click(&title, app, i);
     if title.clicked() || title.secondary_clicked() {
+        title.request_focus();
         navigation::select(ui, browse.list, i, slot);
     }
     let selected = navigation::selected(ui, browse.list, i, slot);
@@ -62,27 +70,8 @@ pub(super) fn row(
         ui.painter()
             .rect_filled(r(rect.left(), rect.top(), 3., rect.height()), 0., c);
     }
-    let preview = r(x, y - 12., 190., 24.);
-    if t.overview.is_empty() {
-        text(
-            ui,
-            preview.left_center(),
-            Align2::LEFT_CENTER,
-            if app.failed.contains(&i) {
-                "Check file"
-            } else if app.preparation_paused {
-                "Load for preview"
-            } else if app.busy() {
-                "Preparing…"
-            } else {
-                "Load for preview"
-            },
-            12.,
-            SUB,
-        );
-    } else {
-        wave::preview(ui.painter(), preview, &t.overview);
-    }
+    let retry = !app.library.hide_library_waves
+        && preview::cell(ui, app, i, r(x, y - 12., 190., 24.), &name);
     let end = rect.right();
     let mut info = target;
     if let Some(art) = &t.tags.cover
@@ -114,7 +103,9 @@ pub(super) fn row(
         label(ui, info.with_min_y(y + 1.), t.tags.artist(), 12., SUB);
     }
     drag::start(&title, i);
-    let picked = crates::containing::menu(&title, app, i, browse.list);
+    let picked = crates::containing::menu(&title, app, i, browse.list)
+        .or(load)
+        .or(retry.then_some(Action::Preview(i)));
     title.on_hover_ui(|ui| {
         if let Some(art) = &t.tags.cover {
             let (rect, _) = ui.allocate_exact_size(vec2(40., 40.), Sense::hover());
@@ -135,6 +126,9 @@ pub(super) fn row(
         }
         ui.weak(t.path.display().to_string());
         ui.label("Click to select. ↑/↓ moves through matching tracks.");
+        if let Some(deck) = app.active_deck {
+            ui.label(format!("Double-click to load paused deck {}.", NAMES[deck]));
+        }
         ui.label("Shift+←/→ loads A/B. Cmd/Ctrl+P adds to Prepare.");
         ui.label("Drag onto a paused deck. Right-click for details, Prepare, History and crates.");
     });

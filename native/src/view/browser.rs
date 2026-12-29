@@ -15,6 +15,7 @@ mod details;
 pub(super) mod drag;
 mod history_export;
 mod navigation;
+mod preview;
 mod row;
 mod setlist;
 mod table;
@@ -174,6 +175,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
         ROW_HEIGHT,
         filtered.len(),
         |ui, range| {
+            app.prefer_visible_preview(range.clone().map(|pos| filtered.row(pos)));
             for i in range {
                 let (rect, _) =
                     ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::hover());
@@ -207,6 +209,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
         Some(Action::List(edit)) => edit.apply(app),
         Some(Action::AddToCrate(target, i)) => crates::add_track(app, target, i),
         Some(Action::Open(target, i)) => crates::containing::open(ui, target, i),
+        Some(Action::Preview(i)) => app.request_preview(i),
         Some(Action::Claim(d)) => app.cancel_autoplay(d),
         Some(Action::Load(i, d)) => app.load_from_library(i, d),
         Some(Action::Toggle(i)) => match app.library.toggle_member(browse.target, i) {

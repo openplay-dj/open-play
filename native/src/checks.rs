@@ -24,6 +24,7 @@ mod pitch_controls;
 mod pitch_play;
 mod playlist_drag;
 mod preparation;
+mod preview_retry;
 mod previous;
 mod quantize;
 mod recording;

@@ -108,10 +108,11 @@ pub(super) fn configure(ui: &mut Ui, app: &mut Studio, opener: &Response) -> boo
     }
     let columns = &mut app.library.columns;
     let before = columns.clone();
+    let mut show_waves = !app.library.hide_library_waves;
     let dialog = Modal::new(id).show(ui.ctx(), |ui| {
         ui.set_width(270.);
         ui.heading("Library columns");
-        ui.label("The waveform and track title stay visible.");
+        ui.checkbox(&mut show_waves, "Preview waveform");
         ui.separator();
         let order = before.visible().iter().copied().chain(
             Column::OPTIONAL
@@ -153,12 +154,14 @@ pub(super) fn configure(ui: &mut Ui, app: &mut Studio, opener: &Response) -> boo
         ui.horizontal(|ui| {
             if ui.button("Restore defaults").clicked() {
                 *columns = Columns::default();
+                show_waves = true;
             }
             ui.button("Done").clicked()
         })
         .inner
     });
-    if *columns != before {
+    if *columns != before || show_waves == app.library.hide_library_waves {
+        app.library.hide_library_waves = !show_waves;
         app.mark_settings_dirty();
         ui.ctx().request_repaint();
     }

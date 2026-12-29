@@ -107,25 +107,6 @@ impl Studio {
         self.queue.len()
     }
 
-    fn next_row(&mut self) -> Option<(usize, Option<analysis::Request>)> {
-        // Four explicit deck requests always take priority over background analysis.
-        if let Some(row) = self
-            .pending
-            .iter()
-            .flatten()
-            .copied()
-            .next()
-            .or_else(|| (0..self.count).find_map(|d| self.autoplay_pending(d)))
-        {
-            self.remove_queued(row);
-            return Some((row, None));
-        }
-        if self.preparation_paused {
-            return None;
-        }
-        self.queue.pop_first()
-    }
-
     pub fn relink(&mut self, row: usize, path: PathBuf) {
         if self.job.is_some() {
             self.message = "Wait for the current import to finish.".into();
@@ -205,6 +186,7 @@ impl Studio {
             || !self.imports.is_empty()
             || self.pending.iter().any(Option::is_some)
             || !self.refill.is_empty()
+            || !self.preview_priority.is_empty()
             || (!self.preparation_paused && !self.queue.is_empty())
     }
 

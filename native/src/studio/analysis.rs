@@ -128,6 +128,7 @@ impl Studio {
     }
 
     pub(super) fn remove_queued(&mut self, index: usize) {
+        self.preview_priority.remove(&index);
         if let Some(Some(_)) = self.queue.remove(&index) {
             self.analysis_result(Ok(false));
         }

@@ -211,7 +211,7 @@ pub(super) fn header(
     let x = rect.left() + 14.;
     let y = rect.center().y;
 
-    if !layout.compact {
+    if !layout.compact && !app.library.hide_library_waves {
         text(ui, pos2(x, y), Align2::LEFT_CENTER, "PREVIEW", 11., SUB);
     }
     if browse.list.is_none() && !app.library.crates().is_empty() {
@@ -251,7 +251,10 @@ pub(super) fn header(
             sort = None;
         }
     }
-    let track = layout.track_heading();
+    let mut track = layout.track_heading();
+    if !layout.compact && app.library.hide_library_waves {
+        track = track.with_min_x(x).with_max_x(x + 80.);
+    }
     for (col, bounds) in std::iter::once((Column::Track, track)).chain(layout.cells()) {
         let name = col.heading();
         let cell = bounds.translate(vec2(-4., 0.));

@@ -20,7 +20,11 @@ fn reused_path_cannot_inherit_cues_and_relink_retries_only_missing_deck() {
             true,
         );
         settle(&mut app);
-        app.audio.edit(|e| e.decks[3].seek(0.35));
+        // This check needs a sample-exact mark independent of the detected grid.
+        app.audio.edit(|e| {
+            e.decks[3].quantize = false;
+            e.decks[3].seek(0.35);
+        });
         app.hotcue(3, 0, false);
     }
 
@@ -34,6 +38,17 @@ fn reused_path_cannot_inherit_cues_and_relink_retries_only_missing_deck() {
     assert!(app.loaded[3].is_none(), "wrong recording loaded on D");
     assert!(app.failed.contains(&1));
     assert_eq!(app.library.rows[1].cues[0], Some(3.5));
+    let digest = app.library.rows[1].pcm_sha256;
+    let cached = app.library.rows[1].overview.clone();
+    app.message.clear();
+    click_label(&mut app, &Context::default(), "Retry");
+    settle(&mut app);
+    assert!(app.failed.contains(&1));
+    assert!(app.message.contains("Different audio"), "{}", app.message);
+    assert_eq!(app.library.rows[1].pcm_sha256, digest);
+    assert_eq!(app.library.rows[1].overview, cached);
+    assert_eq!(app.library.rows[1].cues[0], Some(3.5));
+    assert!(app.loaded[3].is_none());
     app.request(1, 3);
     settle(&mut app);
     assert_eq!(app.missing_assignment(3), Some(1));
@@ -87,7 +102,11 @@ fn reconnected_source_survives_rejected_relink_and_stale_save() {
             true,
         );
         settle(&mut app);
-        app.audio.edit(|e| e.decks[3].seek(0.35));
+        // This check needs a sample-exact mark independent of the detected grid.
+        app.audio.edit(|e| {
+            e.decks[3].quantize = false;
+            e.decks[3].seek(0.35);
+        });
         app.hotcue(3, 0, false);
     }
     let moved = dir.join("detached.wav");
