@@ -84,7 +84,7 @@ pub(super) fn controls(ui: &mut Ui, app: &Studio, bar: Rect, s: &Snapshot) {
                 let mut master = s.cue_master;
                 if ui
                     .checkbox(&mut master, "Master only")
-                    .on_hover_text("Stereo master · overrides Split and Mix")
+                    .on_hover_text("Monitor the master output · overrides Split and Mix")
                     .changed()
                 {
                     app.audio.edit(|e| e.cue_master = master);
@@ -103,7 +103,11 @@ pub(super) fn controls(ui: &mut Ui, app: &Studio, bar: Rect, s: &Snapshot) {
                 app.audio.edit(|e| e.cue_mix = mix);
             }
             ui.small(if s.cue_master {
-                "Stereo master · Mix and Split bypassed"
+                if s.mixer.mono {
+                    "Mono master · Mix and Split bypassed"
+                } else {
+                    "Stereo master · Mix and Split bypassed"
+                }
             } else if s.cue_split {
                 "Cue left · master right"
             } else {

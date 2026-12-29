@@ -47,6 +47,7 @@ fn record_master_mix_excludes_cue_and_keeps_rapid_commands_on_one_take() {
 
         // The muted worker can add silence around this edit, never inside it.
         let master = app.audio.edit(|e| {
+            e.mixer.mono = sign < 0.;
             e.master = 0.5;
             e.cue_mix = 0.;
             e.decks[0].load(program);
@@ -62,11 +63,21 @@ fn record_master_mix_excludes_cue_and_keeps_rapid_commands_on_one_take() {
             for chunk in master.chunks_mut(256) {
                 e.render_with_cue(chunk, &mut phones, 48_000);
             }
-            assert_eq!(master[1023], [sign * 0.25, -sign * 0.125_006]);
+            let stereo = [sign * 0.25, -sign * 0.125_006];
+            if e.mixer.mono {
+                let average = (stereo[0] + stereo[1]) * 0.5;
+                assert_eq!(master[1023], [average; 2]);
+                assert_ne!(master[0][0], master[0][1]);
+            } else {
+                assert_eq!(master[1023], stereo);
+            }
             assert_eq!(phones[255], [0.75, -0.75]);
             e.decks[0].pause();
             e.decks[3].pause();
-            master
+            // The recorded take must retain the original stereo image in both modes.
+            std::array::from_fn::<_, 1024, _>(|i| {
+                [sign * (1 + i) as f32 / 4096., -sign * 0.125_006]
+            })
         });
         app.audio.stop_recording();
         app.audio.stop_recording();

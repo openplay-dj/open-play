@@ -62,6 +62,7 @@ pub struct Studio {
     pub audible: bool,
     pub cue_output: bool,
     pub count: usize,
+    pub active_deck: Option<usize>,
     pub library: Library,
     pub loaded: [Option<PathBuf>; 4],
     taps: [tap::TapTempo; 4],
@@ -116,7 +117,7 @@ pub fn title(path: &Path) -> String {
 impl Studio {
     pub fn mixer_settings(&mut self, settings: crate::engine::MixerSettings) {
         if settings.valid() && settings != self.library.mixer {
-            self.audio.edit(|e| e.mixer = settings);
+            self.audio.edit(|e| e.apply_mixer(settings));
             self.library.mixer = settings;
             self.dirty = true;
         }
@@ -156,7 +157,7 @@ impl Studio {
             .map_err(|e| format!("Cannot start buffer cleanup: {e}"))?;
         let audio = Audio::with_cue(audible, cue_output)?;
         audio.edit(|e| {
-            e.mixer = library.mixer;
+            e.apply_mixer(library.mixer);
             for (deck, route) in e.decks.iter_mut().zip(library.routes) {
                 deck.route = route;
                 deck.division = library.division;
@@ -173,6 +174,7 @@ impl Studio {
             audible,
             cue_output,
             count,
+            active_deck: Some(0),
             library,
             loaded: Default::default(),
             taps: Default::default(),
@@ -238,6 +240,7 @@ impl Studio {
                 e.transport_changed();
             });
         }
+        self.active_deck = self.active_deck.filter(|&d| d < n);
         self.count = n;
         self.message.clear();
     }

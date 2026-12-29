@@ -20,11 +20,13 @@ cargo run --locked -- --temporary -- "/path/to/A.mp3" "/path/to/B.wav"
 
 For a local Finder app, run `./mac-preview.sh`. It builds an optimized, ad-hoc signed development bundle beside this file. Move an older copy aside first. This is a local build, with no Developer ID distribution signature or notarization. It does not update the existing application.
 
-Only `--audio` enables sound. With that flag alone, the output is stereo master. Real output, controller and headphone routing still need live checks. Quit and restart after output loss. There is no automatic failover.
+Only `--audio` enables sound. With that flag alone, the master uses outputs 1–2 and defaults to stereo. Real output, controller and headphone routing still need live checks. Quit and restart after output loss. There is no automatic failover.
 
 ### Headphones
 
 Select the headphone **Cue** button in a mixer channel to monitor it after trim, EQ and any active channel filter, even with its fader closed or the channel muted. The deck **CUE** button still controls playback. Click the headphone icon beside the crossfader to set **Mix** from selected decks to master and adjust **Level**. Level starts at unity (10%). Higher settings boost the signal up to 12 dB. **Split** puts selected decks in the left ear and master in the right. **Master only** overrides Split and Mix.
+
+For a mono sound system, click a mixer letter and turn on **Mono output**. Both speakers receive the average of left and right. The master feed in headphones follows the speaker mix. Independent channel cues, the master meter and recordings keep their stereo signal. Disable Mono output to return to stereo. The setting is saved.
 
 Independent monitoring requires an explicit `--audio --cue-output` launch and a four-channel floating-point output configuration at the device’s current sample rate. It uses master 1–2 and headphones 3–4. Check the device’s channel assignments and start with hardware levels down. A stereo-only device cannot use that configuration. The app never folds headphone audio into master. Without `--audio`, both outputs stay silent.
 
@@ -55,6 +57,8 @@ Right-click a saved pad and choose **Edit cue…** or **Edit loop…** to change
 
 **Match levels across tracks**
 
+Click a mixer letter and select **EQ boost**. **+6 dB** is the default. Choose **+12 dB** for more boost. A knob halfway above neutral goes from +3 to +6 dB. Neutral and cuts down to −24 dB stay where they are. This affects all four channels, including hidden C and D. The choice is saved. Watch the master meter when boosting.
+
 Click a loaded mixer letter to set **Track gain** (±24 dB). This follows the file on every deck. **Trim** stays with its channel. At the default 80% channel and 70% Master, a single track plays about 5 dB below its source with the linear crossfader centered.
 
 **Auto Gain · all decks** starts off. Switching it on changes loaded decks together. Reference 92 targets −15 LUFS. Automatic boosts leave 1 dB of space below full scale where the measured sample peak allows it. This does not limit true peaks, EQ boosts, manual changes or summed tracks. Watch Master when layering. **Reset Auto** clears your adjustment to the measured gain. Turn Auto Gain off to return to the saved manual value.
@@ -74,6 +78,8 @@ With the workspace focused, use these keys on A and B. Close menus and leave the
 Hold a number to preview a saved cue on a paused deck. Tap the same deck’s Play key during the hold to keep playing. An empty slot sets a cue. To clear a cue, use **Cmd+Shift+number** or **Ctrl+Shift+number**. With **Library ▾ → Playback Keys Use Shift** enabled, hold Shift for the shortcuts in this table and for Loop In and Out. Shift alone never deletes a cue from the keyboard.
 
 While holding **I** or **K**, press the same deck’s Play key to continue after release. For example, hold **K** and tap **S** to keep B playing. Use **O** and **P** for Loop In and Out on A. Releasing a key or leaving the window ends a temporary hold.
+
+To undo a load, pause the deck and choose **Previous** from its deck letter menu. After unloading, **Previous** appears on the empty deck. Or click the deck title and press **Cmd+Z** or **Ctrl+Z** with menus closed and search unfocused. A short white line marks the selected deck. The previous track returns paused at its last position. If the file is missing, reconnect it and try again. Each deck remembers one previous assignment for this session, without storing another copy of the music.
 
 By default, replacing a track releases Sync. Enable **Library ▾ → Maintain Sync on track load** to keep a linked deck ready when manually replacing a paused track. If the new grid and tempo are usable, press **Play** to join the group. The setting does not apply to Autoplay, restored sessions or Instant Doubles. Press **Stop** to cancel a pending replacement. An empty deck shows **Cancel load** during a request.
 
@@ -145,7 +151,7 @@ The next file loads after the track ends, so expect a pause between songs. Mix b
 
 ### Prepare a set and keep a play history
 
-Click a title and use **↑** and **↓** to move through the current results. **Shift+←** loads A and **Shift+→** loads B. Pause a playing deck before replacing its track. A selection hidden by search can’t be loaded this way.
+Press **Cmd+F** or **Ctrl+F** to focus library search, including when there are no results. Click a title and use **↑** and **↓** to move through the current results. **Shift+←** loads A and **Shift+→** loads B. Pause a playing deck before replacing its track. A selection hidden by search can’t be loaded this way.
 
 Drag a title onto **Prepare** or select it and press **Cmd+P** on Mac or **Ctrl+P** on other platforms. You can also right-click a title and choose **Add to Prepare**. Open **Prepare** above the song list to search, preview and load queued tracks. A track appears once. Starting playback takes it off the list unless **Library ▾ → Retain tracks in Prepare** is on. Loading a track or auditioning Cue leaves it queued. **Clear Prepare…** asks before removing the entire queue, including tracks hidden by search. It leaves music and crate membership alone.
 

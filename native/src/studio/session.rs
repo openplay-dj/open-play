@@ -1,4 +1,4 @@
-use super::Studio;
+use super::{Deck, Studio};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
@@ -46,11 +46,67 @@ pub(super) struct SessionLoad {
     // Rows are append-only. Keep their identities even if the path is relinked.
     loaded: [Option<usize>; 4],
     seeks: Session,
+    // Previous belongs to this library session. Never retain decoded music for undo.
+    previous: [Option<Assignment>; 4],
+    undo_epoch: [Option<u64>; 4],
     unresolved: [bool; 4],
     checked_at: Option<Instant>,
 }
 
+pub(super) fn seconds(deck: &Deck) -> Option<f64> {
+    let track = deck.track.as_ref()?;
+    Some(deck.checkpoint_position() / track.rate as f64)
+}
+
+impl SessionLoad {
+    // Update only on a successful replacement. A missing file must stay retryable.
+    fn remember(&mut self, deck: usize, position: Option<f64>) {
+        self.previous[deck] = self.loaded[deck]
+            .zip(position)
+            .map(|(row, seconds)| Assignment { row, seconds });
+        self.undo_epoch[deck] = None;
+    }
+}
+
 impl Studio {
+    pub fn can_previous(&self, deck: usize) -> bool {
+        deck < self.count
+            && !self.held[deck]
+            && self.pending[deck].is_none()
+            && self.staged_backup.is_none()
+            && self.session_load.previous[deck].is_some()
+    }
+
+    pub fn previous(&mut self, deck: usize) {
+        if !self.can_previous(deck) {
+            self.message = "No previous track available on this deck.".into();
+            return;
+        }
+        let Some(saved) = self.session_load.previous[deck] else {
+            return;
+        };
+        if self.audio.edit(|e| e.decks[deck].scratching()) {
+            self.message = "Release scratch before restoring the previous track.".into();
+            return;
+        }
+        // Go through the verified loader even if Instant Doubles is enabled.
+        self.request(saved.row, deck);
+        if self.pending[deck] == Some(saved.row) {
+            self.session_load.undo_epoch[deck] = Some(self.deck_epoch[deck]);
+        }
+    }
+
+    pub(super) fn take_previous_seek(&mut self, deck: usize, row: usize) -> Option<f64> {
+        if self.pending[deck] != Some(row)
+            || self.session_load.undo_epoch[deck].take() != Some(self.deck_epoch[deck])
+        {
+            return None;
+        }
+        self.session_load.previous[deck]
+            .filter(|a| a.row == row)
+            .map(|a| a.seconds)
+    }
+
     pub fn has_session(&self) -> bool {
         let session = &self.library.session;
         session.decks.iter().any(Option::is_some) && session.valid(&self.library.rows)
@@ -92,12 +148,9 @@ impl Studio {
         {
             return None;
         }
-        let positions = self.audio.edit(|engine| {
-            engine.decks.each_ref().map(|deck| {
-                let track = deck.track.as_ref()?;
-                Some(deck.checkpoint_position() / track.rate as f64)
-            })
-        });
+        let positions = self
+            .audio
+            .edit(|engine| engine.decks.each_ref().map(seconds));
         let mut saved = Session {
             four_decks: Some(self.count == 4),
             ..Default::default()
@@ -132,6 +185,8 @@ impl Studio {
             self.message = "Restore requires empty decks and no pending loads.".into();
             return;
         }
+        self.session_load = Default::default();
+        self.active_deck = None;
         let Session { four_decks, decks } = self.library.session;
         let four =
             four_decks.unwrap_or_else(|| self.count == 4 || decks[2..].iter().any(Option::is_some));
@@ -186,7 +241,10 @@ impl Studio {
         (saved.row == row).then_some(saved.seconds)
     }
 
-    pub(super) fn session_unloaded(&mut self, deck: usize) {
+    pub(super) fn session_unloaded(&mut self, deck: usize, position: Option<f64>) {
+        if self.session_load.loaded[deck].is_some() {
+            self.session_load.remember(deck, position);
+        }
         self.cancel_restore(deck);
         // Empty startup preserves the last set. Explicit Unload removes just this slot.
         if self.session_load.loaded[deck].is_some()
@@ -199,7 +257,8 @@ impl Studio {
         self.session_load.unresolved[deck] = false;
     }
 
-    pub(super) fn session_loaded(&mut self, deck: usize, row: usize) {
+    pub(super) fn session_loaded(&mut self, deck: usize, row: usize, position: Option<f64>) {
+        self.session_load.remember(deck, position);
         self.session_load.checked_at = None;
         self.session_load.loaded[deck] = Some(row);
         self.session_load.unresolved[deck] = false;

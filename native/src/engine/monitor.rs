@@ -38,6 +38,7 @@ where
 
 #[derive(Default)]
 pub(super) struct Monitor {
+    mono: Ramp<1>,
     blend: Ramp<4>,
     level: Ramp<1>,
 }
@@ -67,6 +68,9 @@ impl Engine {
         } else {
             [1. - main, main, 0., 0.]
         };
+        self.monitor
+            .mono
+            .target([if self.mixer.mono { 1. } else { 0. }], rate);
         self.monitor.blend.target(mix, rate);
         self.monitor
             .level
@@ -74,7 +78,17 @@ impl Engine {
     }
 }
 impl Monitor {
-    pub(super) fn finish(&mut self, master: &[[f32; 2]], phones: &mut [[f32; 2]]) {
+    pub(super) fn finish(&mut self, master: &mut [[f32; 2]], phones: &mut [[f32; 2]]) {
+        // This is downstream of the stereo recording tap and independent of PFL.
+        if self.mono.left != 0 || self.mono.now[0] != 0. {
+            for frame in master.iter_mut() {
+                let [amount] = self.mono.next();
+                let average = (frame[0] + frame[1]) * 0.5;
+                for x in frame {
+                    *x = *x * (1. - amount) + average * amount;
+                }
+            }
+        }
         for (out, main) in phones.iter_mut().zip(master) {
             let [cue, mix, left, right] = self.blend.next();
             let [level] = self.level.next();

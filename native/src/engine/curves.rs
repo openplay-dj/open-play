@@ -3,6 +3,8 @@ use super::{Engine, level};
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MixerSettings {
+    pub mono: bool,
+    pub boost_12_db: bool,
     pub filters: bool,
     pub reverse: bool,
     pub disabled: bool,
@@ -15,6 +17,8 @@ pub struct MixerSettings {
 impl Default for MixerSettings {
     fn default() -> Self {
         Self {
+            mono: false,
+            boost_12_db: false,
             filters: false,
             reverse: false,
             disabled: false,
@@ -27,6 +31,18 @@ impl Default for MixerSettings {
 }
 
 impl MixerSettings {
+    pub fn eq_boost(self) -> f32 {
+        if self.boost_12_db { 12. } else { 6. }
+    }
+
+    pub(super) fn bounded_eq(self, db: f32) -> f32 {
+        if db.is_finite() {
+            db.clamp(-24., self.eq_boost())
+        } else {
+            0.
+        }
+    }
+
     pub fn valid(self) -> bool {
         !(self.power && self.equal_power)
             && (0.0..=1.).contains(&self.amount)
@@ -44,6 +60,20 @@ impl MixerSettings {
 
 // Match prototype/mixer-curves.js for Linear and Power. Constant power stays available.
 impl Engine {
+    pub fn apply_mixer(&mut self, settings: MixerSettings) {
+        if settings.boost_12_db != self.mixer.boost_12_db {
+            // Preserve knob angles, including C/D when the two-deck view is open.
+            let ratio = settings.eq_boost() / self.mixer.eq_boost();
+            for deck in &mut self.decks {
+                for db in &mut deck.eq {
+                    let before = self.mixer.bounded_eq(*db);
+                    *db = if before > 0. { before * ratio } else { before };
+                }
+            }
+        }
+        self.mixer = settings;
+    }
+
     pub(super) fn crossfader_levels(&self) -> [f32; 2] {
         let s = self.mixer;
         if s.disabled {
@@ -81,6 +111,8 @@ fn mixer_curve_and_d_assignment_survive_reopening_without_live_levels() {
     assert!(!path.exists());
     let settings = MixerSettings {
         power: true,
+        mono: true,
+        boost_12_db: true,
         amount: 0.,
         reverse: true,
         upfader: 0.25,
@@ -114,4 +146,52 @@ fn mixer_curve_and_d_assignment_survive_reopening_without_live_levels() {
         (settings, [0.5625, 0.0625], [1.; 2], Route::Thru, 0.)
     );
     assert_eq!(settings.upfader_gain(0.5), 0.25);
+}
+
+#[test]
+fn eq_range_keeps_angles_and_ramps_master_and_cue() {
+    let mut e = Engine {
+        master: 1.,
+        cue_mix: 0.,
+        ..Default::default()
+    };
+    let standard = e.mixer;
+    let wide = MixerSettings {
+        boost_12_db: true,
+        ..standard
+    };
+    for d in &mut e.decks {
+        d.eq = [-24., 0., 3.];
+    }
+    let d = &mut e.decks[3];
+    d.load(super::tests::track(8000, 120., |_| [0.1; 2]));
+    d.gain = 1.;
+    d.headphone = true;
+    d.eq = [12.; 3]; // A stale boost must be bounded by the current range.
+    d.toggle();
+    let mut out = [[0.; 2]; 80];
+    let mut cue = out;
+    e.render_with_cue(&mut out, &mut cue, 8000);
+    let at = |db: f32| 0.1 * 10_f32.powf(db / 20.);
+    assert!((out[79][0] - at(6.)).abs() < 1e-5);
+    e.apply_mixer(wide);
+    for d in &e.decks[..3] {
+        assert_eq!(d.eq, [-24., 0., 6.]);
+    }
+    assert_eq!(e.decks[3].eq, [12.; 3]);
+    e.render_with_cue(&mut out, &mut cue, 8000);
+    for i in 0..80 {
+        let target = at(6.) + (at(12.) - at(6.)) * ((i + 1).min(40) as f32 / 40.);
+        for sample in out[i].into_iter().chain(cue[i]) {
+            assert!(
+                (sample - target).abs() < 1e-5,
+                "frame {i}: {sample} vs {target}"
+            );
+        }
+    }
+    e.apply_mixer(standard);
+    assert_eq!(e.decks[3].eq, [6.; 3]);
+    for d in &e.decks[..3] {
+        assert_eq!(d.eq, [-24., 0., 3.]);
+    }
 }

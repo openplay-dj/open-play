@@ -64,6 +64,7 @@ impl Studio {
         self.cancel_restore(deck);
         self.advance_deck(deck);
         self.pending[deck] = Some(row);
+        self.active_deck = Some(deck);
     }
 
     pub(super) fn advance_deck(&mut self, d: usize) {

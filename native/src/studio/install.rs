@@ -66,12 +66,14 @@ impl Studio {
             if !autoplay && self.pending[d] != Some(i) {
                 continue;
             }
-            let seek = self.take_restore_seek(d, i);
+            let restore = self.take_restore_seek(d, i);
+            let seek = restore.or_else(|| self.take_previous_seek(d, i));
             self.pending[d] = None;
-            if d >= self.count && seek.is_none() {
+            if d >= self.count && restore.is_none() {
                 continue;
             }
-            let maintain_sync = self.library.maintain_sync_on_load && !autoplay && seek.is_none();
+            let maintain_sync =
+                self.library.maintain_sync_on_load && !autoplay && restore.is_none();
             let retired = self.audio.edit(|engine| {
                 let deck = &mut engine.decks[d];
                 if deck.playing
@@ -83,21 +85,22 @@ impl Studio {
                 {
                     return None;
                 }
+                let prior = session::seconds(deck);
                 let old = deck.replace_paused(Arc::clone(track), grid.clone(), maintain_sync);
                 deck.track_gain_db = gain_db;
                 if let Some(seconds) = seek.or(first_cue) {
                     deck.seek(seconds * track.rate as f64 / track.samples.len() as f64);
                 }
                 engine.transport_changed();
-                Some(old)
+                Some((old, prior))
             });
             // Release the old PCM outside the mixer lock.
-            if let Some(old) = retired {
+            if let Some((old, prior)) = retired {
                 if let Some(old) = old {
                     self.retire(old);
                 }
                 self.loaded[d] = Some(job.path.clone());
-                self.session_loaded(d, i);
+                self.session_loaded(d, i, prior);
                 self.advance_deck(d);
                 if autoplay {
                     self.act(d, Deck::toggle);

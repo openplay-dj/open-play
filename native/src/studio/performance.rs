@@ -69,20 +69,25 @@ impl Studio {
 
     pub fn unload(&mut self, d: usize) {
         let result = self.audio.edit(|e| {
+            let prior = super::session::seconds(&e.decks[d]);
             let retired = e.decks[d].unload()?;
             e.unsync(d);
             e.transport_changed();
-            Ok::<_, String>(retired)
+            Ok::<_, String>((retired, prior))
         });
-        self.unloaded = match result {
+        let (retired, prior) = match result {
             Ok(t) => t,
             Err(e) => {
                 self.message = e;
                 return;
             }
         };
+        if retired.is_some() && d < self.count {
+            self.active_deck = Some(d);
+        }
+        self.unloaded = retired;
         self.advance_deck(d);
-        self.session_unloaded(d);
+        self.session_unloaded(d, prior);
         self.loaded[d] = None;
         self.pending[d] = None;
         self.message.clear();
@@ -199,17 +204,24 @@ impl Studio {
         let Some(row) = self.timing_row(src) else {
             return;
         };
-        match self.audio.edit(|e| e.double(src, dest)) {
-            Ok(Some(old)) => self.retire(old),
-            Ok(None) => {}
+        let result = self.audio.edit(|e| {
+            let prior = super::session::seconds(&e.decks[dest]);
+            e.double(src, dest).map(|old| (old, prior))
+        });
+        let (old, prior) = match result {
+            Ok(change) => change,
             Err(reason) => {
                 self.message = reason.into();
                 return;
             }
+        };
+        if let Some(track) = old {
+            self.retire(track);
         }
+        self.active_deck = Some(dest);
         self.advance_deck(dest);
         self.loaded[dest] = self.loaded[src].clone();
-        self.session_loaded(dest, row);
+        self.session_loaded(dest, row, prior);
         self.message = "Double ready. Unmute the new channel to bring it in.".into();
     }
 }

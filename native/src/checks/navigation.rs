@@ -62,8 +62,20 @@ fn filtered_library_keys_follow_order_and_protect_playback() {
     app.search = "skip".into();
     key(&mut app, &ctx, Key::ArrowRight, Modifiers::SHIFT);
     assert!(app.pending[1].is_none());
-    app.search.clear();
-    hit(&mut app, "Search tracks or type:flac");
+    app.search = "no matching results".into();
+    key(
+        &mut app,
+        &ctx,
+        Key::F,
+        Modifiers::COMMAND | Modifiers::SHIFT,
+    );
+    assert!(!ctx.wants_keyboard_input());
+    key(&mut app, &ctx, Key::F, Modifiers::COMMAND);
+    assert!(ctx.wants_keyboard_input());
+    key(&mut app, &ctx, Key::W, Modifiers::NONE);
+    frame(&mut app, &ctx, vec![Event::Text("w".into())]);
+    assert!(app.search.contains('w'));
+    assert!(app.audio.edit(|e| !e.decks[0].playing));
     key(&mut app, &ctx, Key::ArrowRight, Modifiers::SHIFT);
     assert!(app.pending[1].is_none());
     assert!(!app.audible);

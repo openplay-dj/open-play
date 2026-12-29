@@ -34,10 +34,20 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, area: Rect) {
         }
         return;
     }
-    if app.double_source(d).is_some() {
-        let rect = Rect::from_center_size(area.center() + vec2(0., 23.), vec2(92., 28.));
+    let previous = app.can_previous(d);
+    let double = app.double_source(d).is_some();
+    if previous || double {
+        let width = if previous && double { 180. } else { 86. };
+        let rect = Rect::from_center_size(area.center() + vec2(0., 23.), vec2(width, 28.));
         ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
-            super::super::performance::double_button(ui, app, d);
+            ui.horizontal(|ui| {
+                if previous {
+                    super::super::performance::previous_button(ui, app, d, false);
+                }
+                if double {
+                    super::super::performance::double_button(ui, app, d);
+                }
+            });
         });
     }
     text(

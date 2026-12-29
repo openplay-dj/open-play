@@ -29,7 +29,7 @@ pub fn mixer(ui: &mut Ui, app: &mut Studio, area: Rect, snap: &Snapshot) {
                 if dial(
                     ui,
                     r(x - w / 2. + 3., y + 55. + h * (2 - i) as f32, w - 6., h),
-                    Dial::Eq(name),
+                    Dial::Eq(NAMES[d], name, snap.mixer.eq_boost()),
                     &mut db,
                     color,
                 ) {

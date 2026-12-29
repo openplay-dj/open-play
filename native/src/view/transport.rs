@@ -36,6 +36,20 @@ fn delete_chord(mods: Modifiers) -> bool {
         && !(mods.mac_cmd && mods.ctrl)
 }
 
+fn undo_load(input: &InputState) -> bool {
+    !input.modifiers.alt
+        && !input.modifiers.shift
+        && !input.pointer.any_down()
+        && !input.pointer.any_pressed()
+        && !input.pointer.any_released() && input.events.iter().any(|e| {
+        matches!(e,
+            Event::Key { key: Key::Z, pressed: true, repeat: false, modifiers, .. }
+            if !(modifiers.mac_cmd && modifiers.ctrl)
+                && (modifiers.matches_exact(Modifiers::COMMAND) || *modifiers == Modifiers::CTRL)
+        )
+    })
+}
+
 fn digit(key: Key) -> Option<(usize, usize)> {
     use Key::*;
     [Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9, Num0]
@@ -75,6 +89,15 @@ pub(super) fn keys(ctx: &Context, app: &mut Studio, was_blocked: bool) {
                     .iter()
                     .any(|e| matches!(e, Event::WindowFocused(false) | Event::Ime(_)))
         });
+    // Check focus both before and after editors consume input. A text undo
+    // must never replace a track even if the editor closes in the same frame.
+    if !cancel && ctx.input(undo_load) {
+        if let Some(deck) = app.active_deck.filter(|&d| d < app.count) {
+            app.previous(deck);
+        } else {
+            app.message = "Select a deck to undo a load.".into();
+        }
+    }
     ctx.input(|input| {
         if !cancel {
             for event in &input.events {

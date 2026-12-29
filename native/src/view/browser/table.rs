@@ -259,8 +259,8 @@ pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, browse: &crates::Bro
     rows
 }
 
-pub(super) fn search(ui: &mut Ui, query: &mut String, end: f32, y: f32) {
-    ui.put(
+pub(super) fn search(ui: &mut Ui, query: &mut String, end: f32, y: f32) -> Response {
+    let field = ui.put(
         r(end - 264., y + 10., 217., 26.),
         TextEdit::singleline(query)
             .id_salt("library search")
@@ -268,7 +268,7 @@ pub(super) fn search(ui: &mut Ui, query: &mut String, end: f32, y: f32) {
             .desired_width(205.),
     )
     .on_hover_text(
-        "Search track tags, library notes, key or filename. Add type:mp3 for an exact file extension.",
+        "Cmd/Ctrl+F · Search track tags, library notes, key or filename. Add type:mp3 for an exact file extension.",
     );
     if !query.is_empty()
         && button(
@@ -284,6 +284,7 @@ pub(super) fn search(ui: &mut Ui, query: &mut String, end: f32, y: f32) {
     {
         query.clear();
     }
+    field
 }
 
 #[cfg(test)]

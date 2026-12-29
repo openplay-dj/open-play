@@ -35,6 +35,7 @@ pub(super) fn selected(ui: &Ui, list: Option<List>, track: usize, slot: usize) -
 }
 
 enum Command {
+    Search,
     Move(isize),
     Load(usize),
     Prepare,
@@ -43,6 +44,7 @@ enum Command {
 fn command(input: &InputState) -> Option<Command> {
     if !input.focused
         || input.pointer.any_down()
+        || input.pointer.any_released()
         || input
             .events
             .iter()
@@ -69,12 +71,16 @@ fn command(input: &InputState) -> Option<Command> {
             {
                 Some(Command::Load(usize::from(*key == Key::ArrowRight)))
             }
-            Key::P
+            Key::P | Key::F
                 if !repeat
                     && (modifiers.matches_exact(Modifiers::COMMAND)
                         || *modifiers == Modifiers::CTRL) =>
             {
-                Some(Command::Prepare)
+                Some(if *key == Key::F {
+                    Command::Search
+                } else {
+                    Command::Prepare
+                })
             }
             _ => None,
         }
@@ -83,8 +89,13 @@ fn command(input: &InputState) -> Option<Command> {
 
 // Resolve shortcuts against the whole filtered order, even when the selected
 // title is outside the virtualized viewport. Hidden results are never loaded.
-pub(super) fn keys(ui: &Ui, rows: &Rows, browse: &mut crates::Browse) -> Option<Action> {
-    if rows.is_empty()
+pub(super) fn keys(
+    ui: &Ui,
+    rows: &Rows,
+    browse: &mut crates::Browse,
+    search: Response,
+) -> Option<Action> {
+    if !search.enabled()
         || Popup::is_any_open(ui.ctx())
         || ui.memory(|m| m.top_modal_layer().is_some())
     {
@@ -98,11 +109,18 @@ pub(super) fn keys(ui: &Ui, rows: &Rows, browse: &mut crates::Browse) -> Option<
         // Keep egui directional focus from stepping onto another control.
         ui.memory_mut(|m| m.surrender_focus(id));
     }
+    if rows.is_empty() && !matches!(key, Command::Search) {
+        return None;
+    }
     let current = ui.data(|d| d.get_temp::<usize>(row::selection_id()));
     let at = current.and_then(|id| {
         (0..rows.len()).find(|&i| rows.row(i) == id && selected(ui, browse.list, id, rows.slot(i)))
     });
     match key {
+        Command::Search => {
+            search.request_focus();
+            None
+        }
         Command::Move(step) => {
             let at = at.map_or(0, |i| i.saturating_add_signed(step).min(rows.len() - 1));
             let id = rows.row(at);

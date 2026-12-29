@@ -64,6 +64,9 @@ fn cue_and_key(ui: &mut Ui, app: &mut Studio, d: usize, s: &Snapshot) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.;
         pitch::key_sync(ui, app, d, &s.decks[d]);
+    });
+    ui.horizontal(|ui| {
+        previous_button(ui, app, d, s.decks[d].playing);
         if !s.decks[d].playing {
             self::double_button(ui, app, d);
         }
@@ -149,6 +152,30 @@ fn replacement_clicked(app: &mut Studio, d: usize, response: Response) -> bool {
         app.cancel_autoplay(d);
     }
     response.clicked()
+}
+
+pub(super) fn previous_button(ui: &mut Ui, app: &mut Studio, d: usize, playing: bool) {
+    let reason = if playing {
+        "Pause this deck first."
+    } else if app.pending[d].is_some() || app.held[d] {
+        "Finish loading or release Cue first."
+    } else {
+        "No previous track on this deck."
+    };
+    let enabled = !playing && app.can_previous(d);
+    let response = ui
+        .push_id(("previous", d, app.deck_epoch[d]), |ui| {
+            ui.add_enabled(enabled, Button::new("Previous").min_size(vec2(82., 28.)))
+        })
+        .inner
+        .on_hover_text(format!(
+            "Restore the previous track on {} paused at its last position. Cmd/Ctrl+Z with menus closed.",
+            NAMES[d]
+        ))
+        .on_disabled_hover_text(reason);
+    if replacement_clicked(app, d, response) {
+        app.previous(d);
+    }
 }
 
 pub(super) fn double_button(ui: &mut Ui, app: &mut Studio, d: usize) {

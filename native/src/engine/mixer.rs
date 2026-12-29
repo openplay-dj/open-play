@@ -55,7 +55,7 @@ impl Deck {
             .target([if self.headphone { input_gain } else { 0. }], sample_rate);
         self.mixer.prepare(
             settings.upfader_gain(self.gain) * input_gain,
-            self.eq,
+            self.eq.map(|db| settings.bounded_eq(db)),
             [master * bus, bus],
             sample_rate,
         );
@@ -77,14 +77,7 @@ pub(super) struct Mixer {
 
 impl Mixer {
     fn prepare(&mut self, gain: f32, eq: [f32; 3], bus: [f32; 2], sample_rate: u32) {
-        let [low, mid, high] = eq.map(|db| {
-            let db = if db.is_finite() {
-                db.clamp(-24., 12.)
-            } else {
-                0.
-            };
-            10_f32.powf(db / 20.)
-        });
+        let [low, mid, high] = eq.map(|db| 10_f32.powf(db / 20.));
         let target = [gain, low, mid, high, bus[0], bus[1]];
         if !self.ready {
             self.current = target;

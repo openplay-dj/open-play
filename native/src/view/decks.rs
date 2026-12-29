@@ -108,6 +108,20 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &super::Snapshot
     ui.painter().rect_filled(area, 0., PANEL);
     ui.painter()
         .hline(area.x_range(), area.top() + 1., (2., color));
+    if ui.is_enabled()
+        && ui.input(|input| input.focused && input.pointer.primary_pressed())
+        && ui.rect_contains_pointer(area)
+    {
+        app.active_deck = Some(d);
+        ui.ctx().request_repaint();
+    }
+    if app.active_deck == Some(d) {
+        ui.painter().hline(
+            area.left() + 10. ..=area.left() + 56.,
+            area.top() + 1.,
+            (2., INK),
+        );
+    }
     let body = area.shrink2(vec2(10., 5.));
     let (x, y, w) = (body.left(), body.top(), body.width());
     if s.track.is_none() {
@@ -228,10 +242,11 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &super::Snapshot
                 CTRL,
             )
             .on_hover_text(
-                "Hot cues, beat jump, Reverse, Slip, Censor, Repeat, Key Lock, Key Sync and unload",
+                "Hot cues, beat jump, Reverse, Slip, Censor, Repeat, Key Lock, Key Sync, Previous and unload",
             )
             .clicked()
             {
+                app.active_deck = Some(d);
                 app.pads = Some(d);
             }
 

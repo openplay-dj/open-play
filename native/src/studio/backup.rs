@@ -92,7 +92,7 @@ impl Studio {
         self.dirty = false;
         self.batch_dirty = false;
         self.audio.edit(|e| {
-            e.mixer = self.library.mixer;
+            e.apply_mixer(self.library.mixer);
             for (d, route) in e.decks.iter_mut().zip(self.library.routes) {
                 d.division = self.library.division;
                 d.route = route;
@@ -100,6 +100,7 @@ impl Studio {
             }
         });
         self.session_load = Default::default();
+        self.active_deck = None;
         self.held.fill(false);
         self.rolls = Default::default();
         self.censor_hold = None;

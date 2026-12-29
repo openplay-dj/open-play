@@ -69,7 +69,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     if !editing {
         crates::dropped(ui, app, area, &browse);
     }
-    table::search(ui, &mut app.search, end, y);
+    let search = table::search(ui, &mut app.search, end, y);
     let columns = r(area.left(), y + 46., area.width(), 24.);
     ui.painter().rect_filled(columns, 0., PANEL);
     setlist::tabs(ui, columns, app, &mut browse);
@@ -145,11 +145,12 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
         };
         text(ui, list.center(), Align2::CENTER_CENTER, msg, 14., SUB);
     }
-    let mut action = if editing || browse.renaming_or_creating() {
-        None
-    } else {
-        navigation::keys(ui, &filtered, &mut browse)
-    };
+    let mut action =
+        if editing || browse.renaming_or_creating() || app.pads.is_some() || app.editor.is_some() {
+            None
+        } else {
+            navigation::keys(ui, &filtered, &mut browse, search)
+        };
     navigation::list(ui, &filtered, &browse, list.height()).show_rows(
         &mut rows,
         ROW_HEIGHT,

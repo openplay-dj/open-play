@@ -136,13 +136,13 @@ pub fn stepped_fader(
     old != *v
 }
 pub enum Dial<'a> {
-    Eq(&'a str),
+    Eq(&'a str, &'a str, f32),
     Filter(&'a str),
 }
 
 pub fn dial(ui: &mut Ui, rect: Rect, kind: Dial<'_>, v: &mut f32, color: Color32) -> bool {
     let (name, min, max, drag, step_size) = match kind {
-        Dial::Eq(band) => (band, -24.0, 12.0, 0.3, 1.),
+        Dial::Eq(_, band, boost) => (band, -24.0, boost, 0.3, 1.),
         Dial::Filter(_) => ("FILTER", -1., 1., 0.01, 0.01),
     };
     let resp = ui.interact(rect, ui.id().with(name), Sense::click_and_drag());
@@ -151,7 +151,15 @@ pub fn dial(ui: &mut Ui, rect: Rect, kind: Dial<'_>, v: &mut f32, color: Color32
         resp.request_focus();
     }
     if resp.dragged() {
-        *v = (*v - resp.drag_delta().y * drag).clamp(min, max);
+        // Keep the same drag distance on both boost ranges, even across zero.
+        let scale = if matches!(kind, Dial::Eq(..)) {
+            max / 12.
+        } else {
+            1.
+        };
+        let start = if *v > 0. { *v / scale } else { *v };
+        let next = start - resp.drag_delta().y * drag;
+        *v = (if next > 0. { next * scale } else { next }).clamp(min, max);
     }
     if resp.double_clicked() {
         *v = 0.;
@@ -213,7 +221,7 @@ pub fn dial(ui: &mut Ui, rect: Rect, kind: Dial<'_>, v: &mut f32, color: Color32
             if *v < 0. { "LP" } else { "HP" },
             v.abs() * 100.
         ),
-        Dial::Eq(_) if resp.hovered() || resp.dragged() || *v != 0. => format!("{:+.1}", *v),
+        Dial::Eq(..) if resp.hovered() || resp.dragged() || *v != 0. => format!("{:+.1}", *v),
         _ => name.into(),
     };
     text(
@@ -225,7 +233,7 @@ pub fn dial(ui: &mut Ui, rect: Rect, kind: Dial<'_>, v: &mut f32, color: Color32
         SUB,
     );
     let desc = match kind {
-        Dial::Eq(_) => format!("{name} {:+.1} dB", *v),
+        Dial::Eq(deck, _, _) => format!("Deck {deck} {name} {:+.1} dB · max +{max} dB", *v),
         Dial::Filter(deck) => format!("Deck {deck} filter · down for low-pass, up for high-pass"),
     };
     resp.widget_info(|| WidgetInfo::slider(true, (*v).into(), &desc));

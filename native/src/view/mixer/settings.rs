@@ -7,7 +7,19 @@ pub(super) fn global(ui: &mut Ui, app: &mut Studio, snap: &Snapshot) {
         .checkbox(&mut settings.filters, "Channel filters")
         .on_hover_text("Show and enable each channel’s filter. Turn off to bypass all filters.")
         .changed();
+    changed |= ui.checkbox(&mut settings.mono, "Mono output")
+        .on_hover_text("Average left and right for speakers and the master in headphones. Recording and channel cues stay stereo.")
+        .changed();
     ui.separator();
+    ui.horizontal(|ui| {
+        ui.label("EQ boost");
+        for (high, label) in [(false, "+6 dB"), (true, "+12 dB")] {
+            changed |= ui
+                .selectable_value(&mut settings.boost_12_db, high, label)
+                .on_hover_text("Change positive EQ gain on every deck. Cuts stay unchanged.")
+                .changed();
+        }
+    });
     ui.label("Crossfader curve");
     ui.horizontal(|ui| {
         for (power, constant, label) in [
