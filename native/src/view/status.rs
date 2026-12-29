@@ -71,14 +71,20 @@ pub(super) fn bar_status(ui: &mut Ui, app: &mut Studio, bar: Rect, s: &Snapshot)
     let (prior, until) = ui
         .data(|d| d.get_temp::<(f32, f64)>(id))
         .unwrap_or_default();
-    let (peak, until) = if active == 0 {
+    // Paused scratching and the last block before EOF can both produce a peak
+    // with no playing deck. Only the mixer knows whether the block was silent.
+    let (peak, until) = if app.audio.failed() {
         (0., 0.)
-    } else if now >= until || peak > prior {
+    } else if now >= until || peak >= prior {
         (peak, now + 0.6)
     } else {
         (prior, until)
     };
     ui.data_mut(|d| d.insert_temp(id, (peak, until)));
+    if active == 0 && peak > 0. {
+        // Playback no longer drives redraws. Expire this reading once, then idle.
+        ui.ctx().request_repaint_after_secs((until - now) as f32);
+    }
     let level = if peak > 0. {
         format!("{:+.1} dBFS", 20. * peak.log10())
     } else {
@@ -95,11 +101,13 @@ pub(super) fn bar_status(ui: &mut Ui, app: &mut Studio, bar: Rect, s: &Snapshot)
         ui,
         area.right_center(),
         Align2::RIGHT_CENTER,
-        readout,
+        &readout,
         12.,
         if overload { GOLD } else { SUB },
     );
-    ui.interact(area, id, Sense::hover()).on_hover_text(
+    let meter = ui.interact(area, id, Sense::hover());
+    meter.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &readout));
+    meter.on_hover_text(
         "Peak before the output ceiling · lower Master or channel levels if CLIP appears",
     );
 }

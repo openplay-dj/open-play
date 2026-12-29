@@ -65,6 +65,10 @@ pub(super) fn track_name(row: &Row) -> Cow<'_, str> {
     }
 }
 
+pub(super) fn file_type(row: &Row) -> Option<&str> {
+    row.path.extension()?.to_str().filter(|ext| !ext.is_empty())
+}
+
 fn matches(row: &Row, words: &[&str]) -> bool {
     let haystack = format!(
         "{} {} {} {} {}",
@@ -72,10 +76,13 @@ fn matches(row: &Row, words: &[&str]) -> bool {
         row.tags.artist(),
         row.tags.album(),
         row.key.as_deref().unwrap_or_default(),
-        title(&row.path)
+        row.path.file_name().unwrap_or_default().to_string_lossy()
     )
     .to_lowercase();
-    words.iter().all(|&word| haystack.contains(word))
+    words.iter().all(|&word| match word.strip_prefix("type:") {
+        Some(ext) => file_type(row).is_some_and(|kind| kind.eq_ignore_ascii_case(ext)),
+        None => haystack.contains(word),
+    })
 }
 
 fn compare<T: PartialOrd>(a: Option<T>, b: Option<T>, descending: bool) -> Ordering {
@@ -124,7 +131,10 @@ impl Query {
             return ids;
         };
         let text_key = |&i: &T| column.sort_key(&rows[key(i)]);
-        if matches!(column, Column::Artist | Column::Album | Column::Track) {
+        if matches!(
+            column,
+            Column::Artist | Column::Album | Column::Track | Column::Type
+        ) {
             if descending {
                 ids.sort_by_cached_key(|i| std::cmp::Reverse(text_key(i)));
             } else {
@@ -254,8 +264,11 @@ pub(super) fn search(ui: &mut Ui, query: &mut String, end: f32, y: f32) {
         r(end - 264., y + 10., 217., 26.),
         TextEdit::singleline(query)
             .id_salt("library search")
-            .hint_text("Search title, artist, album, key")
+            .hint_text("Search tracks or type:flac")
             .desired_width(205.),
+    )
+    .on_hover_text(
+        "Search title, artist, album, key or filename. Add type:mp3 for an exact file extension.",
     );
     if !query.is_empty()
         && button(

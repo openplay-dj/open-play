@@ -59,3 +59,50 @@ fn space_only_latches_a_live_cue_once() {
         assert!(!e.decks[0].playing && e.decks[0].position == 20000.);
     });
 }
+
+#[test]
+fn cue_release_before_a_new_click_cannot_latch_the_old_audition() {
+    let path = std::env::temp_dir().join(format!("openplay-cue-click-{}.wav", std::process::id()));
+    std::fs::write(&path, recovery::fixture_wav()).unwrap();
+    let mut app = Studio::new(4, None, false).unwrap();
+    app.import(vec![path.clone()], true);
+    recovery::settle(&mut app);
+    std::fs::remove_file(path).unwrap();
+    let ctx = Context::default();
+    view::style(&ctx);
+    frame(&mut app, &ctx, vec![]);
+    pointer(&mut app, &ctx, 32., 391., true);
+    assert!(app.held[0]);
+    app.audio.edit(|e| e.render(&mut [[0.; 2]; 128], 8000));
+
+    // The next frame can carry both edges, ending with the button down elsewhere.
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let other = pos2(2., 2.);
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            button(pos2(32., 391.), false),
+            Event::PointerMoved(other),
+            button(other, true),
+            Event::Key {
+                key: egui::Key::Space,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    let (playing, position) = app
+        .audio
+        .edit(|e| (e.decks[0].playing, e.decks[0].position));
+    assert_eq!((playing, position), (false, 0.));
+    assert!(!app.held[0]);
+    assert!(app.library.history().is_empty());
+}

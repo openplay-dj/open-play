@@ -53,13 +53,13 @@ For an **Instant double**, choose **Double** on the empty destination or click a
 
 **Library ▾ → Instant Doubles** is off by default. Turn it on to copy the same track when you load it with a library button or drag its title to another deck. A matching paired deck wins, then the first matching deck in the current layout. The destination starts muted. Startup, external imports and session recovery keep their own positions.
 
-The library reads title, artist and album where available. Search by tag, filename or estimated musical key. Click a column heading to sort, click again to reverse, then once more to return to the original order. The key estimate can be blank on weak material. Earlier imports get these fields the next time they load.
+The library reads title, artist and album where available. Search by tag, filename or estimated musical key. Add `type:flac` to match a filename extension exactly, ignoring case. This checks the extension, not the audio codec. Click a column heading to sort, click again to reverse, then once more to return to the original order. The key estimate can be blank on weak material. Earlier imports get these fields the next time they load.
 
 Right-click a library title and choose **Track details…** to edit title, artist and album together. **Save** stores your values in Open Play and applies them to the deck titles, search, sorting and history export. **Reset to embedded** previews the original fields. Choose **Save** to keep them or **Cancel** to discard changes. Open Play leaves the source file untouched.
 
 For embedded JPEG or PNG artwork, the library and backup keep a 40 × 40 thumbnail (about 6.4 KB per pictured track in JSON). The browser and deck headers show it when there’s room. The full title menu and waveform remain available on narrower screens. Older rows gain art when loaded again. Missing, damaged or oversized pictures may be skipped. No online lookup is made. Keep an export from your earlier Rust preview if you intend to roll back. Older previews can reject libraries with new tag or column fields.
 
-Open **Library ▾ → Columns…** to show or reorder BPM, key, length, artist, album and play count. Use **Left** and **Right** to move a field. The title and waveform stay in place. **Restore defaults** brings back BPM, key and length. Your choices apply to crates, Prepare and History and are saved with the library. Hiding the active sort field clears that sort.
+Open **Library ▾ → Columns…** to show or reorder BPM, key, length, artist, album, play count and file type. Use **Left** and **Right** to move a field. The title and waveform stay in place. **Restore defaults** brings back BPM, key and length. Your choices apply to crates, Prepare and History and are saved with the library. Hiding the active sort field clears that sort.
 
 ## Timing, loops and preparation
 
@@ -79,7 +79,7 @@ Open **Library ▾ → Columns…** to show or reorder BPM, key, length, artist,
 - Dropping files onto the track list adds them to the open crate if the system supplies the drop position. With no position, loose files enter the library and folders become new crates. To target a specific deck, drag from the library.
 - Name a **+ Crate**, select **All tracks**, then add tracks to the selected crate with **Add** or by dragging their titles onto its name. Dropping an existing member keeps its place. Choose its name to open it. Use the arrow beside the crate name to **Find crates**. Enter opens a unique match without clearing the track search. Right-click a song title and choose a containing crate to scroll straight to that song. In a crate with two or more tracks, **Order** opens the saved order with Up and Down controls. A search or column sort changes only the displayed list. Removing members keeps library rows. Failed writes show **Retry save**.
 - Use the arrow beside the selected crate to **Move up**, **Move down** or **Remove…**. Clear the crate search to see those actions. Reordering and removal wait for file registration so dropped files reach the right crate. Removal asks for confirmation, leaves the songs in All tracks and on disk, and keeps loaded decks playing. Removing the open crate turns Autoplay off.
-- The master meter holds the peak before the output ceiling. If **CLIP** appears, reduce levels. Hard clipping can distort even when samples stay within range.
+- The master meter holds the peak before the output ceiling for 600 ms, including after a paused scratch or track end. If **CLIP** appears, reduce levels. Hard clipping can distort even when samples stay within range.
 
 ### Continue to the next track
 

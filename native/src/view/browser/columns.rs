@@ -12,6 +12,7 @@ impl Column {
             Self::Artist => "ARTIST",
             Self::Album => "ALBUM",
             Self::Plays => "PLAYS",
+            Self::Type => "TYPE",
         }
     }
 
@@ -23,6 +24,7 @@ impl Column {
             Self::Length => 64. + extra.min(4.),
             Self::Artist | Self::Album => 58. + extra,
             Self::Plays => 52.,
+            Self::Type => 46.,
         }
     }
 
@@ -44,6 +46,13 @@ impl Column {
             Self::Artist => (row.tags.artist().into(), INK),
             Self::Album => (row.tags.album().into(), INK),
             Self::Plays => (row.plays.to_string().into(), SUB),
+            Self::Type => (
+                table::file_type(row)
+                    .unwrap_or_default()
+                    .to_ascii_uppercase()
+                    .into(),
+                SUB,
+            ),
         };
         let (value, color) = if value.is_empty() {
             ("—", SUB)
@@ -55,7 +64,7 @@ impl Column {
 }
 
 // Headers and rows use the same boundaries. Tabs can sit over the preview
-// instead of squeezing the title when all six columns are requested.
+// instead of squeezing the title when all optional fields are requested.
 pub(super) struct Layout<'a> {
     fields: &'a [Column],
     extra: f32,
@@ -67,7 +76,13 @@ pub(super) struct Layout<'a> {
 impl<'a> Layout<'a> {
     pub fn new(area: Rect, columns: &'a Columns) -> Self {
         let fields = columns.visible();
-        let extra = ((area.width() - 970.) / 4.).clamp(0., 108.);
+        // With all seven fields, borrow up to six points from the five
+        // flexible cells to keep the title and its sort arrow readable.
+        let extra = if fields.len() == Column::OPTIONAL.len() {
+            ((area.width() - 1000.) / 5.).clamp(-6., 108.)
+        } else {
+            ((area.width() - 970.) / 4.).clamp(0., 108.)
+        };
         let width: f32 = fields.iter().map(|c| c.width(extra)).sum();
         let right = area.right() - 332. - width;
         let title = area.with_min_x(area.left() + 220.).with_max_x(right - 8.);

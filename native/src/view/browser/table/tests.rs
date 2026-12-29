@@ -179,3 +179,46 @@ fn unfiltered_batches_use_only_the_current_count() {
     .rows(&library);
     assert_eq!(sorted.row(1), 2);
 }
+
+#[test]
+fn file_type_filter_sort_and_relink_preserve_crate_order() {
+    let mut lib = Library::open(None).unwrap();
+    let set = lib.create_crate("Set").unwrap();
+    for path in [
+        "one.Mp3",
+        "two.mp3",
+        "flac.wav",
+        "four.FLAC",
+        "no-extension",
+    ] {
+        let i = lib.add(path.into());
+        lib.edit_row(i).tags.artist = "Noche".into();
+    }
+    lib.append_tracks(set, vec![4, 1, 3, 2, 0]).unwrap();
+    let mut query = Query {
+        generation: 1,
+        scope: Some(set),
+        search: "noche".into(),
+        sort: Some((Column::Type, false)),
+    };
+    assert_eq!(query.run(&lib), [3, 1, 0, 2, 4]);
+    query.sort = Some((Column::Type, true));
+    assert_eq!(query.run(&lib), [2, 1, 0, 3, 4]);
+    query.search = "flac".into();
+    assert_eq!(query.run(&lib), [2, 3]);
+    query.search = "noche type:flac".into();
+    let result = query.clone().resolve(&lib, None, None);
+    assert_eq!(ids(&result.rows), [3]);
+    lib.relink(1, "moved.FlAc".into()).unwrap();
+    query.generation += 1;
+    let result = query.clone().resolve(&lib, Some(result), Some((2, 1)));
+    assert_eq!(ids(&result.rows), [1, 3]);
+    assert_eq!(ids(&result.rows), query.run(&lib));
+    for field in Column::OPTIONAL {
+        lib.columns.set_visible(field, true);
+    }
+    let layout = columns::Layout::new(r(0., 0., 970., 24.), &lib.columns);
+    assert!(layout.title.width() >= 56.);
+    assert!(layout.title.left() > 204.);
+    assert_eq!(layout.cells().last().unwrap().1.right(), 970. - 332.);
+}

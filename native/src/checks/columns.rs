@@ -27,6 +27,7 @@ fn library_column_picker_changes_sort_and_restores_order() {
         "Left",
         "ARTIST",
         "PLAYS",
+        "TYPE",
         "Done",
     ] {
         click_label(&mut app, &ctx, name);
@@ -39,7 +40,8 @@ fn library_column_picker_changes_sort_and_restores_order() {
             Column::Album,
             Column::Length,
             Column::Artist,
-            Column::Plays
+            Column::Plays,
+            Column::Type,
         ]
     );
     let above = |app: &mut Studio, a, b| {
@@ -82,6 +84,7 @@ fn library_column_picker_changes_sort_and_restores_order() {
         "LENGTH",
         "ARTIST",
         "PLAYS",
+        "TYPE",
         "Autoplay off",
     ] {
         let bounds = out

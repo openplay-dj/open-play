@@ -244,7 +244,9 @@ impl Studio {
         }
         scratch::release_stale(ctx, self);
         if self.held.contains(&true) {
-            if ctx.input(|i| !i.focused || !i.pointer.primary_down()) {
+            if ctx
+                .input(|i| !i.focused || i.pointer.primary_released() || !i.pointer.primary_down())
+            {
                 self.finish_cues(false);
             } else if latch_requested(ctx) {
                 self.finish_cues(true);

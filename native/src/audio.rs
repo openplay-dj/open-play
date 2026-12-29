@@ -242,3 +242,6 @@ fn interrupted_recording_drains_queued_audio_after_output_failure() {
     std::fs::remove_file(path).unwrap();
     assert!(audio.start_recording().is_err());
 }
+
+#[cfg(test)]
+mod meter_test;
