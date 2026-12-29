@@ -58,6 +58,16 @@ pub(super) fn panel(ctx: &Context, app: &mut Studio, s: &Snapshot) {
                     .and_then(|t| t.key.as_deref())
                     .unwrap_or("—");
                 ui.label(format!("Source key  {key}"));
+                let mut repeat = s.decks[d].repeat;
+                if ui
+                    .checkbox(&mut repeat, "Repeat")
+                    .on_hover_text(
+                        "Restart at the end. Sync may skip part of the first beat to stay in time.",
+                    )
+                    .changed()
+                {
+                    app.audio.edit(|e| e.decks[d].repeat = repeat);
+                }
                 if !s.decks[d].playing {
                     self::double_button(ui, app, d);
                 }

@@ -101,6 +101,11 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
             .map(crate::studio::title)
             .unwrap_or_else(|| "Empty deck".into())
     };
+    let name = if s.repeat {
+        format!("↻  {name}")
+    } else {
+        name
+    };
     label(
         ui,
         r(

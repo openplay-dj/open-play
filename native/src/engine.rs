@@ -5,6 +5,7 @@ mod performance;
 mod quantize;
 pub use quantize::Division;
 mod render;
+mod repeat;
 mod roll;
 mod sync;
 #[cfg(test)]
@@ -56,6 +57,7 @@ pub struct Deck {
     pub grid: Option<Arc<Grid>>,
     pub synced: bool,
     pub sync_loss: Option<&'static str>,
+    pub repeat: bool,
     pub quantize: bool,
     pub division: Division,
     pub loop_beats: u8,
@@ -86,6 +88,7 @@ impl Default for Deck {
             grid: None,
             synced: false,
             sync_loss: None,
+            repeat: false,
             quantize: true,
             division: Division::default(),
             loop_beats: 4,
@@ -120,6 +123,7 @@ impl Deck {
         self.stop();
         self.grid = track.grid.clone();
         self.track = Some(track);
+        self.repeat = false;
         self.rate = 1.;
         self.cue = 0.;
     }

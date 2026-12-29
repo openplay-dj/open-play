@@ -66,9 +66,10 @@ impl Engine {
                     continue;
                 }
                 deck.prepare_mixer(index, sides, level(self.master), sample_rate);
+                let linked = deck.synced || self.master_deck == Some(index);
                 deck.mix(
                     chunk,
-                    &elapsed[..count],
+                    if linked { &elapsed[..count] } else { &[] },
                     sample_rate,
                     poles,
                     &mut self.peaks[index],
@@ -103,6 +104,7 @@ impl Engine {
         let (Some(grid), Some(track)) = (&master.grid, &master.track) else {
             return 0;
         };
+        let region = master.render_region(true);
         let mut pos = master.position;
         let step = master.rate * track.rate as f64 / sample_rate as f64;
         let mut previous = grid.beat_at(pos);
@@ -113,14 +115,14 @@ impl Engine {
             }
             // A momentary jog moves only the deck being nudged.
             let end = pos + step;
-            let (next, wrapped) = match master.region {
+            let (next, wrapped) = match region {
                 Some(r) if end >= r.end => (grid.beat_at(r.wrap(end)), r.beats.unwrap_or_default()),
                 _ => (grid.beat_at(end), 0.),
             };
             total += next + wrapped - previous;
             *beat = total;
             pos += step * (1. + master.bend);
-            if let Some(region) = master.region {
+            if let Some(region) = region {
                 pos = region.wrap(pos);
             }
             previous = if master.bend == 0. {
@@ -153,7 +155,8 @@ impl Deck {
         let scale = track.rate as f64 / sample_rate as f64;
         let bend = 1. + self.bend;
         let len = track.samples.len() as f64;
-        let samples = match self.region {
+        let region = self.render_region(!beats.is_empty());
+        let samples = match region {
             Some(r) => &track.samples[..r.end.ceil() as usize],
             None => &track.samples[..],
         };
@@ -185,13 +188,13 @@ impl Deck {
             self.mixer.mix(audible, frame, poles, peak);
             let mut next =
                 self.position + self.rate * bend * track.rate as f64 / sample_rate as f64;
-            if let Some(region) = self.region {
+            if let Some(region) = region {
                 next = region.wrap(next);
             }
             if let (Some((grid, start)), Some(elapsed)) = (&mut follower, beats.get(i)) {
                 let mut target = grid.frame_at(*start + elapsed * bend);
                 let mut distance = target - self.position;
-                if let Some(region) = self.region.filter(|r| target >= r.end)
+                if let Some(region) = region.filter(|r| target >= r.end)
                     && let Some(beats) = region.beats
                 {
                     // Carry fractional beat overshoot into the first grid segment.
@@ -211,13 +214,13 @@ impl Deck {
                     follower = None;
                 }
             }
-            if next < self.position && self.region.is_some() {
+            if next < self.position && region.is_some() {
                 // One millisecond from the last rendered stereo frame. Do not
                 // play beyond OUT or consume any extra frames from the loop.
                 self.fade = Some(Fade::seam(input));
             }
             if let Some(grid) = self.grid.as_deref() {
-                self.roll.advance(grid, self.position, next, self.region);
+                self.roll.advance(grid, self.position, next, region);
             }
             self.position = next;
         }
@@ -225,6 +228,9 @@ impl Deck {
             if self.audition {
                 self.cue_up();
             } else {
+                if self.repeat && !beats.is_empty() && region.is_none() {
+                    self.sync_loss = Some("Too short to repeat in Sync.");
+                }
                 self.position = len;
                 self.pause();
             }

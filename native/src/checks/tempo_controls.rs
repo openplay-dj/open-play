@@ -183,3 +183,36 @@ fn pitch_tap_and_held_roll_on_four_decks() {
     assert!(saved.rows[1].grid_locked);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn performance_repeat_wraps_only_the_selected_deck_and_can_be_disabled() {
+    let path = std::env::temp_dir().join(format!("openplay-repeat-{}.wav", std::process::id()));
+    let mut file = fs::File::create_new(&path).unwrap();
+    std::io::Write::write_all(&mut file, &recovery::fixture_wav()).unwrap();
+    drop(file);
+    let mut app = Studio::new(4, None, false).unwrap();
+    app.import(vec![path.clone(); 4], true);
+    recovery::settle(&mut app);
+    let ctx = Context::default();
+    app.pads = Some(2);
+    recovery::click_label(&mut app, &ctx, "Repeat");
+    app.audio.edit(|e| {
+        for d in &mut e.decks {
+            d.position = 79_990.;
+            d.toggle();
+        }
+        e.render(&mut [[0.; 2]; 32], 8000);
+        assert_eq!(
+            e.decks.each_ref().map(|d| d.playing),
+            [false, false, true, false]
+        );
+        assert_eq!(e.decks[2].position, 22.);
+    });
+    recovery::click_label(&mut app, &ctx, "Repeat");
+    app.audio.edit(|e| {
+        e.decks[2].position = 79_990.;
+        e.render(&mut [[0.; 2]; 32], 8000);
+        assert!(e.decks.iter().all(|d| !d.playing));
+    });
+    fs::remove_file(path).unwrap();
+}
