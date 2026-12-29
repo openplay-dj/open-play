@@ -273,6 +273,7 @@ impl Studio {
                 e.transport_changed();
             });
         }
+        (self.count..n).for_each(|d| self.midi.invalidate(d));
         self.active_deck = self.active_deck.filter(|&d| d < n);
         self.count = n;
         self.message.clear();

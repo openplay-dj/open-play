@@ -201,3 +201,57 @@ fn performance_replacement_press_claims_only_its_autoplay_destination() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn prepare_remove_press_and_requeue_retire_old_autoplay() {
+    let dir = std::env::temp_dir().join(format!("openplay-unqueue-hold-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let files = ["next", "ending"].map(|s| dir.join(format!("{s}.wav")));
+    for file in &files {
+        fs::write(file, recovery::fixture_wav()).unwrap();
+    }
+    let mut app = Studio::new(4, None, false).unwrap();
+    app.import(files.to_vec(), true);
+    recovery::settle(&mut app);
+    for row in [1, 0] {
+        assert!(app.library.add_to_prepare(row));
+    }
+    let ctx = Context::default();
+    view::style(&ctx);
+    recovery::click_label(&mut app, &ctx, "Prepare");
+    recovery::click_label(&mut app, &ctx, "Autoplay off");
+    app.act(1, engine::Deck::toggle);
+    let pos = text_position(&mut app, &ctx, "Remove");
+    app.audio.edit(|e| {
+        e.decks[1].seek(0.999);
+        e.render(&mut [[0.; 2]; 128], 8000);
+    });
+    frame(&mut app, &ctx, vec![]);
+    assert_eq!(app.autoplay_pending(1), Some(0));
+    app.tick();
+    pointer(&mut app, &ctx, pos.x, pos.y, true);
+    recovery::settle(&mut app);
+    let held = (app.loaded[1].clone(), app.library.prepared().to_vec());
+    pointer(&mut app, &ctx, pos.x, pos.y, false);
+    assert!(app.library.prepared().is_empty());
+    assert!(app.library.add_to_prepare(0));
+
+    // Playing the next song on A consumes the reservation on B. Re-adding
+    // the same song while the decoder is running must not revive it.
+    app.advance_autoplay(1, 1, 0, true);
+    assert_eq!(app.autoplay_pending(1), Some(0));
+    app.tick();
+    app.act(0, engine::Deck::toggle);
+    assert!(app.library.add_to_prepare(0));
+    recovery::settle(&mut app);
+    fs::remove_dir_all(dir).unwrap();
+    assert_eq!(held, (Some(files[1].clone()), vec![0]));
+    assert_eq!(app.loaded[1].as_ref(), Some(&files[1]));
+    assert_eq!(app.library.prepared(), [0]);
+    assert_eq!(app.library.rows[0].plays, 1);
+    assert!(!app.audible && app.autoplay_enabled() && !app.autoplay_waiting());
+    assert!(
+        app.audio
+            .edit(|e| e.decks[0].playing && !e.decks[1].playing)
+    );
+}

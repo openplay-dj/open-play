@@ -23,6 +23,9 @@ impl Studio {
                     && let Some(row) = self.timing_row(deck)
                     && self.library.record_play(row, deck, false)
                 {
+                    if !self.library.retain_prepared {
+                        self.cancel_prepared_advance(Some(row));
+                    }
                     self.mark_row(row, false);
                 }
             }

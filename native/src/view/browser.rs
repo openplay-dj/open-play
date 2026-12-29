@@ -90,7 +90,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect, drop_deck: Option<usiz
     let columns = r(area.left(), y + 46., area.width(), 24.);
     ui.painter().rect_filled(columns, 0., PANEL);
     let layout = columns::Layout::choose(ui, columns, &app.library.columns);
-    setlist::tabs(ui, columns, app, &mut browse, layout.tabs);
+    let clearing_prepare = setlist::tabs(ui, columns, app, &mut browse, layout.tabs);
     controller::dispatch(ui, app, &mut browse, editing || search.has_focus());
     let filtered = table::header(ui, columns, app, &mut browse, &layout);
     if search.changed() {
@@ -105,7 +105,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect, drop_deck: Option<usiz
         columns,
         browse.list,
         &filtered,
-        matches!(modal, Some(backup::Dialog::Backup)),
+        clearing_prepare || matches!(modal, Some(backup::Dialog::Backup)),
     );
     let list = Rect::from_min_max(columns.left_bottom(), area.right_bottom());
     let mut rows = ui.new_child(UiBuilder::new().max_rect(list));

@@ -6,7 +6,7 @@ pub(super) fn control(
     columns: Rect,
     list: Option<List>,
     rows: &Rows,
-    modal: bool,
+    suppress_start: bool,
 ) {
     let area = r(columns.right() - 194., columns.top(), 94., columns.height());
     let enabled = app.autoplay_enabled();
@@ -45,10 +45,9 @@ pub(super) fn control(
         if enabled { BLUE } else { CTRL },
     );
     if enabled && toggle.is_pointer_button_down_on() {
-        // A slow click must claim every pending deck before the button is released.
-        for deck in 0..app.count {
-            app.cancel_autoplay(deck);
-        }
+        // Disarming Autoplay must leave explicit deck loads alone.
+        app.cancel_advances();
+        app.autoplay_ended();
         return;
     }
     if toggle
@@ -65,7 +64,7 @@ pub(super) fn control(
         return;
     }
     let ended = app.autoplay_ended();
-    if modal {
+    if suppress_start {
         return;
     }
     for (deck, row) in ended.into_iter().enumerate() {

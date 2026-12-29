@@ -17,6 +17,7 @@ impl List {
 
 pub(super) enum Edit {
     Queue(usize),
+    ClaimRemoval(usize),
     Unqueue(usize),
     Insert(usize, usize),
     Remove(usize),
@@ -26,7 +27,11 @@ impl Edit {
     pub(super) fn apply(self, app: &mut Studio) {
         let changed = match self {
             Self::Queue(i) => app.library.add_to_prepare(i),
-            Self::Unqueue(i) => app.library.remove_from_prepare(i),
+            Self::ClaimRemoval(i) => return app.cancel_prepared_advance(Some(i)),
+            Self::Unqueue(i) => {
+                app.cancel_prepared_advance(Some(i));
+                app.library.remove_from_prepare(i)
+            }
             Self::Insert(i, deck) => app.library.record_play(i, deck, true),
             Self::Remove(index) => app.library.remove_history(index),
         };
@@ -36,23 +41,28 @@ impl Edit {
     }
 }
 
+// Release commits the edit. The decoder can finish during a held press.
+fn held(button: &Response) -> bool {
+    button.is_pointer_button_down_on() && button.ctx.input(|i| i.pointer.primary_down())
+}
+
 pub(super) fn menu(ui: &mut Ui, app: &Studio, row: usize, list: Option<List>) -> Option<Edit> {
     let queued = app.library.prepared().contains(&row);
     let mut edit = None;
-    if ui
-        .button(if queued {
-            "Remove from Prepare"
-        } else {
-            "Add to Prepare"
-        })
-        .clicked()
-    {
+    let toggle = ui.button(if queued {
+        "Remove from Prepare"
+    } else {
+        "Add to Prepare"
+    });
+    if toggle.clicked() {
         edit = Some(if queued {
             Edit::Unqueue(row)
         } else {
             Edit::Queue(row)
         });
         ui.close();
+    } else if queued && held(&toggle) {
+        edit = Some(Edit::ClaimRemoval(row));
     }
     if matches!(list, Some(List::History(Some(_)))) {
         return edit;
@@ -82,10 +92,14 @@ pub(super) fn remove(ui: &mut Ui, rect: Rect, list: List, row: usize, slot: usiz
         ),
         List::History(Some(_)) => return None,
     };
-    button(ui, rect, "remove entry", "Remove", SUB, CTRL)
-        .on_hover_text(tip)
-        .clicked()
-        .then_some(edit)
+    let remove = button(ui, rect, "remove entry", "Remove", SUB, CTRL).on_hover_text(tip);
+    if remove.clicked() {
+        Some(edit)
+    } else if list == List::Prepare && held(&remove) {
+        Some(Edit::ClaimRemoval(row))
+    } else {
+        None
+    }
 }
 
 pub(super) fn tabs(
@@ -94,7 +108,8 @@ pub(super) fn tabs(
     app: &mut Studio,
     browse: &mut crates::Browse,
     tabs: f32,
-) {
+) -> bool {
+    let mut clearing = false;
     let before = browse.list;
     let end = rect.right();
     for (name, x, list) in [
@@ -139,7 +154,12 @@ pub(super) fn tabs(
         );
         Popup::menu(&clear).show(|ui| {
             ui.label("Clear the entire queue, including hidden tracks?");
-            if ui.button("Clear Prepare").clicked() {
+            let confirm = ui.button("Clear Prepare");
+            clearing = held(&confirm) || confirm.clicked();
+            if clearing {
+                app.cancel_prepared_advance(None);
+            }
+            if confirm.clicked() {
                 app.library.clear_prepare();
                 app.mark_dirty();
                 ui.close();
@@ -192,4 +212,5 @@ pub(super) fn tabs(
         ui.data_mut(|d| d.insert_temp(ui.id().with("crate browser"), browse.clone()));
         ui.ctx().request_repaint();
     }
+    clearing
 }

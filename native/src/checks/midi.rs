@@ -135,3 +135,29 @@ fn midi_tempo_pitch_bend_cannot_cross_load_stop_or_hidden_decks() {
     assert!(app.midi.active().is_none());
     assert_eq!(rates(&app)[3], 0.96);
 }
+
+#[test]
+fn revealing_decks_rejects_midi_queued_while_hidden() {
+    let mut app = Studio::new(4, None, false).unwrap();
+    let (input, mut send) = simulated(Mapping::PitchBend);
+    app.midi.select(Some(input));
+    app.loaded = ["a", "b", "c", "d"].map(|name| Some(name.into()));
+    app.set_count(2);
+
+    // Packets may arrive between the frame's MIDI poll and the layout click.
+    let mut move_fader = |channel: u8| {
+        assert!(send(&[0xe0 | channel, 0, 64]));
+        assert!(send(&[0xe0 | channel, 0, 32]));
+    };
+    for d in 0..4 {
+        move_fader(d);
+    }
+    app.set_count(4);
+    app.poll_midi();
+    assert_eq!(rates(&app), [0.96, 0.96, 1., 1.]);
+
+    move_fader(2);
+    move_fader(3);
+    app.poll_midi();
+    assert_eq!(rates(&app), [0.96; 4]);
+}

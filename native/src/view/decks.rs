@@ -54,8 +54,8 @@ fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rect) 
         if s.playing { BLUE } else { CTRL },
     );
     cue::keyboard(app, d, &cue, &play);
-    if play.is_pointer_button_down_on() {
-        app.cancel_autoplay(d);
+    if primary_down(&play) {
+        app.claim_before_autoplay(d);
     }
     if ui.is_enabled() && play.clicked() {
         app.act(d, Deck::toggle);
@@ -225,7 +225,7 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &super::Snapshot
     if primary_down(&stop) {
         // The shared decode can finish before release. Revoke only this deck's request.
         app.pending[d] = None;
-        app.cancel_autoplay(d);
+        app.claim_before_autoplay(d);
     }
     if stop.clicked() {
         app.act(d, Deck::stop);

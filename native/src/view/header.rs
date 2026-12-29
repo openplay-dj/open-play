@@ -72,7 +72,7 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     );
     for (i, n) in [2, 4].into_iter().enumerate() {
         let active = app.count == n;
-        if button(
+        let mode = button(
             ui,
             r(
                 mode_x + (mode_width + 3.) * i as f32,
@@ -84,9 +84,18 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
             if n == 2 { "2 decks" } else { "4 decks" },
             INK,
             if active { BLUE } else { CTRL },
-        )
-        .clicked()
+        );
+        if n == 2
+            && !active
+            && mode.is_pointer_button_down_on()
+            && ui.input(|i| i.pointer.primary_down())
+            && !s.decks[2..].iter().any(|d| d.playing)
         {
+            for d in 2..4 {
+                app.claim_before_autoplay(d);
+            }
+        }
+        if mode.clicked() {
             app.set_count(n);
         }
     }

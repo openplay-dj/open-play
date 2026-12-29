@@ -1,3 +1,4 @@
+mod boundary;
 use super::{
     Studio,
     recovery::{fixture_wav, settle},

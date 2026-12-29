@@ -6,6 +6,7 @@ use super::{Deck, Studio};
 pub(super) struct Autoplay {
     enabled: bool,
     next: [Option<Advance>; 4],
+    claimed: [bool; 4],
 }
 
 #[derive(Clone, Copy)]
@@ -41,8 +42,24 @@ impl Studio {
         self.autoplay.next[d] = None;
     }
 
-    pub(super) fn cancel_advances(&mut self) {
+    // Deck controls draw before the library polls the renderer for new ends.
+    // A held button owns both the queued advance and this frame's end signal.
+    pub fn claim_before_autoplay(&mut self, d: usize) {
+        self.cancel_autoplay(d);
+        self.autoplay.claimed[d] = self.autoplay.enabled;
+    }
+
+    pub(crate) fn cancel_advances(&mut self) {
+        self.autoplay.claimed.fill(false);
         self.autoplay.next.fill(None);
+    }
+
+    pub fn cancel_prepared_advance(&mut self, row: Option<usize>) {
+        for pending in &mut self.autoplay.next {
+            if pending.is_some_and(|a| a.from_prepare && row.is_none_or(|id| id == a.row)) {
+                *pending = None;
+            }
+        }
     }
 
     pub fn autoplay_waiting(&self) -> bool {
@@ -56,11 +73,17 @@ impl Studio {
         if !self.autoplay.enabled {
             return [None; 4];
         }
+        let claimed = std::mem::take(&mut self.autoplay.claimed);
         let ended = self
             .audio
             .edit(|e| e.decks.each_mut().map(Deck::take_natural_end));
         std::array::from_fn(|d| {
-            if ended[d] && d < self.count && self.pending[d].is_none() && !self.held[d] {
+            if ended[d]
+                && !claimed[d]
+                && d < self.count
+                && self.pending[d].is_none()
+                && !self.held[d]
+            {
                 self.timing_row(d)
             } else {
                 None
