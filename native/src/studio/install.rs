@@ -24,6 +24,7 @@ impl Studio {
             return Err("Track location changed".into());
         }
         let row = &self.library.rows[i];
+        let tags = track.tags.with_edits_from(&row.tags);
         let bpm = track.grid.as_ref().map(|g| g.bpm);
         // Keep filtered and sorted results when loading a known track. The PCM
         // fingerprint alone cannot detect retagging or new analysis results.
@@ -31,7 +32,7 @@ impl Studio {
             || row.pcm_sha256 != Some(digest)
             || row.seconds != seconds
             || row.key != track.key
-            || row.tags != track.tags
+            || row.tags != tags
             || row.bpm != bpm
             || !row.matches_preview(&track.overview)
         {
@@ -39,7 +40,7 @@ impl Studio {
             let row = self.library.edit_row(i);
             row.pcm_sha256 = Some(digest);
             row.key = track.key.clone();
-            row.tags = track.tags.clone();
+            row.tags = tags;
             row.bpm = bpm;
             self.mark_row(i, !job.relink);
         }

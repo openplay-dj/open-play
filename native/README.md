@@ -55,6 +55,10 @@ For an **Instant double**, choose **Double** on the empty destination or click a
 
 The library reads title, artist and album where available. Search by tag, filename or estimated musical key. Click a column heading to sort, click again to reverse, then once more to return to the original order. The key estimate can be blank on weak material. Earlier imports get these fields the next time they load.
 
+Right-click a library title and choose **Track details…** to edit title, artist and album together. **Save** stores your values in Open Play and applies them to the deck titles, search, sorting and history export. **Reset to embedded** previews the original fields. Choose **Save** to keep them or **Cancel** to discard changes. Open Play leaves the source file untouched.
+
+For embedded JPEG or PNG artwork, the library and backup keep a 40 × 40 thumbnail (about 6.4 KB per pictured track in JSON). The browser and deck headers show it when there’s room. The full title menu and waveform remain available on narrower screens. Older rows gain art when loaded again. Missing, damaged or oversized pictures may be skipped. No online lookup is made. Keep an export from your earlier Rust preview if you intend to roll back. Older previews can reject libraries with new tag or column fields.
+
 Open **Library ▾ → Columns…** to show or reorder BPM, key, length, artist, album and play count. Use **Left** and **Right** to move a field. The title and waveform stay in place. **Restore defaults** brings back BPM, key and length. Your choices apply to crates, Prepare and History and are saved with the library. Hiding the active sort field clears that sort.
 
 ## Timing, loops and preparation

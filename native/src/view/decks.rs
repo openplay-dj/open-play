@@ -107,6 +107,8 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
             color,
         );
     }
+    let tags = app.timing_row(d).map(|i| &app.library.rows[i].tags);
+    let mut inset = 0.;
     let name = if let Some(i) = app.pending[d] {
         format!(
             "Loading  {}",
@@ -119,12 +121,17 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
         )
     } else if let Some(row) = app.missing_assignment(d) {
         crate::studio::title(&app.library.rows[row].path)
-    } else if let Some(t) = s.track.as_ref().filter(|t| !t.tags.title.is_empty()) {
-        t.tags.title.clone()
     } else {
-        app.loaded[d]
-            .as_deref()
-            .map(crate::studio::title)
+        if let Some(cover) = tags.and_then(|t| t.cover.as_ref())
+            && w >= 420.
+        {
+            super::artwork::paint(ui, cover, r(x + 52., y + 2., 26., 26.));
+            inset = 32.;
+        }
+        tags.map(|t| t.title())
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .or_else(|| app.loaded[d].as_deref().map(crate::studio::title))
             .unwrap_or_else(|| "Empty deck".into())
     };
     let name = if s.repeat {
@@ -135,9 +142,9 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
     label(
         ui,
         r(
-            x + if s.track.is_some() { 52. } else { 25. },
+            x + inset + if s.track.is_some() { 52. } else { 25. },
             y,
-            w - if s.track.is_some() { 301. } else { 30. },
+            w - inset - if s.track.is_some() { 301. } else { 30. },
             30.,
         ),
         &name,

@@ -55,7 +55,14 @@ pub(super) fn row(
     }
     let end = rect.right();
     let layout = columns::Layout::new(rect, &app.library.columns);
-    let info = layout.title.shrink2(vec2(0., 1.));
+    let mut info = layout.title.shrink2(vec2(0., 1.));
+    let target = info;
+    if let Some(art) = &t.tags.cover
+        && info.width() >= 105.
+    {
+        crate::view::artwork::paint(ui, art, r(info.left(), y - 13., 26., 26.));
+        info = info.with_min_x(info.left() + 32.);
+    }
     let name = table::track_name(t);
     if let Some(setlist::List::History(session)) = browse.list {
         let play = &history_export::selected(&app.library, session)[slot];
@@ -65,31 +72,39 @@ pub(super) fn row(
         label(
             ui,
             info.with_min_y(y + 1.),
-            &format!("{} · {stamp}{source} · {}", NAMES[play.deck], t.tags.artist),
+            &format!(
+                "{} · {stamp}{source} · {}",
+                NAMES[play.deck],
+                t.tags.artist()
+            ),
             12.,
             SUB,
         );
-    } else if t.tags.artist.is_empty()
+    } else if t.tags.artist().is_empty()
         || app.library.columns.contains(crate::library::Column::Artist)
     {
         label(ui, info, &name, 14., INK);
     } else {
         label(ui, info.with_max_y(y + 1.), &name, 14., INK);
-        label(ui, info.with_min_y(y + 1.), &t.tags.artist, 12., SUB);
+        label(ui, info.with_min_y(y + 1.), t.tags.artist(), 12., SUB);
     }
-    let title = ui.interact(info, ui.id().with(("file", i)), Sense::click_and_drag());
+    let title = ui.interact(target, ui.id().with(("file", i)), Sense::click_and_drag());
     drag::start(&title, i);
     let picked = crates::containing::menu(&title, app, i, browse.list);
     title.on_hover_ui(|ui| {
+        if let Some(art) = &t.tags.cover {
+            let (rect, _) = ui.allocate_exact_size(vec2(40., 40.), Sense::hover());
+            crate::view::artwork::paint(ui, art, rect);
+        }
         ui.label(name.as_ref());
         ui.label(format!("Plays · {}", t.plays));
-        for field in [&t.tags.artist, &t.tags.album] {
+        for field in [t.tags.artist(), t.tags.album()] {
             if !field.is_empty() {
                 ui.label(field);
             }
         }
         ui.weak(t.path.display().to_string());
-        ui.label("Drag onto a paused deck. Right-click for Prepare, History and crates.");
+        ui.label("Drag onto a paused deck. Right-click for details, Prepare, History and crates.");
     });
     for (column, rect) in layout.cells() {
         column.paint(ui, rect, t);

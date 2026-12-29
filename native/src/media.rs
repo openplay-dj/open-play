@@ -10,6 +10,7 @@ use symphonia::core::{
 };
 use symphonia::default::{get_codecs, get_probe};
 
+pub mod artwork;
 pub mod tags;
 pub struct Track {
     pub tags: tags::Tags,

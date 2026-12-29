@@ -41,8 +41,8 @@ impl Column {
             Self::Key => (row.key.as_deref().unwrap_or_default().into(), INK),
             Self::Length if row.seconds > 0. => (time(row.seconds).into(), SUB),
             Self::Length => ("".into(), SUB),
-            Self::Artist => (row.tags.artist.as_str().into(), INK),
-            Self::Album => (row.tags.album.as_str().into(), INK),
+            Self::Artist => (row.tags.artist().into(), INK),
+            Self::Album => (row.tags.album().into(), INK),
             Self::Plays => (row.plays.to_string().into(), SUB),
         };
         let (value, color) = if value.is_empty() {

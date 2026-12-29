@@ -92,6 +92,7 @@ impl Row {
 
     fn valid(&self) -> bool {
         self.path.is_absolute()
+            && self.tags.valid_edits()
             && self.seconds.is_finite()
             && self.seconds >= 0.
             && self.timing.valid()

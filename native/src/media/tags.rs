@@ -11,6 +11,39 @@ pub struct Tags {
     pub title: String,
     pub artist: String,
     pub album: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    edits: Option<[String; 3]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover: Option<super::artwork::Cover>,
+}
+
+impl Tags {
+    pub fn title(&self) -> &str {
+        self.edits.as_ref().map_or(&self.title, |v| &v[0])
+    }
+    pub fn artist(&self) -> &str {
+        self.edits.as_ref().map_or(&self.artist, |v| &v[1])
+    }
+    pub fn album(&self) -> &str {
+        self.edits.as_ref().map_or(&self.album, |v| &v[2])
+    }
+    pub fn set_edits(&mut self, values: [String; 3]) {
+        self.edits =
+            (values.each_ref() != [&self.title, &self.artist, &self.album]).then_some(values);
+    }
+    pub fn with_edits_from(&self, previous: &Self) -> Self {
+        Self {
+            edits: previous.edits.clone(),
+            ..self.clone()
+        }
+    }
+    pub fn valid_edits(&self) -> bool {
+        self.edits.as_ref().is_none_or(|fields| {
+            fields
+                .iter()
+                .all(|v| v.chars().count() <= 512 && !v.contains(char::is_control))
+        })
+    }
 }
 
 pub fn read(format: &mut dyn FormatReader, metadata: &mut ProbedMetadata) -> Tags {
@@ -24,6 +57,9 @@ pub fn read(format: &mut dyn FormatReader, metadata: &mut ProbedMetadata) -> Tag
         let Some(revision) = log.skip_to_latest() else {
             continue;
         };
+        if tags.cover.is_none() {
+            tags.cover = super::artwork::Cover::from_visuals(revision.visuals());
+        }
         for tag in revision.tags() {
             let target = match tag.std_key {
                 Some(StandardTagKey::TrackTitle) => &mut tags.title,

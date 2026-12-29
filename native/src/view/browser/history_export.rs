@@ -131,7 +131,7 @@ fn write_history(entries: &[Entry], out: &mut impl Write) -> io::Result<()> {
             cell(&table::track_name(row)),
             play.deck + 1,
             timestamp(play.at_ms),
-            cell(&row.tags.artist),
+            cell(row.tags.artist()),
             play.manual,
         )?;
     }

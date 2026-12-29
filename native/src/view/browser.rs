@@ -9,6 +9,7 @@ mod autoplay;
 mod backup;
 mod columns;
 mod crates;
+mod details;
 pub(super) mod drag;
 mod history_export;
 mod row;
@@ -62,7 +63,8 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     }
     let toolbar = import + 134.;
     let mut browse = crates::toolbar(ui, app, r(toolbar, y + 9., end - toolbar - 272., 28.));
-    if modal.is_none() {
+    let editing = details::dialog(ui, app);
+    if modal.is_none() && !editing {
         crates::dropped(ui, app, area, &browse);
     }
     table::search(ui, &mut app.search, end, y);

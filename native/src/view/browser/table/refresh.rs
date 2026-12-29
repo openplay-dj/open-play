@@ -95,8 +95,10 @@ impl Column {
     pub(super) fn sort_key(self, row: &Row) -> Option<String> {
         match self {
             Column::Track => Some(track_name(row).to_lowercase()),
-            Column::Artist if !row.tags.artist.is_empty() => Some(row.tags.artist.to_lowercase()),
-            Column::Album if !row.tags.album.is_empty() => Some(row.tags.album.to_lowercase()),
+            Column::Artist if !row.tags.artist().is_empty() => {
+                Some(row.tags.artist().to_lowercase())
+            }
+            Column::Album if !row.tags.album().is_empty() => Some(row.tags.album().to_lowercase()),
             _ => None,
         }
     }

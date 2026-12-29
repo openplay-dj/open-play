@@ -58,19 +58,19 @@ impl Rows {
 }
 
 pub(super) fn track_name(row: &Row) -> Cow<'_, str> {
-    if row.tags.title.is_empty() {
+    if row.tags.title().is_empty() {
         row.path.file_stem().unwrap_or_default().to_string_lossy()
     } else {
-        Cow::Borrowed(&row.tags.title)
+        Cow::Borrowed(row.tags.title())
     }
 }
 
 fn matches(row: &Row, words: &[&str]) -> bool {
     let haystack = format!(
         "{} {} {} {} {}",
-        row.tags.title,
-        row.tags.artist,
-        row.tags.album,
+        row.tags.title(),
+        row.tags.artist(),
+        row.tags.album(),
         row.key.as_deref().unwrap_or_default(),
         title(&row.path)
     )

@@ -9,6 +9,10 @@ pub(in crate::view::browser) fn menu(
 ) -> Option<Action> {
     let mut picked = None;
     title.context_menu(|ui| {
+        if ui.button("Track details…").clicked() {
+            details::open(ui, app, row);
+            ui.close();
+        }
         picked = setlist::menu(ui, app, row, list).map(Action::List);
         ui.separator();
         ui.label("Show in crate");

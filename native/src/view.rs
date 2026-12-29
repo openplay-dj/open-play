@@ -1,3 +1,4 @@
+mod artwork;
 mod browser;
 mod controls;
 mod decks;

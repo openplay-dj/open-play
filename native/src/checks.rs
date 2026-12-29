@@ -4,6 +4,7 @@ mod backup;
 mod columns;
 pub(crate) mod cost;
 mod crate_management;
+mod details;
 mod doubles;
 mod during_import;
 mod folders;
