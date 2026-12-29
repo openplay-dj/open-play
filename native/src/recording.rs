@@ -10,7 +10,7 @@ use std::{
     sync::{
         Arc,
         atomic::{
-            AtomicU8, AtomicU64,
+            AtomicBool, AtomicU8, AtomicU64,
             Ordering::{Acquire, Relaxed, Release},
         },
     },
@@ -46,6 +46,7 @@ pub enum Status<'a> {
 struct Progress {
     frames: AtomicU64,
     end: AtomicU8,
+    clipped: AtomicBool,
 }
 
 pub struct Tap {
@@ -68,6 +69,10 @@ impl Tap {
         } else if self.out.push_entire_slice(frames).is_err() {
             self.state.end.store(OVERFLOW, Release);
         } else {
+            // The live meter resets when read. Retain overloads for the saved take.
+            if self.peak > 1. {
+                self.state.clipped.store(true, Relaxed);
+            }
             self.state.frames.fetch_add(frames.len() as u64, Relaxed);
         }
     }

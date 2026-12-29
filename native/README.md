@@ -52,7 +52,7 @@ Open **REC** and choose a source before starting a take. **Master** is the defau
 
 Choose **Start recording**. Use **Rec gain** to set recording level independently of the speakers. Watch the peak meter and lower the gain if it shows **CLIP**. Double-click the slider to reset. For a clipped Master signal, lower the upstream level too. **Pause all** continues recording silence. **Stop recording** finishes the take. Open **Saved** to see its location. Muted preview can record with physical output off.
 
-Each take goes to a new stereo 24-bit WAV in `~/Music/Open Play/Recordings`. At 48 kHz a minute takes about 17 MB. Files split at 2 GB (about 1 h 56 min at 48 kHz), continuing with ` - 002.wav`, ` - 003.wav` and so on. The recorder stops at a filename collision. **Check file** shows interruptions and the location of finalized audio. Header checkpoints every second can leave interrupted recordings readable. An abrupt shutdown can still lose audio.
+Each take goes to a new stereo 24-bit WAV in `~/Music/Open Play/Recordings`. At 48 kHz a minute takes about 17 MB. Files split at 2 GB (about 1 h 56 min at 48 kHz), continuing with ` - 002.wav`, ` - 003.wav` and so on. The recorder stops at a filename collision. **Check file** shows the location of finalized audio and warns about interruptions or clipping during the take. Lower **Rec gain** if the pre-master mix clips even when the main output sounds quiet. Header checkpoints every second can leave interrupted recordings readable. An abrupt shutdown can still lose audio.
 
 ## Mix
 
@@ -76,7 +76,7 @@ Right-click a saved pad and choose **Edit cue…** or **Edit loop…** to change
 Open **Master ▾** for separate volume and output level controls. The header fader adjusts volume. The output slider spans −12 to +12 dB. Cmd/Ctrl-click sets 0 dB and Option/Alt-click sets +3 dB. Enable **Reserve 3 dB** to leave extra room before limiting. It starts off. All three settings are saved. Restoring an older backup keeps any master value that the backup omits.
 The meter holds peaks for 600 ms. **CLIP** warns that the mix exceeds full scale before the reserve. **LIMIT** shows how much the limiter turned down both channels together. Hover to see the output peak. Lower Master or the loudest channel if warnings persist.
 
-Click a mixer letter and select **EQ boost**. **+6 dB** is the default. Choose **+12 dB** for more boost. A knob halfway above neutral goes from +3 to +6 dB. Neutral and cuts down to −24 dB stay where they are. This affects all four channels, including hidden C and D. The choice is saved. Watch the master meter when boosting.
+LOW and HIGH are shelves at 250 Hz and 4 kHz. MID is a bell at 1 kHz. Full cut reduces a band by up to 24 dB. Click a mixer letter and select **EQ boost**. **+6 dB** is the default. Choose **+12 dB** for more boost. A knob halfway above neutral goes from +3 to +6 dB. Neutral and cuts down to −24 dB stay where they are. This affects all four channels, including hidden C and D. The choice is saved. Watch the master meter when boosting.
 
 Click a loaded mixer letter to set **Track gain** (±24 dB). With that slider focused, use the arrows for 0.1 dB steps or Shift+arrows for 0.01 dB. Cmd/Ctrl-click the slider for 0 dB. Option/Alt-click restores the measured level when Auto Gain is on. This follows the file on every deck. **Trim** stays with its channel. At the default 80% channel and 70% Master, a single track plays about 5 dB below its source with the linear crossfader centered.
 

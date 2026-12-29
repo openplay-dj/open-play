@@ -1,3 +1,4 @@
+mod eq;
 use super::Deck;
 #[cfg(test)]
 use super::Engine;
@@ -67,18 +68,17 @@ pub(super) struct Mixer {
     pub(super) last_input: [f32; 2],
     filter: super::filter::Filter,
     pfl: super::monitor::Ramp<1>,
-    low: [f32; 2],
-    upper: [f32; 2],
-    current: [f32; 6],
-    target: [f32; 6],
+    eq: eq::Equalizer,
+    current: [f32; 3],
+    target: [f32; 3],
     remaining: u32,
     ready: bool,
 }
 
 impl Mixer {
     fn prepare(&mut self, gain: f32, eq: [f32; 3], bus: [f32; 2], sample_rate: u32) {
-        let [low, mid, high] = eq.map(|db| 10_f32.powf(db / 20.));
-        let target = [gain, low, mid, high, bus[0], bus[1]];
+        self.eq.prepare(eq, sample_rate);
+        let target = [gain, bus[0], bus[1]];
         if !self.ready {
             self.current = target;
             self.target = target;
@@ -95,7 +95,6 @@ impl Mixer {
         output: &mut [f32; 2],
         mut phones: Option<&mut [f32; 2]>,
         mut mix: Option<&mut [f32; 2]>,
-        pole: [f32; 2],
         peak: &mut f32,
     ) {
         self.last_input = input;
@@ -106,15 +105,9 @@ impl Mixer {
             }
             self.remaining -= 1;
         }
-        let [gain, low, mid, high, bus, pre] = self.current;
+        let [gain, bus, pre] = self.current;
         let [pfl] = self.pfl.next();
-        let equalized = std::array::from_fn(|i| {
-            let x = input[i];
-            self.low[i] += pole[0] * (x - self.low[i]);
-            self.upper[i] += pole[1] * (x - self.upper[i]);
-            // Complementary bands sum to the source exactly at neutral EQ.
-            mid * x + (low - mid) * self.low[i] + (high - mid) * (x - self.upper[i])
-        });
+        let equalized = self.eq.process(input);
         for (i, filtered) in self.filter.process(equalized).into_iter().enumerate() {
             if let Some(ref mut cue) = phones {
                 cue[i] += pfl * filtered;
@@ -271,3 +264,6 @@ fn track_gain_limits_keep_channel_trim_independent() {
         assert!((db - expected).abs() < 1e-4);
     }
 }
+
+#[cfg(test)]
+mod response;

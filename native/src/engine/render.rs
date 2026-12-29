@@ -37,8 +37,6 @@ impl Engine {
             self.master_output.clear_meters();
             return;
         }
-        let poles =
-            [250., 4000.].map(|hz| 1. - (-std::f32::consts::TAU * hz / sample_rate as f32).exp());
         self.prepare_monitor(sample_rate);
         let sides = self.crossfader_levels();
         // Scale only the main bus. The mixer ramps changes across render blocks.
@@ -79,7 +77,6 @@ impl Engine {
                     },
                     if linked { &elapsed[..count] } else { &[] },
                     sample_rate,
-                    poles,
                     &mut self.peaks[index],
                 );
             }
@@ -153,14 +150,7 @@ struct Buses<'a> {
 }
 
 impl Deck {
-    fn mix(
-        &mut self,
-        buses: Buses<'_>,
-        beats: &[f64],
-        sample_rate: u32,
-        poles: [f32; 2],
-        peak: &mut f32,
-    ) {
+    fn mix(&mut self, buses: Buses<'_>, beats: &[f64], sample_rate: u32, peak: &mut f32) {
         let Some(track) = &self.track else {
             self.pause();
             return;
@@ -171,7 +161,7 @@ impl Deck {
         }
         let scale = track.rate as f64 / sample_rate as f64;
         if !self.playing || self.scratch_only() {
-            self.mix_preview(buses, sample_rate, scale, poles, peak);
+            self.mix_preview(buses, sample_rate, scale, peak);
             return;
         }
         let pitch = pitch::Settings::new(self, sample_rate, scale);
@@ -232,7 +222,6 @@ impl Deck {
                 frame,
                 buses.phones.get_mut(i),
                 buses.mix.get_mut(i),
-                poles,
                 peak,
             );
             let mut next = if self.reverse {

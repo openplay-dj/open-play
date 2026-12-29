@@ -32,13 +32,7 @@ fn cancelled(ctx: &Context, app: &Studio) -> bool {
         || app.restore_summary().is_some()
         || Popup::is_any_open(ctx)
         || ctx.memory(|m| m.top_modal_layer().is_some())
-        || ctx.input(|i| {
-            !i.focused
-                || i.key_pressed(Key::Escape)
-                || i.events
-                    .iter()
-                    .any(|e| matches!(e, Event::Ime(_) | Event::WindowFocused(false)))
-        })
+        || ctx.input(crate::view::transport::interrupted)
 }
 
 pub(in crate::view) fn release_stale(ctx: &Context, app: &mut Studio) {

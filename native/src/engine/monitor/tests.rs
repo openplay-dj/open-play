@@ -60,7 +60,10 @@ fn monitor_bus_separates_the_pre_fader_signal_and_smooths_changes() {
     e.cue_mix = 0.;
     e.decks[0].headphone = true;
     e.decks[3].eq = [-20. * 2f32.log10(); 3];
-    e.render_with_cue(&mut master, &mut phones, 8000);
+    // Let the shelf settle across uneven callback boundaries.
+    for block in [128, 187, 320, 320, 320, 320] {
+        e.render_with_cue(&mut master[..block], &mut phones[..block], 8000);
+    }
     close(phones[319], [0.125, -0.125]);
     e.decks[3].pause();
     e.decks[0].headphone = false;

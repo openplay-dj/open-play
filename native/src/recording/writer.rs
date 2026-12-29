@@ -113,6 +113,13 @@ fn run_with_limit(
             saved.path.display()
         ));
     }
+    if state.clipped.load(Acquire) {
+        let warning = saved.warning.get_or_insert_with(String::new);
+        if !warning.is_empty() {
+            warning.push(' ');
+        }
+        warning.push_str("Recording clipped. Lower Rec gain for the next take.");
+    }
     Ok(saved)
 }
 

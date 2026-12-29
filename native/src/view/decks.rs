@@ -26,7 +26,7 @@ fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rect) 
         });
     if (cue.is_pointer_button_down_on() || cue.clicked_by(PointerButton::Primary))
         // A release over Cue and a fresh press elsewhere can share one frame.
-        && ui.input(|i| i.focused && i.events.iter().any(|e| matches!(e,
+        && ui.input(|i| !super::transport::interrupted(i) && i.events.iter().any(|e| matches!(e,
             Event::PointerButton{pos,button:PointerButton::Primary,pressed:true,..}
                 if cue.interact_rect.contains(*pos))))
         && ui.is_enabled()

@@ -1,11 +1,24 @@
 use super::*;
 use crate::engine::Deck;
 
+#[cfg(test)]
+mod tests;
+
+// A single frame can contain both blur and refocus while the pointer stays down.
+pub(super) fn interrupted(input: &InputState) -> bool {
+    !input.focused
+        || input.key_pressed(Key::Escape)
+        || input
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::WindowFocused(false) | Event::Ime(_)))
+}
+
 pub(super) fn pointer_cue(ctx: &Context, app: &mut Studio) {
     if !app.held.contains(&true) {
         return;
     }
-    if ctx.input(|i| !i.focused || i.pointer.primary_released() || !i.pointer.primary_down()) {
+    if ctx.input(|i| interrupted(i) || i.pointer.primary_released() || !i.pointer.primary_down()) {
         app.finish_pointer_cue(false);
     } else if latch_requested(ctx) {
         app.finish_pointer_cue(true);
@@ -80,15 +93,7 @@ pub(super) fn keys(ctx: &Context, app: &mut Studio, was_blocked: bool) {
     let mut owners = ctx
         .data(|d| d.get_temp::<[Option<u64>; 2]>(id))
         .unwrap_or_default();
-    let cancel = was_blocked
-        || blocked(ctx, app)
-        || ctx.input(|i| {
-            !i.focused
-                || i.key_pressed(Key::Escape)
-                || i.events
-                    .iter()
-                    .any(|e| matches!(e, Event::WindowFocused(false) | Event::Ime(_)))
-        });
+    let cancel = was_blocked || blocked(ctx, app) || ctx.input(interrupted);
     // Check focus both before and after editors consume input. A text undo
     // must never replace a track even if the editor closes in the same frame.
     if !cancel && ctx.input(undo_load) {

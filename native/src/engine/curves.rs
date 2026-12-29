@@ -192,26 +192,27 @@ fn eq_range_keeps_angles_and_ramps_master_and_cue() {
     d.headphone = true;
     d.eq = [12.; 3]; // A stale boost must be bounded by the current range.
     d.toggle();
-    let mut out = [[0.; 2]; 80];
-    let mut cue = out;
+    let mut out = vec![[0.; 2]; 1600];
+    let mut cue = out.clone();
     e.render_with_cue(&mut out, &mut cue, 8000);
+    // DC sees the low shelf alone. The knob range changes immediately,
+    // but the audio follows the original 15 ms gain time constant.
     let at = |db: f32| 0.1 * 10_f32.powf(db / 20.);
-    assert!((out[79][0] - at(6.)).abs() < 1e-5);
+    assert!((out[1599][0] - at(6.)).abs() < 1e-5);
     e.apply_mixer(wide);
     for d in &e.decks[..3] {
         assert_eq!(d.eq, [-24., 0., 6.]);
     }
     assert_eq!(e.decks[3].eq, [12.; 3]);
     e.render_with_cue(&mut out, &mut cue, 8000);
-    for i in 0..80 {
-        let target = at(6.) + (at(12.) - at(6.)) * ((i + 1).min(40) as f32 / 40.);
-        for sample in out[i].into_iter().chain(cue[i]) {
-            assert!(
-                (sample - target).abs() < 1e-5,
-                "frame {i}: {sample} vs {target}"
-            );
-        }
-    }
+    assert_eq!(out, cue);
+    assert!((out[0][0] - at(6.)).abs() < 0.001);
+    assert!((out[119][0] - at(6. + 6. * (1. - (-1_f32).exp()))).abs() < 0.012);
+    assert!((out[1599][0] - at(12.)).abs() < 1e-5);
+    assert!(
+        out.windows(2)
+            .all(|pair| (pair[1][0] - pair[0][0]).abs() < 0.003)
+    );
     e.apply_mixer(standard);
     assert_eq!(e.decks[3].eq, [6.; 3]);
     for d in &e.decks[..3] {

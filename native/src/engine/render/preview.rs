@@ -6,7 +6,6 @@ impl Deck {
         buses: Buses<'_>,
         sample_rate: u32,
         scale: f64,
-        poles: [f32; 2],
         peak: &mut f32,
     ) {
         let Some(track) = &self.track else { return };
@@ -27,7 +26,6 @@ impl Deck {
                 frame,
                 buses.phones.get_mut(i),
                 buses.mix.get_mut(i),
-                poles,
                 peak,
             );
         }
