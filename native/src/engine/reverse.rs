@@ -43,6 +43,19 @@ impl Deck {
                 self.position = self.frames();
             }
         } else if self.position >= self.frames() {
+            // An armed deck may restart first and become master. Carry the
+            // linked BPM across the rewind, not the tail segment's speed.
+            if self.synced
+                && let Some(grid) = &self.grid
+            {
+                let bpm = self.rate * grid.local_bpm(self.position);
+                if let Some(rate) = super::sync::bounded_rate(bpm / grid.local_bpm(0.)) {
+                    self.rate = rate;
+                } else {
+                    self.leave();
+                    self.sync_loss = Some(super::sync::RANGE_ERROR);
+                }
+            }
             self.position = 0.;
         }
     }

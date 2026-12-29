@@ -6,6 +6,7 @@ mod crate_management;
 mod doubles;
 mod during_import;
 mod folders;
+mod grid_restore;
 mod identity;
 mod interruption;
 mod library_mix;

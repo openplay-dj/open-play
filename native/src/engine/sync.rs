@@ -141,7 +141,14 @@ impl Engine {
     }
 
     pub fn grid_changed(&mut self, d: usize) {
-        self.decks.iter_mut().for_each(Deck::refresh_loop);
+        for deck in &mut self.decks {
+            deck.refresh_loop();
+            // A shared edit can remove every grid, leaving no master to refresh followers.
+            if deck.synced && deck.grid.is_none() {
+                deck.leave();
+                deck.sync_loss = Some("Sync released when the beat grid was removed.");
+            }
+        }
         let master_changed = self.master_deck == Some(d);
         self.refresh(|i| master_changed || i == d);
     }
@@ -196,6 +203,39 @@ impl Engine {
 mod tests {
     use crate::engine::{Engine, tests::track};
     use std::sync::Arc;
+
+    #[test]
+    fn relaunch_warped_follower_first() {
+        let mut e = Engine::default();
+        for i in [0, 3] {
+            e.decks[i].load(track(8000, 120., |_| [0.1; 2]));
+        }
+        let d = &mut e.decks[3];
+        let tail = d.grid.as_ref().unwrap().warped([(16000., 150.)]).unwrap();
+        d.grid = Some(Arc::new(tail));
+        d.position = 23200.;
+        e.decks[0].position = 1000.;
+        e.decks[0].toggle();
+        e.sync(3).unwrap();
+        e.decks[3].toggle();
+        e.render(&mut [[0.; 2]; 1001], 8000);
+        assert!(e.decks[3].take_natural_end() && e.decks[3].synced);
+        assert_eq!(e.decks[3].rate, 0.8);
+
+        e.decks[0].pause();
+        e.transport_changed();
+        assert_eq!(e.master_deck, None);
+        e.decks[3].toggle();
+        e.render(&mut [[0.; 2]; 125], 8000);
+        assert_eq!(e.master_deck, Some(3));
+        assert_eq!(e.decks[3].rate, 1.);
+        assert_eq!(e.decks[3].position, 125.);
+        assert!(e.decks[0].synced && !e.decks[0].playing);
+        e.decks[0].toggle();
+        e.render(&mut [[0.; 2]; 64], 8000);
+        assert_eq!(e.decks[0].rate, 1.);
+        assert!((e.decks[0].position - e.decks[3].position).abs() < 1e-6);
+    }
 
     #[test]
     fn tempo_marker_keeps_phase_or_reports_release() {
