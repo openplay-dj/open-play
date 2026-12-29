@@ -194,7 +194,14 @@ impl Studio {
                 && (d >= self.count
                     || loading[d]
                     || self.pending[d].is_some()
-                    || self.loaded[d].is_none())
+                    || (self.loaded[d].is_none()
+                        && !matches!(
+                            action,
+                            Action::Pad {
+                                note: 0x70..=0x7f,
+                                ..
+                            }
+                        )))
             {
                 if matches!(action, Action::Touch { .. }) {
                     input.retire_touch(d);

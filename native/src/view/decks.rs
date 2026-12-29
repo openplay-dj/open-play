@@ -242,7 +242,7 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &super::Snapshot
                 CTRL,
             )
             .on_hover_text(
-                "Hot cues, beat jump, Reverse, Slip, Censor, Repeat, Key Lock, Key Sync, Previous and unload",
+                "Scratch Banks, hot cues, beat jump, Reverse, Slip, Censor, Repeat, Key Lock, Key Sync, Previous and unload",
             )
             .clicked()
             {

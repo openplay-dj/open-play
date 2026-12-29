@@ -7,6 +7,7 @@ mod folders;
 pub(crate) use folders::scan::supported as supported_audio;
 pub mod relocate;
 pub use folders::{CrateEdit, Destination};
+mod banks;
 pub mod gain;
 mod install;
 mod loading;
@@ -89,6 +90,9 @@ pub struct Studio {
     pub zoom: f64,
     pub lanes: [crate::wave::Scroll; 4],
     pub pads: Option<usize>,
+    pub scratch_bank: usize,
+    pub show_banks: bool,
+    bank_loads: [Option<banks::Load>; 4],
     pub generation: u64,
     pub changed_row: Option<(u64, usize)>,
     pub drift: crate::view::timing::DriftCheck,
@@ -206,6 +210,9 @@ impl Studio {
             zoom: 4.,
             lanes: Default::default(),
             pads: None,
+            scratch_bank: 0,
+            show_banks: false,
+            bank_loads: [None; 4],
             generation: 0,
             changed_row: None,
             editor: None,

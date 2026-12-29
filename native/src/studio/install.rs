@@ -67,6 +67,7 @@ impl Studio {
                 continue;
             }
             let restore = self.take_restore_seek(d, i);
+            let bank = self.take_bank_load(d, i);
             let seek = restore.or_else(|| self.take_previous_seek(d, i));
             self.pending[d] = None;
             if d >= self.count && restore.is_none() {
@@ -96,7 +97,11 @@ impl Studio {
                     deck.rate = rate;
                 }
                 deck.track_gain_db = gain_db;
-                if let Some(seconds) = seek.or(first_cue) {
+                if let Some(slot) = bank {
+                    deck.repeat = slot.repeat;
+                    deck.key_lock = slot.key_lock;
+                }
+                if let Some(seconds) = seek.or_else(|| bank.map(|slot| slot.start)).or(first_cue) {
                     deck.seek(seconds * track.rate as f64 / track.samples.len() as f64);
                 }
                 engine.transport_changed();

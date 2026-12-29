@@ -56,15 +56,20 @@ impl Studio {
     }
 
     pub fn request(&mut self, row: usize, deck: usize) {
+        self.queue_load(row, deck);
+    }
+
+    pub(super) fn queue_load(&mut self, row: usize, deck: usize) -> bool {
         if deck >= self.count || self.audio.edit(|e| e.decks[deck].playing) {
             self.message = "Pause the deck before loading a different track.".into();
-            return;
+            return false;
         }
         self.message.clear();
         self.cancel_restore(deck);
         self.advance_deck(deck);
         self.pending[deck] = Some(row);
         self.active_deck = Some(deck);
+        true
     }
 
     pub(super) fn advance_deck(&mut self, d: usize) {
@@ -80,6 +85,7 @@ impl Studio {
         self.midi.invalidate(d);
         self.midi.reset_bank(d);
         self.manual[d] = Default::default();
+        self.bank_loads[d] = None;
         self.pitch[d].reset_display();
         self.pitch_cue[d] = 0;
         self.pitch_play.reset(d);

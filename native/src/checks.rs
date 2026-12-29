@@ -30,6 +30,7 @@ pub(crate) mod recovery;
 mod relocate;
 mod replacement;
 mod reverse;
+mod scratch_banks;
 mod seek;
 mod setlist;
 mod smart;

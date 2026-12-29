@@ -1,8 +1,10 @@
 use super::*;
+mod banks;
 mod pads;
 
 pub(super) fn panel(ctx: &Context, app: &mut Studio, s: &Snapshot) {
     let Some(d) = app.pads else {
+        app.show_banks = false;
         pads::dismiss(ctx);
         return;
     };
@@ -13,6 +15,23 @@ pub(super) fn panel(ctx: &Context, app: &mut Studio, s: &Snapshot) {
         .resizable(false)
         .collapsible(false)
         .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                if s.decks[d].track.is_some() {
+                    ui.selectable_value(&mut app.show_banks, false, "Deck controls");
+                } else {
+                    app.show_banks = true;
+                }
+                ui.selectable_value(&mut app.show_banks, true, "Scratch Banks");
+                if app.show_banks {
+                    ui.separator();
+                    previous_button(ui, app, d, s.decks[d].playing);
+                }
+            });
+            ui.separator();
+            if app.show_banks {
+                banks::panel(ui, app, d, s.decks[d].playing);
+                return;
+            }
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(350.);
@@ -29,10 +48,13 @@ pub(super) fn panel(ctx: &Context, app: &mut Studio, s: &Snapshot) {
                 });
             });
         });
-    if open {
+    if open && app.pads == Some(d) && !app.show_banks {
         pads::edit(ctx, app, d);
     } else {
         pads::dismiss(ctx);
+    }
+    if !open {
+        app.show_banks = false;
         app.pads = None;
         roll::release_stale(ctx, app);
     }

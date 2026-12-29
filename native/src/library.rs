@@ -11,11 +11,13 @@ mod crates;
 mod pads;
 pub mod playlist;
 mod row;
+mod scratch;
 mod setlist;
 pub mod smart;
 pub use columns::{Column, Columns};
 pub use crates::{Crate, CrateSort};
 pub use row::Row;
+pub use scratch::ScratchSlot;
 pub use setlist::{Play, Session};
 
 const VERSION: u32 = 1;
@@ -55,6 +57,8 @@ pub struct Library {
     pub play_from_first_cue: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub chronological_pads: bool,
+    #[serde(default, skip_serializing_if = "scratch::empty")]
+    pub scratch_banks: [[ScratchSlot; 8]; 4],
     #[serde(default)]
     pub platter_speed: crate::studio::PlatterSpeed,
     #[serde(default)]
@@ -97,6 +101,7 @@ impl Library {
             playback_shift: false,
             play_from_first_cue: false,
             chronological_pads: false,
+            scratch_banks: Default::default(),
             platter_speed: Default::default(),
             division: Default::default(),
             session: Default::default(),

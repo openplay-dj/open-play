@@ -12,7 +12,7 @@ fn hit(app: &mut Studio, ctx: &Context, name: &str) {
     click(app, ctx, p.x, p.y);
 }
 
-fn drag(app: &mut Studio, ctx: &Context, name: &str, target: &str) {
+pub(super) fn drag(app: &mut Studio, ctx: &Context, name: &str, target: &str) {
     // A changed crate tree may move the popup above the toolbar.
     frame(app, ctx, vec![]);
     frame(app, ctx, vec![]);

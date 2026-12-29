@@ -1,3 +1,4 @@
+mod banks;
 mod browse;
 mod jog;
 mod mixer;

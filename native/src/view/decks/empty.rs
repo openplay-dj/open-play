@@ -34,6 +34,29 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, area: Rect) {
         }
         return;
     }
+    let banks = button(
+        ui,
+        r(area.right() - 124., area.top() + 2., 116., 26.),
+        ("scratch banks", d, app.deck_epoch[d]),
+        "Scratch Banks",
+        ON,
+        CTRL,
+    );
+    banks.widget_info(|| {
+        WidgetInfo::labeled(
+            WidgetType::Button,
+            banks.enabled(),
+            format!("Scratch Banks for deck {}", NAMES[d]),
+        )
+    });
+    if banks
+        .on_hover_text("Assign a library track or load a saved slot here.")
+        .clicked()
+    {
+        app.active_deck = Some(d);
+        app.pads = Some(d);
+        app.show_banks = true;
+    }
     let previous = app.can_previous(d);
     let double = app.double_source(d).is_some();
     if previous || double {

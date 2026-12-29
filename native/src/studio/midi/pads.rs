@@ -131,6 +131,7 @@ impl Studio {
                 self.midi.clear_loop_edit(d);
                 self.manual_pad(d, pad)?;
             }
+            0x70 | 0x78 => self.trigger_scratch(d, pad, bank == 0x78),
             _ => return Err("Unknown pad.".into()),
         }
         Ok(())

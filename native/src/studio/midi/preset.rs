@@ -80,7 +80,7 @@ pub(super) fn note(mapping: Mapping, ch: u8, number: u8, when: Instant) -> Optio
                 });
             }
             // Channels 7/8 keep their original bank and pad number.
-            (6 | 7, 0x00..=0x17 | 0x40..=0x57 | 0x60..=0x66) => {
+            (6 | 7, 0x00..=0x17 | 0x40..=0x57 | 0x60..=0x66 | 0x70..=0x7f) => {
                 return Some(Pad {
                     note: number,
                     down: true,

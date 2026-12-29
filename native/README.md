@@ -97,6 +97,16 @@ While holding **I** or **K**, press the same deck’s Play key to continue after
 
 To undo a load, pause the deck and choose **Previous** from its deck letter menu. After unloading, **Previous** appears on the empty deck. Or click the deck title and press **Cmd+Z** or **Ctrl+Z** with menus closed and search unfocused. A short white line marks the selected deck. The previous track returns paused at its last position. If the file is missing, reconnect it and try again. Each deck remembers one previous assignment for this session, without storing another copy of the music.
 
+### Scratch Banks
+
+Select a track in the library. On an empty deck click **Scratch Banks**, or click a loaded deck’s letter and choose **Scratch Banks**. Choose bank A–D and click **Assign** in one of eight slots. You can also drag a library title onto a slot. The banks are shared across decks. **Clear** removes the track from that slot and keeps its settings.
+
+Choose **Start** or a numbered hot cue, then set **Repeat** and **Key lock**. Cue numbers use the stored pad order. A missing cue starts at zero. **Load** brings the track into the addressed deck paused, even with Instant Doubles or first-cue loading enabled. Pause a playing deck before replacing its track. Shift-click **Load** on an assigned slot or click **Previous** to return to the previous track at its saved position during this session.
+
+Assignments and slot settings travel with the library and its backups. Relinking the library track updates its slots. No music is copied. Older Rust previews may reject a library with saved banks. The **Decks, mixer and library** mapping accepts Scratch Bank and shifted return pad messages on A/B. The physical mapping still needs a controller check.
+
+### Loading and Sync
+
 By default, replacing a track releases Sync. Enable **Library ▾ → Maintain Sync on track load** to keep a linked deck ready when manually replacing a paused track. If the new grid and tempo are usable, press **Play** to join the group. The setting does not apply to Autoplay, restored sessions or Instant Doubles. Press **Stop** to cancel a pending replacement. An empty deck shows **Cancel load** during a request.
 
 For an **Instant double**, choose **Double** on the empty destination or click a paused deck letter and choose **Double** to replace it. The button names the source, preferring the paired deck (A/B or C/D) then the first other loaded deck. The copy shares the decoded audio and starts at the same position, cue and tempo. It copies an active loop or an unfinished **In** marker. Press **Out** on the copy to finish a separate loop. A copy of the master follows it. A copied follower keeps its phase adjustment. The copy takes the source track gain. The destination retains its channel fader, trim, EQ and routing and starts muted even when playing. Unmute to bring it in. Finish nudging or auditioning first. Decks awaiting restore are reserved.

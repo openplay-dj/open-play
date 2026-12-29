@@ -88,6 +88,7 @@ impl Library {
 
     fn check_metadata(&self) -> Result<(), String> {
         self.validate_crates()?;
+        self.validate_scratch_banks()?;
         self.validate_setlist()?;
         if !self.auto_gain.valid() {
             return Err("Invalid Auto Gain reference".into());

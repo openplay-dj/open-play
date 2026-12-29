@@ -21,6 +21,21 @@ mod table;
 use row::{Action, row};
 const ROW_HEIGHT: f32 = 34.;
 
+pub(super) fn scratch_title(track: &crate::library::Row) -> std::borrow::Cow<'_, str> {
+    table::track_name(track)
+}
+
+pub(super) fn scratch_drop(ui: &Ui, target: &Response) -> Option<usize> {
+    drag::track_target(ui, target)
+}
+
+pub(super) fn scratch_selection(ui: &Ui) -> Option<usize> {
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.data(|d| d.get_temp::<(u64, Option<usize>)>(row::selection_id().with("scratch")))
+        .filter(|(at, _)| *at == pass)
+        .and_then(|(_, row)| row)
+}
+
 fn picker() -> rfd::FileDialog {
     rfd::FileDialog::new().add_filter(
         "Music",
@@ -178,6 +193,16 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
             }
         },
     );
+    if app.pads.is_some() && app.show_banks && !editing {
+        let selection = match &filtered {
+            table::Rows::All(count) => ui
+                .data(|d| d.get_temp::<usize>(row::selection_id()))
+                .filter(|i| i < count),
+            _ => navigation::position(ui, &filtered, browse.list).map(|pos| filtered.row(pos)),
+        };
+        let pass = ui.ctx().cumulative_pass_nr();
+        ui.data_mut(|d| d.insert_temp(row::selection_id().with("scratch"), (pass, selection)));
+    }
     match action {
         Some(Action::List(edit)) => edit.apply(app),
         Some(Action::AddToCrate(target, i)) => crates::add_track(app, target, i),
