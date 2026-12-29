@@ -87,6 +87,8 @@ pub struct Library {
     file: Option<PathBuf>,
     #[serde(skip)]
     by_path: Arc<HashMap<PathBuf, usize>>,
+    #[serde(skip)]
+    pub(crate) path_revision: u64,
 }
 
 impl Library {
@@ -120,6 +122,7 @@ impl Library {
             sessions: Arc::default(),
             file: None,
             by_path: Arc::default(),
+            path_revision: 0,
         };
         if let Some(path) = &file {
             match File::open(path) {
@@ -144,6 +147,7 @@ impl Library {
         let index = self.rows.len();
         Arc::make_mut(&mut self.by_path).insert(path.clone(), index);
         self.rows.push(Arc::new(Row::new(path)));
+        self.path_revision = self.path_revision.wrapping_add(1);
         index
     }
 
@@ -205,6 +209,7 @@ impl Library {
         by_path.remove(&row.path);
         by_path.insert(path.clone(), index);
         self.edit_row(index).path = path;
+        self.path_revision = self.path_revision.wrapping_add(1);
         Ok(true)
     }
 

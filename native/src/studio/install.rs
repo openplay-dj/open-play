@@ -11,7 +11,12 @@ impl Studio {
         let seconds = track.samples.len() as f64 / track.rate as f64;
         self.library
             .check_source(i, digest, &track.overview, seconds)?;
-        if job.relink {
+        if let Some(revision) = job.relink_revision {
+            if self.library.path_revision != revision {
+                return Err(
+                    "File locations changed during verification. Choose Relink again.".into(),
+                );
+            }
             let old = self.library.rows[i].path.clone();
             self.library.relink(i, job.path.clone())?;
             self.remove_queued(i);
@@ -30,7 +35,7 @@ impl Studio {
         // Keep filtered and sorted results when loading a known track. The PCM
         // fingerprint alone cannot detect retagging or new analysis results.
         let settings = self.library.auto_gain;
-        if job.relink
+        if job.relink_revision.is_some()
             || level.is_some()
             || row.pcm_sha256 != Some(digest)
             || row.seconds != seconds
@@ -48,7 +53,7 @@ impl Studio {
             row.key = track.key.clone();
             row.tags = tags;
             row.bpm = bpm;
-            self.mark_row(i, !job.relink);
+            self.mark_row(i, job.relink_revision.is_none());
         }
         let row = &self.library.rows[i];
         let first_cue = if self.library.play_from_first_cue {
@@ -60,7 +65,7 @@ impl Studio {
         };
         let gain_db = row.effective_gain(settings);
         let grid = self.library.rows[i].timing.apply(track);
-        self.failed.remove(&i);
+        self.source_status(i, false);
         for d in 0..self.pending.len() {
             let autoplay = d < self.count && self.take_advance(d, i);
             if !autoplay && self.pending[d] != Some(i) {

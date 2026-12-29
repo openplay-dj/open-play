@@ -1,5 +1,6 @@
 use super::*;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+mod rescan;
 mod scan;
 
 type Candidate = (usize, PathBuf, PathBuf, [u8; 32]);
@@ -7,6 +8,7 @@ type Candidate = (usize, PathBuf, PathBuf, [u8; 32]);
 #[derive(Default)]
 pub struct Report {
     pub missing: usize,
+    offline: Vec<usize>,
     pub ambiguous: usize,
     pub skipped: usize,
     pub matches: Vec<Candidate>,
@@ -15,6 +17,7 @@ pub struct Report {
 
 enum Event {
     Found(Report),
+    Scanned(rescan::Availability),
     Verified(Candidate),
     Skipped,
     Finished,
@@ -31,6 +34,8 @@ struct Progress {
 pub struct Relocation {
     pub report: Option<Report>,
     pub status: String,
+    pub issues: Vec<(usize, &'static str)>,
+    touched: std::collections::HashSet<usize>,
     progress: Arc<Progress>,
     receiver: Option<Receiver<Event>>,
     moved: usize,
@@ -75,6 +80,8 @@ impl Relocation {
         self.moved = 0;
         self.skipped = 0;
         self.report = None;
+        self.issues.clear();
+        self.touched.clear();
         Ok(())
     }
 }
@@ -153,7 +160,7 @@ impl Studio {
                 *loaded = Some(new.clone());
             }
         }
-        self.failed.remove(&id);
+        self.source_status(id, false);
         self.mark_row(id, false);
         true
     }
@@ -181,7 +188,13 @@ impl Studio {
                 self.relocation.skipped += 1;
                 return;
             }
-            Event::Found(report) if !cancelled => {
+            Event::Scanned(result) if !cancelled => self.finish_rescan(result),
+            Event::Found(mut report) if !cancelled => {
+                for id in report.offline.drain(..) {
+                    if !self.relocation.touched.contains(&id) {
+                        self.failed.insert(id);
+                    }
+                }
                 self.relocation.status = format!(
                     "{} missing · {} matched · {} ambiguous · {} skipped",
                     report.missing,

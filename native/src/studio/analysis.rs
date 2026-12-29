@@ -206,7 +206,7 @@ impl Studio {
         if manual {
             self.analysis_result(outcome);
         } else if let Err(error) = outcome {
-            self.failed.insert(index);
+            self.source_status(index, true);
             self.message = error;
         }
     }
@@ -273,7 +273,7 @@ impl Studio {
             row.key = Some(key.clone());
             row.key_window_seconds = partial;
         }
-        self.failed.remove(&index);
+        self.source_status(index, false);
         self.mark_row(index, true);
         Ok(measured)
     }

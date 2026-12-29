@@ -11,12 +11,19 @@ impl Studio {
             .is_some_and(|epoch| epoch != self.preparation_epoch)
     }
 
-    pub(super) fn queue_preview(&mut self, row: usize) {
-        if self.library.rows[row].overview.is_empty()
-            && self
-                .job
-                .as_ref()
-                .is_none_or(|j| j.index != row || self.cancelled(j))
+    pub(super) fn queue_import(&mut self, row: usize) {
+        // Re-importing after reconnect must verify a failed source even when
+        // its cached waveform survived. Keep the error until decoding succeeds.
+        if self.failed.contains(&row) || self.library.rows[row].overview.is_empty() {
+            self.queue_preparation(row);
+        }
+    }
+
+    fn queue_preparation(&mut self, row: usize) {
+        if self
+            .job
+            .as_ref()
+            .is_none_or(|j| j.index != row || self.cancelled(j))
         {
             self.queue.entry(row).or_default();
         }
@@ -127,7 +134,9 @@ impl Studio {
             let Some(row) = self.refill.next() else {
                 break;
             };
-            self.queue_preview(row);
+            if self.library.rows[row].overview.is_empty() {
+                self.queue_preparation(row);
+            }
         }
     }
 }

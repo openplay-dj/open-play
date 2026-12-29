@@ -201,9 +201,9 @@ Choose **History → Current ▾ → New session** to archive the current set. O
 
 ### Files and playlists
 
-Open **Library ▾ → Files and playlists…**. To reconnect missing tracks, choose **Search folder…** on the drive where the originals now live. The search includes subfolders. It offers only unique matches against a saved fingerprint of the decoded audio. Hover over each proposed match to compare full paths. Uncheck any you want to skip, then choose **Relink matched tracks**. Each selected pair is checked again. **Cancel** leaves earlier changes in place. Use **Discard matches** to dismiss the proposals before applying them.
+Open **Library ▾ → Files and playlists…**. Choose **Rescan library** after a drive disconnects or returns. It checks paths without decoding the whole collection. For a previously failed file, it compares the returning audio with its saved fingerprint. Use **Retry** if there’s no fingerprint yet. For tracks that moved, choose **Search folder…** on the drive where the originals now live. The search includes subfolders. It offers only unique matches against a saved fingerprint of the decoded audio. Hover over each proposed match to compare full paths. Uncheck any you want to skip, then choose **Relink matched tracks**. Each selected pair is checked again. **Cancel** leaves earlier changes in place. Use **Discard matches** to dismiss the proposals before applying them.
 
-Relinking changes references while keeping your cues, crates and waveform previews. Loaded decks keep their audio in memory. For unresolved rows, reconnect the original drive or use **Relink** on an individual track. Use **Retry** for a missing saved deck.
+Relinking changes references while keeping your cues, crates and waveform previews. Loaded decks keep their audio in memory. For unresolved rows, reconnect the original drive and rescan or reimport the original path. Use **Relink** for a moved file. On Mac, even another name or link to a file already used by a different row is refused. Use **Retry** for a missing saved deck.
 
 **Find duplicate names** compares saved library entries. **Same title** groups matching names. **Same audio** compares saved audio fingerprints, even for differently named tracks. An unknown fingerprint means the recording has yet to be verified. This read-only report does not scan disk, merge tracks or remove files.
 

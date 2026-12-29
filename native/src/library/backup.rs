@@ -40,6 +40,15 @@ pub(super) fn read_rows<'de, D: serde::Deserializer<'de>>(
 }
 
 impl Row {
+    pub(crate) fn backup_path(path: &Path) -> bool {
+        path.is_absolute()
+            && path.file_name().is_some()
+            && path
+                .to_str()
+                .is_some_and(|s| !s.contains('\0') && !s.ends_with('/'))
+            && !path.components().any(|c| c == Component::ParentDir)
+    }
+
     fn backup_ready(&self) -> bool {
         // Keep disconnected volumes valid. Do not open, resolve or copy any track.
         let clean = |s: &str| !s.contains(char::is_control) && s.chars().count() <= 512;
@@ -50,12 +59,7 @@ impl Row {
             86400.
         };
         self.valid()
-            && self.path.file_name().is_some()
-            && self
-                .path
-                .to_str()
-                .is_some_and(|s| !s.contains('\0') && !s.ends_with('/'))
-            && !self.path.components().any(|c| c == Component::ParentDir)
+            && Self::backup_path(&self.path)
             && clean(&tags.title)
             && clean(&tags.album)
             && clean(&tags.artist)

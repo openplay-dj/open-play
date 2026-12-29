@@ -42,7 +42,7 @@ pub(super) fn find(
         {
             ambiguous.insert(hash);
         }
-        match fs::symlink_metadata(path) {
+        match fs::metadata(path) {
             Ok(meta) if meta.is_file() => {
                 // A case variant or hard link can also name an indexed file.
                 #[cfg(unix)]
@@ -53,6 +53,7 @@ pub(super) fn find(
             }
             Err(e) if e.kind() == ErrorKind::NotFound => {
                 report.missing += 1;
+                report.offline.push(*id);
                 if let Some(hash) = *digest {
                     missing.push((*id, path, hash));
                 } else {
@@ -81,7 +82,7 @@ pub(super) fn find(
                 report.skipped += 1;
                 continue;
             };
-            if !meta.is_file() {
+            if !meta.is_file() || !crate::library::Row::backup_path(&path) {
                 report.skipped += 1;
                 continue;
             }

@@ -1,6 +1,9 @@
 use super::*;
 impl Studio {
     pub fn import(&mut self, paths: Vec<PathBuf>, preload: bool) {
+        if !paths.is_empty() {
+            self.message.clear();
+        }
         let mut paths = paths.into_iter();
         if preload {
             for (deck, path) in paths.by_ref().take(self.count).enumerate() {
@@ -25,7 +28,7 @@ impl Studio {
             self.mark_row(row, true);
         }
         if epoch == self.preparation_epoch {
-            self.queue_preview(row);
+            self.queue_import(row);
         }
         row
     }
@@ -149,7 +152,14 @@ impl Studio {
         let fields = selection
             .as_ref()
             .map(|r| (r.tempo, r.key, r.window_seconds));
+        let owners = relink.then(|| self.library.rows.clone());
         std::thread::spawn(move || {
+            if let Some(rows) = owners
+                && let Err(error) = super::relink::validate(index, &input, &rows)
+            {
+                let _ = tx.send(Err(error));
+                return;
+            }
             // Fingerprint on the decoder thread, before any row or deck can change.
             // Native targets use little-endian stereo f32. Ignore file tags and paths.
             let audio = match fields {
@@ -173,7 +183,7 @@ impl Studio {
         self.job = Some(Job {
             index,
             path,
-            relink,
+            relink_revision: relink.then_some(self.library.path_revision),
             selection,
             background,
             result,
@@ -223,7 +233,7 @@ impl Studio {
                 Err(TryRecvError::Disconnected) => Err("Decoder stopped".into()),
             };
             let i = job.index;
-            let is_relink = job.relink;
+            let is_relink = job.relink_revision.is_some();
             if self.cancelled(&job) && (job.selection.is_some() || !self.deck_requested(i)) {
                 // A cancelled worker still owns its slot until it exits. Drop its
                 // result off the UI thread, including errors for unavailable media.
@@ -255,7 +265,7 @@ impl Studio {
                 }) {
                     // A rejected candidate says nothing about a retry of the original path.
                     if !is_relink {
-                        self.failed.insert(i);
+                        self.source_status(i, true);
                         self.reject_load(i);
                     }
                     self.message = format!("{} · {e}", title(&self.library.rows[i].path));

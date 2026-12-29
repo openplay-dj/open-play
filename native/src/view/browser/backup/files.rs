@@ -22,7 +22,8 @@ pub(super) fn panel(ui: &Ui, app: &mut Studio, opener: &Response) -> bool {
         }
         ui.heading("Files and playlists");
         ui.separator();
-        ui.strong("Find moved tracks");
+        ui.strong("Check library files");
+        ui.label("Rescan checks saved paths and verifies returning audio. Use Retry to prepare a track without a saved fingerprint.");
         ui.label("Search a folder and its subfolders for missing originals. Only unique matches with identical decoded audio are offered. No files are copied or moved.");
         relocation(ui, app);
         ui.separator();
@@ -100,13 +101,39 @@ fn relocation(ui: &mut Ui, app: &mut Studio) {
         ui.weak("You can close this panel while it runs. Cancel keeps links already applied.");
         return;
     }
-    if ui
-        .add_enabled(!app.library.rows.is_empty(), Button::new("Search folder…"))
-        .clicked()
-        && let Some(path) = rfd::FileDialog::new().pick_folder()
-        && let Err(e) = app.find_moved(path)
-    {
-        app.relocation.status = e;
+    ui.add_enabled_ui(!app.library.rows.is_empty(), |ui| {
+        ui.horizontal(|ui| {
+            if ui.button("Rescan library").clicked()
+                && let Err(e) = app.rescan_library()
+            {
+                app.relocation.status = e;
+            }
+            if ui.button("Search folder…").clicked()
+                && let Some(path) = rfd::FileDialog::new().pick_folder()
+                && let Err(e) = app.find_moved(path)
+            {
+                app.relocation.status = e;
+            }
+        });
+    });
+    if !app.relocation.issues.is_empty() {
+        let issues = &app.relocation.issues;
+        ScrollArea::vertical()
+            .id_salt("offline files")
+            .max_height(105.)
+            .show_rows(ui, 21., issues.len(), |ui, range| {
+                for &(id, reason) in &issues[range] {
+                    let path = &app.library.rows[id].path;
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    let status = if app.failed.contains(&id) {
+                        reason
+                    } else {
+                        "Recovered"
+                    };
+                    ui.add(Label::new(format!("{status} · {name}")).truncate())
+                        .on_hover_text(path.display().to_string());
+                }
+            });
     }
     if !app.relocation.status.is_empty() {
         ui.label(&app.relocation.status);

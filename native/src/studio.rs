@@ -5,6 +5,7 @@ mod autoplay;
 mod backup;
 mod folders;
 pub(crate) use folders::scan::supported as supported_audio;
+mod relink;
 pub mod relocate;
 pub use folders::{CrateEdit, Destination};
 mod banks;
@@ -52,7 +53,7 @@ struct Decoded {
 struct Job {
     index: usize,
     path: PathBuf,
-    relink: bool,
+    relink_revision: Option<u64>,
     background: Option<u64>,
     selection: Option<analysis::Request>,
     result: Receiver<Result<Decoded, String>>,
