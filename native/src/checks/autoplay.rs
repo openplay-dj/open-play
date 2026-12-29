@@ -145,7 +145,31 @@ fn autoplay_visible_order_and_manual_press_win_in_the_browser() {
     assert_eq!(app.loaded[2].as_ref(), Some(&paths[3]));
     assert_eq!(app.library.rows[0].plays, 0);
     assert!(app.audio.edit(|e| e.decks.iter().all(|d| !d.playing)));
+    // Pause all must win against both a queued decode on C and an end
+    // on D that the browser has not yet consumed.
+    let pause = text_position(&mut app, &ctx, "Pause all");
+    app.act(1, Deck::toggle);
+    app.act(2, Deck::toggle);
+    finish(&mut app);
+    assert_eq!(app.autoplay_pending(2), Some(0));
+    app.tick();
+    app.act(3, Deck::toggle);
+    app.audio.edit(|e| {
+        e.decks[3].seek(0.999);
+        e.render(&mut [[0.; 2]; 128], 8000);
+    });
+    pointer(&mut app, &ctx, pause.x, pause.y, true);
+    assert!(!app.autoplay_waiting());
+    assert!(app.audio.edit(|e| e.decks.iter().all(|d| !d.playing)));
+    settle(&mut app);
+    assert_eq!(app.loaded[2].as_ref(), Some(&paths[3]));
+    assert_eq!(app.loaded[3].as_ref(), Some(&paths[3]));
+    assert_eq!(app.library.rows[0].plays, 0);
+    // A later transport action must survive the hold and release.
     app.act(0, Deck::toggle);
+    frame(&mut app, &ctx, vec![]);
+    pointer(&mut app, &ctx, pause.x, pause.y, false);
+    assert!(app.audio.edit(|e| e.decks[0].playing));
     app.audio.edit(|e| {
         e.decks[0].seek(0.999);
         e.render(&mut [[0.; 2]; 128], 8000);

@@ -124,16 +124,20 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     ) {
         app.audio.edit(|e| e.master = master);
     }
-    if button(
+    let pause = button(
         ui,
         r(end - 104., y + 8., 90., 28.),
         "pause",
         "Pause all",
         INK,
         CTRL,
-    )
-    .clicked()
-    {
+    );
+    // Claim queued successors before this frame's load tick. A release must
+    // not pause a deck restarted while the button was held.
+    let pointer_click = pause.clicked_by(PointerButton::Primary);
+    let pressed = (pause.is_pointer_button_down_on() || pointer_click)
+        && ui.input(|i| i.pointer.primary_pressed());
+    if pressed || (pause.clicked() && !pointer_click) {
         app.stop_all();
     }
 }
