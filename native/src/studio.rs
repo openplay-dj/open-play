@@ -1,3 +1,5 @@
+mod folders;
+pub use folders::Destination;
 mod loading;
 mod performance;
 mod persistence;
@@ -54,7 +56,8 @@ pub struct Studio {
     pub generation: u64,
     pub editor: Option<(usize, f64)>,
     pub save_error: Option<String>,
-    imports: std::collections::VecDeque<std::vec::IntoIter<PathBuf>>,
+    imports: std::collections::VecDeque<folders::Batch>,
+    folders: folders::Folders,
     queue: BTreeSet<usize>,
     pub preparation_paused: bool,
     job: Option<Job>,
@@ -120,6 +123,7 @@ impl Studio {
             editor: None,
             save_error: None,
             imports: Default::default(),
+            folders: Default::default(),
             queue: BTreeSet::new(),
             preparation_paused: false,
             job: None,
@@ -192,8 +196,12 @@ impl Drop for Studio {
         self.stop_all();
         // Finish accepted paths on a normal quit, without starting new decodes.
         if !self.temporary && !std::thread::panicking() && self.registering() {
-            for path in self.imports.drain(..).flatten() {
-                self.library.add(path);
+            for mut batch in self.imports.drain(..) {
+                while let Some(path) = batch.paths.next() {
+                    let row = self.library.add(path);
+                    batch.accepted(row);
+                }
+                batch.finish(&mut self.library);
             }
             self.dirty = true;
         }

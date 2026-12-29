@@ -4,9 +4,9 @@ use crate::{
     wave,
 };
 use eframe::egui::*;
-use std::path::PathBuf;
 
 mod crates;
+pub(super) mod drag;
 mod table;
 
 fn picker() -> rfd::FileDialog {
@@ -69,16 +69,18 @@ fn row(ui: &mut Ui, rect: Rect, app: &Studio, i: usize, target: usize) -> Option
         label(ui, info.with_max_y(y + 1.), &name, 14., INK);
         label(ui, info.with_min_y(y + 1.), &t.tags.artist, 12., SUB);
     }
-    ui.interact(info, ui.id().with(("file", i)), Sense::hover())
-        .on_hover_ui(|ui| {
-            ui.label(name.as_ref());
-            for field in [&t.tags.artist, &t.tags.album] {
-                if !field.is_empty() {
-                    ui.label(field);
-                }
+    let title = ui.interact(info, ui.id().with(("file", i)), Sense::drag());
+    drag::start(&title, i);
+    title.on_hover_ui(|ui| {
+        ui.label(name.as_ref());
+        for field in [&t.tags.artist, &t.tags.album] {
+            if !field.is_empty() {
+                ui.label(field);
             }
-            ui.weak(t.path.display().to_string());
-        });
+        }
+        ui.weak(t.path.display().to_string());
+        ui.label("Drag the title onto a paused deck.");
+    });
     let bpm = t
         .timing
         .fixed
@@ -168,21 +170,40 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     let y = area.top();
     let end = area.right();
     ui.painter().rect_filled(area, 0., DARK);
-    label(ui, r(x, y, 70., 46.), "Library", 17., INK);
+    label(ui, r(x, y, 64., 46.), "Library", 17., INK);
+    let queue_width = (area.width() - 970.).clamp(0., 34.) + 96.;
+    let import = x + 72. + queue_width;
     if button(
         ui,
-        r(x + 202., y + 9., 90., 28.),
+        r(import, y + 9., 64., 28.),
         "import",
         "+ Import",
         INK,
         BLUE,
     )
+    .on_hover_text("Import music files")
     .clicked()
         && let Some(files) = picker().pick_files()
     {
         app.import(files, false);
     }
-    let browse = crates::toolbar(ui, app, r(x + 302., y + 9., end - x - 574., 28.));
+    if button(
+        ui,
+        r(import + 68., y + 9., 58., 28.),
+        "import folder",
+        "Folder",
+        ON,
+        CTRL,
+    )
+    .on_hover_text("Create a crate from a folder and its subfolders")
+    .clicked()
+        && let Some(path) = picker().pick_folder()
+    {
+        app.import_folder(path);
+    }
+    let toolbar = import + 134.;
+    let browse = crates::toolbar(ui, app, r(toolbar, y + 9., end - toolbar - 272., 28.));
+    crates::dropped(ui, app, area, &browse);
     table::search(ui, &mut app.search, end, y);
     let columns = r(area.left(), y + 46., area.width(), 24.);
     let filtered = table::header(ui, columns, app, browse.open.then_some(browse.target));
@@ -194,6 +215,8 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     if app.queued() > 0 {
         let caption = if app.preparation_paused {
             "Resume"
+        } else if queue_width < 124. {
+            "Pause"
         } else {
             "Pause queue"
         };
@@ -202,7 +225,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
         );
         if button(
             ui,
-            r(x + 72., y + 9., 124., 28.),
+            r(x + 66., y + 9., queue_width, 28.),
             "preparation",
             &format!("{caption} · {}", app.queued()),
             ON,
@@ -216,19 +239,19 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
         }
     } else {
         let status = if app.busy() {
-            format!("Preparing  ·  {count}")
+            format!("Preparing · {count}")
         } else if count == 1 {
             "1 track".into()
         } else {
             format!("{count} tracks")
         };
-        label(ui, r(x + 72., y, 124., 46.), &status, 13., SUB);
+        label(ui, r(x + 66., y, queue_width, 46.), &status, 13., SUB);
     }
     if filtered.is_empty() {
         let msg = if q.is_empty() && browse.open {
             "Choose All tracks, then Add to put a track in this crate."
         } else if q.is_empty() {
-            "Drop music here or choose Import. Files stay in their original location."
+            "Drop files or folders here, or choose Import or Folder. Files stay in place."
         } else {
             "No matching tracks"
         };
@@ -259,14 +282,4 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
         }
         None => {}
     }
-}
-
-pub fn dropped(ctx: &Context) -> Vec<PathBuf> {
-    ctx.input(|i| {
-        i.raw
-            .dropped_files
-            .iter()
-            .filter_map(|f| f.path.clone())
-            .collect()
-    })
 }

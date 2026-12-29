@@ -72,6 +72,50 @@ impl Library {
         Ok(index)
     }
 
+    pub fn crate_from_folder(&mut self, name: &str, rows: Vec<usize>) -> Result<String, String> {
+        let cleaned: String = name.chars().filter(|c| !c.is_control()).collect();
+        let base = if cleaned.trim().is_empty() {
+            "Imported"
+        } else {
+            cleaned.trim()
+        };
+        let names: HashSet<_> = self.crates.iter().map(|c| c.name.to_lowercase()).collect();
+        for ordinal in 1..=names.len() + 2 {
+            let suffix = if ordinal == 1 {
+                String::new()
+            } else {
+                format!(" ({ordinal})")
+            };
+            let stem: String = base.chars().take(64 - suffix.len()).collect();
+            let candidate = format!("{}{suffix}", stem.trim_end());
+            if candidate.eq_ignore_ascii_case("All tracks")
+                || names.contains(&candidate.to_lowercase())
+            {
+                continue;
+            }
+            let index = self.create_crate(&candidate)?;
+            return self.append_tracks(index, rows);
+        }
+        Err("Choose a different crate name.".into())
+    }
+
+    pub fn append_tracks(&mut self, index: usize, rows: Vec<usize>) -> Result<String, String> {
+        if rows.iter().any(|&row| row >= self.rows.len()) {
+            return Err("Missing library track.".into());
+        }
+        let target = self.crates.get_mut(index).ok_or("Missing crate.")?;
+        let mut seen: HashSet<_> = target.tracks.iter().copied().collect();
+        let before = target.tracks.len();
+        target
+            .tracks
+            .extend(rows.into_iter().filter(|&row| seen.insert(row)));
+        Ok(format!(
+            "Added {} to {}",
+            target.tracks.len() - before,
+            target.name
+        ))
+    }
+
     pub fn rename_crate(&mut self, index: usize, name: &str) -> Result<(), String> {
         let name = self.unique_name(name, Some(index))?;
         self.crates.get_mut(index).ok_or("Missing crate")?.name = name;

@@ -255,3 +255,26 @@ pub(super) fn toolbar(ui: &mut Ui, app: &mut Studio, area: Rect) -> Browse {
     ui.data_mut(|d| d.insert_temp(id, state.clone()));
     state
 }
+
+pub(super) fn dropped(ui: &mut Ui, app: &mut Studio, area: Rect, browse: &Browse) {
+    let drops: Vec<_> = ui.input_mut(|i| {
+        std::mem::take(&mut i.raw.dropped_files)
+            .into_iter()
+            .filter_map(|f| f.path)
+            .collect()
+    });
+    if !drops.is_empty() {
+        use crate::studio::Destination;
+        let destination = match super::drag::drop_position(ui) {
+            Some(p) if area.contains(p) && p.y >= area.top() + 46. => {
+                if browse.open {
+                    Destination::Existing(browse.target)
+                } else {
+                    Destination::Library
+                }
+            }
+            _ => Destination::NewCrates,
+        };
+        app.import_drop(drops, destination);
+    }
+}

@@ -9,7 +9,7 @@ impl Studio {
             }
         }
         if paths.len() > 0 {
-            self.imports.push_back(paths);
+            self.imports.push_back(folders::Batch::files(paths));
             self.register_batch();
         }
         if self.imports.is_empty() && self.save_error.is_none() {
@@ -35,14 +35,21 @@ impl Studio {
             return;
         };
         let start = std::time::Instant::now();
-        for path in batch.by_ref().take(128) {
-            self.register(path);
+        for _ in 0..128 {
+            let Some(path) = batch.paths.next() else {
+                break;
+            };
+            let row = self.register(path);
+            batch.accepted(row);
             if start.elapsed() >= std::time::Duration::from_millis(2) {
                 break;
             }
         }
-        if batch.len() > 0 {
+        if batch.paths.len() > 0 {
             self.imports.push_front(batch);
+        } else if let Some(status) = batch.finish(&mut self.library) {
+            self.message = status;
+            self.mark_dirty();
         }
     }
 
@@ -126,7 +133,8 @@ impl Studio {
     }
 
     pub fn busy(&self) -> bool {
-        self.job.is_some()
+        self.folders.busy()
+            || self.job.is_some()
             || !self.imports.is_empty()
             || self.pending.iter().any(Option::is_some)
             || (!self.preparation_paused && !self.queue.is_empty())
@@ -142,6 +150,7 @@ impl Studio {
         if let Some(track) = self.unloaded.take() {
             self.retire(track);
         }
+        self.poll_folders();
         if !self.imports.is_empty() {
             self.register_batch();
             if self.imports.is_empty() && self.save_error.is_none() {
@@ -180,7 +189,7 @@ impl Studio {
         if let Some(i) = self.next_row() {
             self.begin(i, self.library.rows[i].path.clone(), false);
         }
-        if self.queue.is_empty() && self.imports.is_empty() {
+        if self.queue.is_empty() && self.imports.is_empty() && !self.folders.busy() {
             self.preparation_paused = false;
         }
     }

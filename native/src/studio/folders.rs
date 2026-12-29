@@ -1,0 +1,153 @@
+use super::*;
+use std::collections::VecDeque;
+mod scan;
+
+#[derive(Clone, Copy)]
+pub enum Destination {
+    Library,
+    NewCrates,
+    Existing(usize),
+}
+
+pub(super) struct Batch {
+    pub paths: std::vec::IntoIter<PathBuf>,
+    dest: Destination,
+    name: String,
+    rows: Vec<usize>,
+    skipped: usize,
+}
+
+impl Batch {
+    pub fn files(paths: std::vec::IntoIter<PathBuf>) -> Self {
+        Self {
+            paths,
+            dest: Destination::Library,
+            name: String::new(),
+            rows: Vec::new(),
+            skipped: 0,
+        }
+    }
+
+    pub fn accepted(&mut self, row: usize) {
+        if !matches!(self.dest, Destination::Library) {
+            self.rows.push(row);
+        }
+    }
+
+    pub fn finish(self, library: &mut Library) -> Option<String> {
+        let result = match self.dest {
+            Destination::Library => return None,
+            Destination::NewCrates => library.crate_from_folder(&self.name, self.rows),
+            Destination::Existing(i) => library.append_tracks(i, self.rows),
+        };
+        let mut message = result.unwrap_or_else(|error| error);
+        if self.skipped > 0 {
+            message.push_str(&format!(" · {} skipped", self.skipped));
+        }
+        Some(message)
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Folders {
+    requests: VecDeque<(Vec<PathBuf>, Destination)>,
+    worker: Option<Receiver<Result<Batch, String>>>,
+}
+
+impl Folders {
+    pub fn busy(&self) -> bool {
+        self.worker.is_some() || !self.requests.is_empty()
+    }
+}
+
+// A single bounded worker performs filesystem calls, including determining
+// whether a dropped path points at a directory on an external volume.
+fn collect(paths: Vec<PathBuf>, dest: Destination, tx: mpsc::SyncSender<Result<Batch, String>>) {
+    let mut files = Vec::new();
+    for path in paths {
+        if path.to_str().is_none() {
+            if tx
+                .send(Err(
+                    "Skipped a path that cannot be saved in this library.".into()
+                ))
+                .is_err()
+            {
+                return;
+            }
+            continue;
+        }
+        if !path.is_dir() {
+            if scan::supported(&path) {
+                files.push(path);
+            }
+            continue;
+        }
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Imported")
+            .to_owned();
+        let result = scan::scan(&path).and_then(|scan| {
+            if scan.paths.is_empty() {
+                return Err(format!("No supported music found in {name}."));
+            }
+            Ok(Batch {
+                dest,
+                name,
+                skipped: scan.skipped,
+                ..Batch::files(scan.paths.into_iter())
+            })
+        });
+        if tx.send(result).is_err() {
+            return;
+        }
+    }
+    if !files.is_empty() {
+        let mut batch = Batch::files(files.into_iter());
+        if let Destination::Existing(_) = dest {
+            batch.dest = dest;
+        }
+        let _ = tx.send(Ok(batch));
+    }
+}
+
+impl Studio {
+    pub fn import_folder(&mut self, path: PathBuf) {
+        self.import_drop(vec![path], Destination::NewCrates);
+    }
+
+    pub fn import_drop(&mut self, paths: Vec<PathBuf>, dest: Destination) {
+        self.folders.requests.push_back((paths, dest));
+        self.poll_folders();
+    }
+
+    pub(super) fn poll_folders(&mut self) {
+        if let Some(worker) = &self.folders.worker {
+            if self.registering() {
+                return;
+            }
+            match worker.try_recv() {
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => self.folders.worker = None,
+                Ok(Ok(batch)) => {
+                    self.imports.push_back(batch);
+                    return;
+                }
+                Ok(Err(error)) => {
+                    self.message = error;
+                    return;
+                }
+            }
+        }
+        if let Some((paths, dest)) = self.folders.requests.pop_front() {
+            let (tx, rx) = mpsc::sync_channel(1);
+            match std::thread::Builder::new()
+                .name("open-play-folders".into())
+                .spawn(move || collect(paths, dest, tx))
+            {
+                Ok(_) => self.folders.worker = Some(rx),
+                Err(error) => self.message = format!("Could not start import: {error}"),
+            }
+        }
+    }
+}

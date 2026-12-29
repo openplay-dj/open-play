@@ -99,7 +99,8 @@ fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
                 row_h - 3.,
             );
             ui.push_id(("deck", d), |ui| {
-                decks::panel(ui, app, d, &s.decks[d], area)
+                decks::panel(ui, app, d, &s.decks[d], area);
+                browser::drag::deck(ui, app, d, area, &s.decks[d]);
             });
         }
     );
@@ -201,10 +202,6 @@ impl Studio {
     }
     pub fn draw(&mut self, ctx: &Context) {
         timed!(load, self.tick());
-        let drops = browser::dropped(ctx);
-        if !drops.is_empty() {
-            self.import(drops, false);
-        }
         if self.held.contains(&true) {
             if ctx.input(|i| !i.focused || !i.pointer.primary_down()) {
                 self.finish_cues(false);
