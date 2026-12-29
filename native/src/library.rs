@@ -234,6 +234,7 @@ impl Library {
             0.0
         };
         row.overview = preview::compact(overview);
+        self.session.clamp_position(index, row.seconds);
     }
 
     // A write owns a stable view of the rows. Edits copy only the affected

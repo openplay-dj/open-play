@@ -70,3 +70,50 @@ fn restart_after_checkpoint_without_shutdown() {
     fs::remove_file(state).unwrap();
     fs::remove_dir(dir).unwrap();
 }
+
+#[test]
+fn relink_preserves_resume_after_legacy_duration_rounding() {
+    let dir = std::env::temp_dir().join(format!("open-play-rounded-resume-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let state = dir.join("state.json");
+    let moved = dir.join("moved.wav");
+    let backup = dir.join("recovered.json");
+    fs::write(&moved, recovery::fixture_wav()).unwrap();
+    {
+        let mut library = library::Library::open(Some(state.clone())).unwrap();
+        let row = library.add(dir.join("offline.wav"));
+        library.edit_row(row).seconds = 10.0005;
+        library.edit_row(row).cues[0] = Some(9.999);
+        library.edit_row(row).loops[0] = Some([8., 10.]);
+        library.session = serde_json::from_value(serde_json::json!({"decks":[
+            {"row":row,"seconds":3.5}, null, null, {"row":row,"seconds":10.0005}
+        ]}))
+        .unwrap();
+        library.save().unwrap();
+    }
+    {
+        let mut app = Studio::new(2, Some(state.clone()), false).unwrap();
+        assert!(app.has_session());
+        app.relink(0, moved.clone());
+        recovery::settle(&mut app);
+        assert_eq!(app.library.index(&moved), Some(0));
+        assert!(app.has_session());
+        app.export_backup(backup.clone()).unwrap();
+    }
+    let mut resumed = Studio::new(2, Some(state.clone()), false).unwrap();
+    resumed.restore_session();
+    recovery::settle(&mut resumed);
+    assert_eq!(resumed.count, 4);
+    assert_eq!(resumed.library.rows[0].cues[0], Some(9.999));
+    assert_eq!(resumed.library.rows[0].loops[0], Some([8., 10.]));
+    resumed.audio.edit(|e| {
+        assert!(e.decks.iter().all(|d| !d.playing));
+        assert_eq!(e.decks[0].position, 28000.);
+        assert_eq!(e.decks[3].position, 80000.);
+    });
+    drop(resumed);
+    for path in [backup, moved, state] {
+        fs::remove_file(path).unwrap();
+    }
+    fs::remove_dir(dir).unwrap();
+}

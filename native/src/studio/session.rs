@@ -18,6 +18,16 @@ pub struct Session {
 }
 
 impl Session {
+    // Older duration metadata may round up to a millisecond beyond the
+    // decoded end. Only a source accepted by the identity check reaches here.
+    pub(crate) fn clamp_position(&mut self, row: usize, duration: f64) {
+        for saved in self.decks.iter_mut().flatten() {
+            if saved.row == row && saved.seconds > duration {
+                saved.seconds = duration;
+            }
+        }
+    }
+
     pub(crate) fn valid(&self, rows: &[std::sync::Arc<crate::library::Row>]) -> bool {
         self.decks.iter().flatten().all(|a| {
             (0.0..=86400.).contains(&a.seconds)
