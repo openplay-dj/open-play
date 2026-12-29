@@ -100,20 +100,17 @@ fn compare<T: PartialOrd>(a: Option<T>, b: Option<T>, descending: bool) -> Order
 }
 
 impl Query {
+    #[cfg(test)]
     fn rows(&self, library: &Library) -> Rows {
-        if self.scope.is_none() && self.search.is_empty() && self.sort.is_none() {
-            Rows::All(library.rows.len())
-        } else {
-            Rows::Ordered(self.run(library).into())
-        }
+        self.clone().resolve(library, None, None).rows
     }
 
+    #[cfg(test)]
     fn run(&self, library: &Library) -> Vec<usize> {
-        let rows = &library.rows;
-        let ids: Vec<usize> = self
+        let ids = self
             .scope
-            .and_then(|i| library.crates().get(i))
-            .map_or_else(|| (0..rows.len()).collect(), |c| c.tracks.clone());
+            .and_then(|i| library.crate_members(i))
+            .unwrap_or_else(|| (0..library.rows.len()).collect());
         self.filter_sort(library, ids, |i| i)
     }
 

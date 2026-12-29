@@ -4,6 +4,7 @@ mod chooser;
 mod color;
 pub(super) mod containing;
 mod order;
+mod tree;
 
 #[derive(Default, Clone)]
 pub(super) struct Browse {
@@ -149,7 +150,7 @@ impl Browse {
                 INK,
                 CTRL,
             )
-            .on_hover_text("Choose, favorite, color, move or remove a crate");
+            .on_hover_text("Choose, nest, favorite, color, move or remove a crate");
             if let Some(choice) = chooser::pick(
                 &menu,
                 crates,
@@ -164,15 +165,22 @@ impl Browse {
                         self.open = true;
                         return;
                     }
-                    chooser::Choice::Color(rgb) => {
-                        match app.library.set_crate_color(self.target, rgb) {
-                            Ok(()) => app.mark_settings_dirty(),
+                    chooser::Choice::Parent(parent) => {
+                        match app.library.set_parent(self.target, parent) {
+                            Ok(()) => app.mark_dirty(),
                             Err(reason) => app.message = reason,
                         }
                         return;
                     }
-                    chooser::Choice::Favorite => {
-                        match app.library.toggle_crate_favorite(self.target) {
+                    chooser::Choice::Include => {
+                        match app.library.toggle_subcrates(self.target) {
+                            Ok(()) => app.mark_dirty(),
+                            Err(reason) => app.message = reason,
+                        }
+                        return;
+                    }
+                    chooser::Choice::Settings(edit) => {
+                        match edit.apply(&mut app.library, self.target) {
                             Ok(()) => app.mark_settings_dirty(),
                             Err(reason) => app.message = reason,
                         }

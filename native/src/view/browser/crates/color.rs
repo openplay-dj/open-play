@@ -27,7 +27,9 @@ pub(super) fn picker(ui: &mut Ui, id: Id, picked: &mut Option<chooser::Choice>) 
     }
     ui.horizontal(|ui| {
         if ui.button("Apply color").clicked() {
-            *picked = Some(chooser::Choice::Color(Some(rgb(color))));
+            *picked = Some(chooser::Choice::Settings(chooser::Setting::Color(Some(
+                rgb(color),
+            ))));
             ui.close();
         }
         if ui.button("Cancel").clicked() {
@@ -65,5 +67,5 @@ pub(super) fn edit(ui: &mut Ui, current: Option<[u8; 3]>, id: Id) -> Option<choo
             ui.close();
         }
     });
-    (next != current).then_some(chooser::Choice::Color(next))
+    (next != current).then_some(chooser::Choice::Settings(chooser::Setting::Color(next)))
 }

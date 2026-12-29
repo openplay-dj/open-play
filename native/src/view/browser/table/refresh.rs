@@ -22,17 +22,23 @@ impl Query {
 
         // Stable ties in a manually sequenced crate follow the DJ's order,
         // including descending sorts. All Tracks already uses the row ID.
-        let order = self.scope.and_then(|i| library.crates().get(i)).map(|c| {
+        let members = self.scope.and_then(|i| library.crate_members(i));
+        let order = members.as_ref().map(|ids| {
             Arc::new(
-                c.tracks
-                    .iter()
+                ids.iter()
                     .enumerate()
                     .map(|(rank, &id)| (id, rank))
                     .collect(),
             )
         });
+        let rows = if members.is_none() && self.search.is_empty() && self.sort.is_none() {
+            Rows::All(library.rows.len())
+        } else {
+            let ids = members.unwrap_or_else(|| (0..library.rows.len()).collect());
+            Rows::Ordered(self.filter_sort(library, ids, |i| i).into())
+        };
         Results {
-            rows: self.rows(library),
+            rows,
             query: self,
             order,
         }

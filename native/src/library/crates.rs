@@ -1,3 +1,4 @@
+mod hierarchy;
 use super::{Deserialize, Library, Serialize};
 use std::collections::HashSet;
 
@@ -8,6 +9,12 @@ use std::collections::HashSet;
 pub struct Crate {
     pub name: String,
     pub tracks: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<usize>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub collapsed: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub direct_only: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub favorite: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -30,6 +37,9 @@ fn check_name(name: &str) -> Result<(), String> {
 
 impl Library {
     pub(super) fn validate_crates(&self) -> Result<(), String> {
+        if Crate::ordered(&self.crates, None, true).len() != self.crates.len() {
+            return Err("Missing parent or cycle in crate hierarchy.".into());
+        }
         let mut names = HashSet::new();
         for c in &self.crates {
             check_name(&c.name)?;
@@ -72,6 +82,9 @@ impl Library {
         self.crates.push(Crate {
             name,
             tracks: Vec::new(),
+            parent: None,
+            collapsed: false,
+            direct_only: false,
             favorite: false,
             color: None,
         });
@@ -136,22 +149,6 @@ impl Library {
     pub fn rename_crate(&mut self, index: usize, name: &str) -> Result<(), String> {
         let name = self.unique_name(name, Some(index))?;
         self.crates.get_mut(index).ok_or("Missing crate")?.name = name;
-        Ok(())
-    }
-
-    pub fn move_crate(&mut self, from: usize, to: usize) -> Result<(), String> {
-        if from >= self.crates.len() || to >= self.crates.len() || from.abs_diff(to) != 1 {
-            return Err("Choose an adjacent crate.".into());
-        }
-        self.crates.swap(from, to);
-        Ok(())
-    }
-
-    pub fn remove_crate(&mut self, index: usize) -> Result<(), String> {
-        if index >= self.crates.len() {
-            return Err("Missing crate.".into());
-        }
-        self.crates.remove(index);
         Ok(())
     }
 

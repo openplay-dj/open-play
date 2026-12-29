@@ -91,7 +91,11 @@ fn library_refresh_follows_ties_membership_and_intervening_edits() {
         row.bpm = Some(120.);
         row.tags.artist = "Música".into();
     }
-    lib.append_tracks(set, vec![4, 1, 3, 0]).unwrap();
+    let child = lib.create_crate("Lighting").unwrap();
+    lib.append_tracks(set, vec![4, 1]).unwrap();
+    lib.append_tracks(child, vec![1, 3, 0]).unwrap();
+    lib.set_parent(child, Some(set)).unwrap();
+    assert_eq!(lib.crate_members(set).unwrap(), [4, 1, 3, 0]);
     let mut q = Query {
         generation: 0,
         scope: Some(set),

@@ -2,10 +2,31 @@ use super::*;
 use crate::library::Crate;
 pub(super) enum Choice {
     Select(usize),
-    Favorite,
-    Color(Option<[u8; 3]>),
+    Settings(Setting),
+    Parent(Option<usize>),
+    Include,
     Move(usize),
     Remove,
+}
+
+pub(super) enum Setting {
+    Favorite,
+    Color(Option<[u8; 3]>),
+    Fold(usize),
+}
+
+impl Setting {
+    pub(super) fn apply(
+        self,
+        lib: &mut crate::library::Library,
+        index: usize,
+    ) -> Result<(), String> {
+        match self {
+            Self::Favorite => lib.toggle_crate_favorite(index),
+            Self::Color(color) => lib.set_crate_color(index, color),
+            Self::Fold(i) => lib.toggle_fold(i),
+        }
+    }
 }
 
 // Keep a separate query so picking a crate never erases a track search.
@@ -25,10 +46,20 @@ pub(super) fn pick(
             let opening = menu.clicked();
             let confirm = ui.id().with(("remove crate", current));
             let color_id = ui.id().with(("crate color", current));
+            let parent_id = ui.id().with(("crate parent", current));
             if opening {
+                ui.data_mut(|d| d.remove::<bool>(parent_id));
                 ui.data_mut(|d| d.remove::<Color32>(color_id));
                 ui.data_mut(|d| d.remove::<String>(confirm));
                 query.clear();
+            }
+            if ui
+                .data(|d| d.get_temp::<bool>(parent_id))
+                .unwrap_or_default()
+                && current < crates.len()
+            {
+                tree::choose_parent(ui, crates, current, &mut picked);
+                return;
             }
             if color::picker(ui, color_id, &mut picked) {
                 return;
@@ -62,62 +93,18 @@ pub(super) fn pick(
                 field.request_focus();
             }
             let key = query.trim().to_lowercase();
-            // Shortcuts point to existing crates. Count unique matches for Enter.
-            let matches = (!key.is_empty()).then(|| {
-                crates
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, c)| c.name.to_lowercase().contains(&key))
-                    .map(|(i, _)| i)
-                    .collect::<Vec<_>>()
-            });
-            let len = matches.as_ref().map_or(crates.len(), Vec::len);
-            let index = |i| matches.as_ref().map_or(i, |ids| ids[i]);
-            if !opening
+            let enter = !opening
                 && field.lost_focus()
-                && ui.input(|i| i.modifiers.is_none() && i.key_pressed(Key::Enter))
+                && ui.input(|i| i.modifiers.is_none() && i.key_pressed(Key::Enter));
+            if let Some(choice) =
+                tree::list(ui, crates, current, &key, opening || field.changed(), enter)
             {
-                if len == 1 {
-                    picked = Some(Choice::Select(index(0)));
-                    ui.close();
-                } else {
-                    field.request_focus();
-                }
-            }
-            ui.separator();
-            if len == 0 {
-                ui.weak("No matching crates");
+                picked = Some(choice);
                 return;
             }
-            let mut list = ScrollArea::vertical()
-                .id_salt("choose crate")
-                .max_height(210.);
-            if opening || field.changed() {
-                list = list.vertical_scroll_offset(0.);
+            if enter {
+                field.request_focus();
             }
-            let favorites: Vec<_> = (0..len)
-                .map(index)
-                .filter(|&i| crates[i].favorite)
-                .collect();
-            list.show_rows(ui, 24., len + favorites.len(), |ui, range| {
-                for pos in range {
-                    let (i, prefix) = match favorites.get(pos) {
-                        Some(&i) => (i, "Favorite · "),
-                        None => (index(pos - favorites.len()), ""),
-                    };
-                    let c = &crates[i];
-                    let label = format!("{prefix}{} · {}", c.name, c.tracks.len());
-                    let row = ui.add_sized(
-                        [ui.available_width(), 24.],
-                        Button::selectable(current == i, &label).truncate(),
-                    );
-                    color::tag(ui, &row, c.color);
-                    if row.on_hover_text(label).clicked() {
-                        picked = Some(Choice::Select(i));
-                        ui.close();
-                    }
-                }
-            });
             if key.is_empty()
                 && let Some(c) = crates.get(current)
             {
@@ -129,20 +116,19 @@ pub(super) fn pick(
                         .on_hover_text("Show a shortcut at the top of the crate list")
                         .changed()
                     {
-                        picked = Some(Choice::Favorite);
+                        picked = Some(Choice::Settings(Setting::Favorite));
                         ui.close();
                     }
                     ui.add(Label::new(format!("Selected · {}", c.name)).truncate());
                 });
+                tree::options(ui, crates, current, parent_id, &mut picked);
                 if let Some(choice) = color::edit(ui, c.color, color_id) {
                     picked = Some(choice);
                 }
                 ui.add_enabled_ui(!busy, |ui| {
                     ui.horizontal(|ui| {
                         for (title, offset) in [("Move up", -1), ("Move down", 1)] {
-                            let dest = current
-                                .checked_add_signed(offset)
-                                .filter(|i| *i < crates.len());
+                            let dest = Crate::sibling(crates, current, offset);
                             if ui.add_enabled(dest.is_some(), Button::new(title)).clicked() {
                                 picked = dest.map(Choice::Move);
                                 ui.close();
