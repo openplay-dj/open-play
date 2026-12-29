@@ -1,0 +1,136 @@
+use super::{Deserialize, Library, Serialize};
+use std::collections::HashSet;
+
+/// Library rows are append-only. Relinking changes the path in place, so a
+/// crate retains its track references and the order the DJ added them in.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Crate {
+    pub name: String,
+    pub tracks: Vec<usize>,
+}
+
+fn check_name(name: &str) -> Result<(), String> {
+    if name.is_empty()
+        || name.trim() != name
+        || name.chars().any(char::is_control)
+        || name.chars().count() > 64
+    {
+        return Err("Enter a crate name with 1–64 characters.".into());
+    }
+    if name.eq_ignore_ascii_case("All tracks") {
+        return Err("Choose another name. All tracks is the library.".into());
+    }
+    Ok(())
+}
+
+impl Library {
+    pub(super) fn validate_crates(&self) -> Result<(), String> {
+        let mut names = HashSet::new();
+        for c in &self.crates {
+            check_name(&c.name)?;
+            if !names.insert(c.name.to_lowercase()) {
+                return Err(format!("Duplicate crate name {}", c.name));
+            }
+            let mut seen = HashSet::new();
+            if c.tracks
+                .iter()
+                .any(|&i| i >= self.rows.len() || !seen.insert(i))
+            {
+                return Err(format!("Invalid or repeated track in crate {}", c.name));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn crates(&self) -> &[Crate] {
+        &self.crates
+    }
+
+    fn unique_name(&self, name: &str, except: Option<usize>) -> Result<String, String> {
+        let name = name.trim();
+        check_name(name)?;
+        let key = name.to_lowercase();
+        if self
+            .crates
+            .iter()
+            .enumerate()
+            .any(|(i, c)| Some(i) != except && c.name.to_lowercase() == key)
+        {
+            return Err("A crate already has that name.".into());
+        }
+        Ok(name.into())
+    }
+
+    pub fn create_crate(&mut self, name: &str) -> Result<usize, String> {
+        let name = self.unique_name(name, None)?;
+        let index = self.crates.len();
+        self.crates.push(Crate {
+            name,
+            tracks: Vec::new(),
+        });
+        Ok(index)
+    }
+
+    pub fn rename_crate(&mut self, index: usize, name: &str) -> Result<(), String> {
+        let name = self.unique_name(name, Some(index))?;
+        self.crates.get_mut(index).ok_or("Missing crate")?.name = name;
+        Ok(())
+    }
+
+    pub fn toggle_member(&mut self, index: usize, row: usize) -> Result<(), String> {
+        if row >= self.rows.len() {
+            return Err("Missing library row".into());
+        }
+        let tracks = &mut self.crates.get_mut(index).ok_or("Missing crate")?.tracks;
+        if let Some(position) = tracks.iter().position(|&i| i == row) {
+            tracks.remove(position);
+        } else {
+            tracks.push(row);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn crate_validation_and_removal_leave_library_rows_intact() {
+        let mut lib = Library::open(None).unwrap();
+        let row = lib.add("a.wav".into());
+        let first = lib.create_crate("  Café ").unwrap();
+        let second = lib.create_crate("Sunrise").unwrap();
+        assert!(lib.rename_crate(second, "CAFÉ").is_err());
+        assert!(lib.create_crate("  ").is_err());
+        assert!(lib.create_crate("All tracks").is_err());
+        assert!(lib.toggle_member(first, row + 1).is_err());
+        lib.toggle_member(first, row).unwrap();
+        lib.toggle_member(second, row).unwrap();
+        lib.toggle_member(first, row).unwrap();
+        assert!(lib.crates()[first].tracks.is_empty());
+        assert_eq!(lib.crates()[second].tracks, [row]);
+        assert_eq!(lib.add("a.wav".into()), row);
+    }
+
+    #[test]
+    fn rejects_invalid_saved_memberships_and_accepts_legacy_library() {
+        let path =
+            std::env::temp_dir().join(format!("open-play-crates-{}.json", std::process::id()));
+        let mut file = std::fs::File::create_new(&path).unwrap();
+        use std::io::Write;
+        file.write_all(br#"{"version":1,"rows":[]}"#).unwrap();
+        drop(file);
+        let mut lib = Library::open(Some(path.clone())).unwrap();
+        let row = lib.add("a.wav".into());
+        let index = lib.create_crate("Warmup").unwrap();
+        for tracks in [vec![row, row], vec![row + 1]] {
+            lib.crates[index].tracks = tracks;
+            let invalid = serde_json::to_vec(&lib).unwrap();
+            std::fs::write(&path, &invalid).unwrap();
+            assert!(Library::open(Some(path.clone())).is_err());
+            assert_eq!(std::fs::read(&path).unwrap(), invalid);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+}

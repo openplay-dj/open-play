@@ -4,7 +4,7 @@ use rtrb::{Consumer, Producer, RingBuffer};
 use std::{
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed},
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -16,6 +16,7 @@ const CAPACITY: usize = 16_384;
 
 #[derive(Default)]
 struct Status {
+    peak: AtomicU32,
     stopping: AtomicBool,
     failed: AtomicBool,
     underruns: AtomicUsize,
@@ -65,6 +66,10 @@ impl Audio {
         result
     }
 
+    pub fn take_peak(&self) -> f32 {
+        f32::from_bits(self.status.peak.swap(0, Relaxed))
+    }
+
     pub fn failed(&self) -> bool {
         self.status.failed.load(Relaxed)
     }
@@ -89,6 +94,8 @@ fn pause_all(engine: &mut Engine) {
     for deck in &mut engine.decks {
         deck.pause();
     }
+    engine.transport_changed();
+    engine.master_peak = 0.;
     engine.peaks.fill(0.);
 }
 
@@ -207,7 +214,12 @@ fn mix(engine: &Mutex<Engine>, status: &Status, mut output: Option<Output>) {
             }
             deadline += period;
         }
-        engine.lock().unwrap().render(&mut block, rate);
+        {
+            let mut mixer = engine.lock().unwrap();
+            mixer.render(&mut block, rate);
+            // Nonnegative finite magnitudes sort in unsigned bit order.
+            status.peak.fetch_max(mixer.master_peak.to_bits(), Relaxed);
+        }
         if let Some(out) = &mut output {
             if out.queue.push_entire_slice(&block).is_err() {
                 status.failed.store(true, Relaxed);

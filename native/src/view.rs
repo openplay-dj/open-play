@@ -3,7 +3,9 @@ mod controls;
 mod decks;
 mod header;
 mod mixer;
+mod status;
 mod tempo;
+mod timing;
 
 use crate::{media::Track, studio::Studio};
 use controls::*;
@@ -17,6 +19,11 @@ struct Snapshot {
 }
 
 struct Channel {
+    grid: Option<Arc<crate::grid::Grid>>,
+    synced: bool,
+    loop_beats: u8,
+    region: Option<(f64, f64)>,
+    leader: bool,
     track: Option<Arc<Track>>,
     position: f64,
     fraction: f64,
@@ -103,46 +110,7 @@ fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
         13.,
         INK,
     );
-    if app.message.is_empty() {
-        text(
-            ui,
-            bar.left_center() + vec2(15., 0.),
-            Align2::LEFT_CENTER,
-            "Double-click a fader or EQ to reset",
-            12.,
-            SUB,
-        );
-    } else {
-        label(
-            ui,
-            r(x + 14., bar.top(), w / 2. - 198., 36.),
-            &app.message,
-            12.,
-            GOLD,
-        );
-        if button(
-            ui,
-            r(c.x - 182., bar.top() + 6., 22., 24.),
-            "dismiss",
-            "×",
-            SUB,
-            CTRL,
-        )
-        .on_hover_text(&app.message)
-        .clicked()
-        {
-            app.message.clear();
-        }
-    }
-    let active = s.decks.iter().filter(|d| d.playing).count();
-    text(
-        ui,
-        bar.right_center() - vec2(15., 0.),
-        Align2::RIGHT_CENTER,
-        format!("{active} playing"),
-        12.,
-        SUB,
-    );
+    status::bar_status(ui, app, bar, s);
     browser::browser(
         ui,
         app,
@@ -156,6 +124,11 @@ impl Studio {
             decks: std::array::from_fn(|i| {
                 let d = &e.decks[i];
                 Channel {
+                    grid: d.grid.clone(),
+                    synced: d.synced,
+                    loop_beats: d.loop_beats,
+                    region: d.loop_range(),
+                    leader: e.master_deck == Some(i),
                     track: d.track.clone(),
                     position: d.position,
                     fraction: d.fraction(),
@@ -215,6 +188,7 @@ impl Studio {
                     &s,
                 );
             });
+        timing::editor(ctx, self, &s);
         if s.decks.iter().any(|d| d.playing) {
             ctx.request_repaint_after(Duration::from_millis(16));
         } else if self.busy() {

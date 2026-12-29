@@ -6,6 +6,8 @@ use crate::{
 use eframe::egui::*;
 use std::path::PathBuf;
 
+mod crates;
+
 fn picker() -> rfd::FileDialog {
     rfd::FileDialog::new().add_filter(
         "Music",
@@ -16,8 +18,9 @@ fn picker() -> rfd::FileDialog {
 enum Action {
     Load(usize, usize),
     Relink(usize),
+    Toggle(usize),
 }
-fn row(ui: &mut Ui, rect: Rect, app: &Studio, i: usize) -> Option<Action> {
+fn row(ui: &mut Ui, rect: Rect, app: &Studio, i: usize, target: usize) -> Option<Action> {
     let t = &app.library.rows[i];
     let x = rect.left() + 14.;
     let y = rect.center().y;
@@ -55,16 +58,50 @@ fn row(ui: &mut Ui, rect: Rect, app: &Studio, i: usize) -> Option<Action> {
         wave::overview(ui.painter(), preview, &t.overview, None, None);
     }
     let end = rect.right();
-    let info = r(x + 206., y - 14., end - x - 565., 28.);
+    let info = r(x + 206., y - 14., end - x - 690., 28.);
     label(ui, info, &title(&t.path), 14., INK);
     ui.interact(info, ui.id().with(("file", i)), Sense::hover())
         .on_hover_text(t.path.display().to_string());
+    let bpm = t
+        .timing
+        .fixed
+        .or(t.bpm)
+        .map_or_else(|| "—".into(), |b| format!("{b:.2}"));
+    text(
+        ui,
+        pos2(end - 472., y),
+        Align2::LEFT_CENTER,
+        bpm,
+        13.,
+        if t.timing.fixed.is_some() { ON } else { INK },
+    );
     let len = if t.seconds > 0. {
         time(t.seconds)
     } else {
         "—".into()
     };
-    text(ui, pos2(end - 322., y), Align2::LEFT_CENTER, len, 13., SUB);
+    text(ui, pos2(end - 400., y), Align2::LEFT_CENTER, len, 13., SUB);
+    if let Some(c) = app.library.crates().get(target) {
+        let member = c.tracks.contains(&i);
+        let action = if member { "Remove" } else { "Add" };
+        if button(
+            ui,
+            r(end - 332., y - 12., 68., 24.),
+            ("membership", i),
+            action,
+            if member { SUB } else { ON },
+            CTRL,
+        )
+        .on_hover_text(if member {
+            format!("Remove from {} only", c.name)
+        } else {
+            format!("Add to {}", c.name)
+        })
+        .clicked()
+        {
+            return Some(Action::Toggle(i));
+        }
+    }
     if button(
         ui,
         r(end - 256., y - 12., 62., 24.),
@@ -102,30 +139,10 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     let y = area.top();
     let end = area.right();
     ui.painter().rect_filled(area, 0., DARK);
-    text(
-        ui,
-        pos2(x, y + 23.),
-        Align2::LEFT_CENTER,
-        "Library",
-        17.,
-        INK,
-    );
-    let status = if app.busy() {
-        format!("Preparing  ·  {}", app.library.rows.len())
-    } else {
-        format!("{} tracks", app.library.rows.len())
-    };
-    text(
-        ui,
-        pos2(x + 72., y + 23.),
-        Align2::LEFT_CENTER,
-        status,
-        13.,
-        SUB,
-    );
+    label(ui, r(x, y, 70., 46.), "Library", 17., INK);
     if button(
         ui,
-        r(x + 218., y + 9., 94., 28.),
+        r(x + 202., y + 9., 90., 28.),
         "import",
         "+ Import",
         INK,
@@ -136,6 +153,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     {
         app.import(files, false);
     }
+    let browse = crates::toolbar(ui, app, r(x + 302., y + 9., end - x - 574., 28.));
     ui.put(
         r(end - 264., y + 10., 248., 26.),
         TextEdit::singleline(&mut app.search)
@@ -147,7 +165,16 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     for (left, s) in [
         (x, "PREVIEW"),
         (x + 206., "TRACK"),
-        (end - 322., "LENGTH"),
+        (end - 472., "BPM"),
+        (end - 400., "LENGTH"),
+        (
+            end - 322.,
+            if app.library.crates().is_empty() {
+                ""
+            } else {
+                "CRATE"
+            },
+        ),
         (end - 96., "LOAD DECK"),
     ] {
         text(
@@ -163,17 +190,20 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     let mut rows = ui.new_child(UiBuilder::new().max_rect(list));
     rows.spacing_mut().item_spacing.y = 0.;
     let q = app.search.to_lowercase();
-    let filtered: Vec<_> = app
-        .library
-        .rows
-        .iter()
-        .enumerate()
-        .filter_map(|(i, t)| {
-            (q.is_empty() || title(&t.path).to_lowercase().contains(&q)).then_some(i)
-        })
-        .collect();
+    let filtered = browse.filtered(&app.library, &q);
+    let count = filtered.len();
+    let status = if app.busy() {
+        format!("Preparing  ·  {count}")
+    } else if count == 1 {
+        "1 track".into()
+    } else {
+        format!("{count} tracks")
+    };
+    label(ui, r(x + 72., y, 124., 46.), &status, 13., SUB);
     if filtered.is_empty() {
-        let msg = if q.is_empty() {
+        let msg = if q.is_empty() && browse.open {
+            "Choose All tracks, then Add to put a track in this crate."
+        } else if q.is_empty() {
             "Drop music here or choose Import. Files stay in their original location."
         } else {
             "No matching tracks"
@@ -187,13 +217,17 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
             for i in range {
                 let (rect, _) =
                     ui.allocate_exact_size(vec2(ui.available_width(), 34.), Sense::hover());
-                if let Some(a) = row(ui, rect, app, filtered[i]) {
+                if let Some(a) = row(ui, rect, app, filtered[i], browse.target) {
                     action = Some(a);
                 }
             }
         });
     match action {
         Some(Action::Load(i, d)) => app.request(i, d),
+        Some(Action::Toggle(i)) => match app.library.toggle_member(browse.target, i) {
+            Ok(()) => app.mark_dirty(),
+            Err(e) => app.message = e,
+        },
         Some(Action::Relink(i)) => {
             if let Some(path) = picker().pick_file() {
                 app.relink(i, path);

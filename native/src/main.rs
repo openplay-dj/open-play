@@ -3,6 +3,7 @@ mod audio;
 #[cfg(test)]
 mod checks;
 mod engine;
+mod grid;
 mod library;
 mod media;
 mod studio;

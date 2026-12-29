@@ -1,0 +1,129 @@
+use super::{Deck, Grid};
+
+#[derive(Copy, Clone)]
+pub(super) struct BeatLoop {
+    pub start: f64,
+    pub end: f64,
+    pub beats: f64,
+}
+
+impl BeatLoop {
+    // Wrap fractional overshoot as well as exact boundary hits.
+    pub fn wrap(self, frame: f64) -> f64 {
+        if frame >= self.end {
+            self.start + (frame - self.end).rem_euclid(self.end - self.start)
+        } else {
+            frame
+        }
+    }
+
+    pub fn align(self, grid: &Grid, beat: f64) -> f64 {
+        let first = grid.beat_at(self.start);
+        grid.frame_at(first + (beat - first).rem_euclid(self.beats))
+            .clamp(self.start, self.end.next_down())
+    }
+}
+
+impl Deck {
+    pub fn loop_range(&self) -> Option<(f64, f64)> {
+        self.region.map(|r| (r.start, r.end))
+    }
+
+    pub fn toggle_loop(&mut self) -> Result<(), String> {
+        if self.region.is_some() {
+            self.region = None;
+        } else {
+            self.region = Some(self.loop_at(self.loop_beats)?);
+        }
+        Ok(())
+    }
+
+    pub fn set_loop_beats(&mut self, beats: u8) -> Result<(), String> {
+        if !matches!(beats, 1 | 2 | 4 | 8 | 16 | 32) {
+            return Err("Choose a loop of 1, 2, 4, 8, 16 or 32 beats.".into());
+        }
+        if self.region.is_some() {
+            self.region = Some(self.loop_at(beats)?);
+        }
+        self.loop_beats = beats;
+        Ok(())
+    }
+
+    pub(super) fn refresh_loop(&mut self) {
+        if self.region.is_some() {
+            self.region = self.loop_at(self.loop_beats).ok();
+        }
+    }
+
+    fn loop_at(&self, beats: u8) -> Result<BeatLoop, &'static str> {
+        let grid = self.grid.as_ref().ok_or("Set a beatgrid before looping.")?;
+        if self.audition {
+            return Err("Release cue preview before looping.");
+        }
+        // On shrink keep the subdivision containing the playhead. Neither
+        // resize nor release should jump back to a previous phrase.
+        let beats = f64::from(beats);
+        let now = grid.beat_at(self.position);
+        let anchor = self.region.map_or_else(
+            || now.floor().max(grid.beat_at(0.)),
+            |r| grid.beat_at(r.start),
+        );
+        let first = anchor + ((now - anchor) / beats).floor() * beats;
+        let start = grid.frame_at(first).max(0.).min(self.position);
+        let end = grid.frame_at(grid.beat_at(start) + beats);
+        if end - start < 1. || end > self.frames() || end <= self.position {
+            return Err("Choose a shorter loop or move earlier in the track.");
+        }
+        Ok(BeatLoop { start, end, beats })
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn master_and_follower_loops_wrap_independently_and_exit_in_place() {
+    use super::{Engine, tests::track};
+    let mut e = Engine {
+        master: 1.,
+        ..Engine::default()
+    };
+    e.decks[0].load(track(8000, 120., |i| {
+        [
+            if i < 2000 {
+                0.25
+            } else if i < 4000 {
+                -0.25
+            } else {
+                1.
+            },
+            0.75,
+        ]
+    }));
+    e.decks[1].load(track(16000, 125., |_| [0., 0.75]));
+    for (i, d) in e.decks[..2].iter_mut().enumerate() {
+        d.gain = 1.;
+        d.set_loop_beats(i as u8 + 1).unwrap();
+        d.toggle_loop().unwrap();
+        d.toggle();
+    }
+    e.sync(1).unwrap();
+    let mut out = vec![[0.; 2]; 12_037];
+    e.render(&mut out, 8000);
+    assert_eq!(e.master_peak, 1.5);
+    assert!(out.iter().all(|&[l, r]| l.abs() <= 0.25 && r == 1.));
+    assert_eq!(out[4000], out[3999]);
+    assert_eq!(out[4008][0], 0.25);
+    assert_eq!(e.decks[0].position, 37.);
+    let d = &mut e.decks[1];
+    assert!(d.synced && (d.rate - 0.96).abs() < 1e-8);
+    assert!((d.position - 4037. * 1.92).abs() < 1e-6);
+    d.set_loop_beats(1).unwrap();
+    assert_eq!(d.loop_range(), Some((7680., 15360.)));
+    assert!(d.set_loop_beats(32).is_err());
+    let before = d.position;
+    d.toggle_loop().unwrap();
+    assert_eq!(d.position, before);
+    e.render(&mut out[..4000], 8000);
+    assert!((e.decks[1].position - before - 7680.).abs() < 1e-6);
+    e.decks[0].cue_down();
+    assert!(e.decks[0].loop_range().is_none());
+}

@@ -4,7 +4,7 @@ Start with the [release decision](docs/delivery/PUBLIC_BETA_PLAN.md) and [accept
 
 ## Rust rebuild · two and four decks together
 
-Use the [native milestone and verification notes](native/README.md) for the Rust port. Keep one interface and a shared four-channel engine. Compare each workflow to the existing app before replacing it. Next port grid-aware tempo and phase matching, then measure timing under four simultaneous loads. Retain the existing launchers and public installer until the native replacement passes listening, device, library recovery and distribution checks.
+Use the [native milestone and verification notes](native/README.md) for the Rust port. Keep one interface and a shared four-channel engine. Compare each workflow to the existing app before replacing it. Four decks now share grid-aware tempo and phase matching. Continue the performance controls, library preparation and stopped recovery work. Measure timing during replacement loads. Retain the existing launchers and public installer until the native replacement passes listening, device, library recovery and distribution checks.
 
 ## Historical record
 

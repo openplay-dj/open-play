@@ -15,6 +15,7 @@ pub fn lane(ui: &Ui, area: Rect, d: usize, state: &Channel, zoom: f64) {
             state.rate * (1. + state.bend),
             zoom,
         );
+        super::timing::ticks(p, draw, state, track, zoom);
     } else {
         p.hline(draw.x_range(), draw.center().y, (1., CTRL));
         p.vline(draw.center().x, draw.y_range(), (1., HOVER));
@@ -35,8 +36,17 @@ pub fn lane(ui: &Ui, area: Rect, d: usize, state: &Channel, zoom: f64) {
     );
 }
 
-fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, x: f32, y: f32) {
-    let cue = button(ui, r(x, y - 17., 54., 34.), "cue", "CUE", GOLD, CTRL)
+fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rect) {
+    let x = strip.left();
+    let y = strip.center().y;
+    let (cue_w, play_w, gap) = if strip.width() < 410. {
+        (38., 42., 3.)
+    } else {
+        (54., 63., 6.)
+    };
+    let play_x = x + cue_w + gap;
+    let stop_x = play_x + play_w + gap;
+    let cue = button(ui, r(x, y - 17., cue_w, 34.), "cue", "CUE", GOLD, CTRL)
         .on_hover_text("Set while paused · hold to audition · press Space to latch");
     if cue.is_pointer_button_down_on()
         && ui.input(|i| i.focused && i.pointer.primary_pressed())
@@ -47,7 +57,7 @@ fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, x: f32, y: f3
     }
     let play = button(
         ui,
-        r(x + 60., y - 17., 63., 34.),
+        r(play_x, y - 17., play_w, 34.),
         "play",
         if s.playing { "Pause" } else { "Play" },
         INK,
@@ -56,16 +66,9 @@ fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, x: f32, y: f3
     if play.clicked() {
         app.act(d, Deck::toggle);
     }
-    if button(
-        ui,
-        r(x + 129., y - 17., 38., 34.),
-        "start",
-        "Stop",
-        INK,
-        CTRL,
-    )
-    .on_hover_text("Stop and rewind")
-    .clicked()
+    if button(ui, r(stop_x, y - 17., 38., 34.), "start", "Stop", INK, CTRL)
+        .on_hover_text("Stop and rewind")
+        .clicked()
     {
         app.act(d, Deck::stop);
     }
@@ -97,7 +100,18 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
             .map(crate::studio::title)
             .unwrap_or_else(|| "Empty deck".into())
     };
-    label(ui, r(x + 25., y, w - 142., 30.), &name, 15., INK);
+    label(
+        ui,
+        r(
+            x + 25.,
+            y,
+            w - if s.track.is_some() { 274. } else { 30. },
+            30.,
+        ),
+        &name,
+        15.,
+        INK,
+    );
     let Some(t) = &s.track else {
         text(
             ui,
@@ -111,12 +125,13 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
     };
     text(
         ui,
-        pos2(body.right(), y + 15.),
+        pos2(body.right() - 183., y + 15.),
         Align2::RIGHT_CENTER,
         time(s.position / t.rate as f64),
-        16.,
+        13.,
         INK,
     );
+    super::timing::controls(ui, app, d, s, body);
     let preview = r(x, y + 32., w, (body.height() * 0.31).clamp(34., 68.));
     wave::overview(
         ui.painter(),
@@ -125,6 +140,20 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
         Some(s.fraction),
         Some(s.cue),
     );
+    if let Some((a, b)) = s.region {
+        let at = |n: f64| x + w * (n / t.samples.len() as f64) as f32;
+        let span = r(
+            at(a),
+            preview.top(),
+            (at(b) - at(a)).max(2.),
+            preview.height(),
+        );
+        ui.painter()
+            .rect_filled(span, 0., BLUE.gamma_multiply(0.38));
+        for edge in [span.left(), span.right()] {
+            ui.painter().vline(edge, span.y_range(), (1., ON));
+        }
+    }
     let seek = ui
         .interact(preview, ui.id().with("seek"), Sense::click_and_drag())
         .on_hover_cursor(CursorIcon::PointingHand);
@@ -135,7 +164,6 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
         }
     }
     let strip = Rect::from_min_max(preview.left_bottom() + vec2(0., 3.), body.right_bottom());
-    let center = strip.center().y;
-    transport(ui, app, d, s, x, center);
+    transport(ui, app, d, s, strip);
     super::tempo::controls(ui, app, d, s, strip);
 }

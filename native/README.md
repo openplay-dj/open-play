@@ -1,4 +1,4 @@
-# Open Play for Rust · first four-deck preview
+# Open Play for Rust · four-deck development preview
 
 This is a separate development app. Its two views share four transports, the mixer and a file-reference library. The existing Electron app remains available for the functions still being ported.
 
@@ -28,21 +28,29 @@ Only the explicit `--audio` launch flag requests stereo output. Start with low h
 4. Drag each EQ vertically. Double-click EQ, level, tempo or crossfader to reset. The mixer order in four-deck mode is C, A, B, D. A/C feed the left side and B/D the right. The center sends both sides at unity, so lower channel levels before layering tracks. The small meters are pre-crossfader. Output clamps at full scale.
 5. Pause C and D before switching to two decks. Both stay loaded. Reopening the app restores library rows and previews only. Deck state, cue points and assignments are session-only.
 
+## Timing, loops and preparation
+
+- Play a deck with a grid and choose **Sync** on another deck. **Armed** waits for Play. **Synced** matches tempo and beat phase. Click again to release at the current tempo. Moving a follower’s tempo fader also releases it. Sync refuses rates beyond ±16%. Choose **Master** on a playing track to change the reference. Pause all retains the group. The first member restarted leads.
+- Click BPM to shift the grid by 1 or 10 ms, move the nearest beat to the playhead, set a fixed tempo at the playhead or restore analysis. Edits affect all decks with that file. The library shows source BPM and the deck shows local playback BPM. Strong ticks group four estimated beats. Check musical downbeats by ear.
+- Click **Loop** to repeat 1–32 beats. Halve or double the length, or click again to exit in place. Seek, Stop, replacement and Cue clear the loop.
+- Name a **+ Crate**, select **All tracks**, then add tracks to the selected crate. Choose its name to open it. Removing members keeps library rows. Failed writes show **Retry save**.
+- The master meter holds the peak before the output ceiling. If **CLIP** appears, reduce levels. Hard clipping can distort even when samples stay within range.
+
 ## Storage and limits
 
-The fresh library at `~/Library/Application Support/Open Play Rust/library.json` contains file paths, durations and compact previews. Temporary mode skips that file. Use **Relink** to choose a moved original. A file must decode before its replacement path commits. Existing loaded PCM remains until another load or exit. Keep your own backups. The app neither modifies original music nor imports the existing Electron profile.
+The fresh library at `~/Library/Application Support/Open Play Rust/library.json` contains file paths, durations, crates, BPM, grid corrections and compact previews. Temporary mode skips that file. Use **Relink** to choose a moved original. A file must decode before its replacement path commits. Existing loaded PCM remains until another load or exit. Keep your own backups. The app neither modifies original music nor imports the existing Electron profile.
 
-One worker decodes one file at a time. Each deck can hold up to 256 MiB of stereo float PCM including overview data, roughly 12.7 minutes at 44.1 kHz. Budget up to 1 GiB for four loaded decks, another 256 MiB during replacement, and additional decoder, rendering and application overhead. Those are allocation limits, not measured resident memory. A missing source after a completed load does not remove those samples. A physical disconnect during a set still needs a live check.
+One worker decodes one file at a time. Each deck can hold up to 256 MiB of stereo float PCM including overview data, roughly 12.7 minutes at 44.1 kHz. Budget up to 1 GiB for four loaded decks, another 256 MiB during replacement, up to 5 MiB of waveform cache per track and additional decoder, rendering and application overhead. Those are allocation limits, not measured resident memory. A missing source after a completed load does not remove those samples. A physical disconnect during a set still needs a live check.
 
-The first version uses linear interpolation and simple three-band mixing. Automatic BPM/key analysis, beat grids, Sync, key lock, loops, pads, crates, FX, recording, migration and hardware controls remain in the port backlog. The next priority is accurate beat and phase matching on all four decks, including changing grids, without retiming the outgoing master.
+This preview uses linear interpolation and three-band mixing. Key lock, saved loops, pads, effects, recording, migration and hardware controls remain in the port backlog.
 
 ## Verification
 
-`cargo test --locked` exercises generated PCM, cue and mixer behavior, decoding, the library and output-buffer error handling. For an optional muted end-to-end check, choose four distinct files with non-silent passages. The test uses the platform path separator, a temporary library and offscreen egui input.
+`cargo test --locked` exercises generated PCM, cue and mixer behavior, decoding, the library and output-buffer error handling. For an optional muted end-to-end check, choose four rhythmic files within ±16% of the first tempo with detectable grids and non-silent passages. The test uses the platform path separator, a temporary library and offscreen egui input.
 
 ```sh
 OPEN_PLAY_TEST_TRACKS="/music/a.mp3:/music/b.mp3:/music/c.mp3:/music/d.mp3" \
   cargo test --locked local_four_deck_mix -- --ignored --nocapture
 ```
 
-Four local MP3s produced nonzero channel peaks and finite mixed samples. The offscreen check drove Play on all four decks, adjusted A, released a nudge, rejected hiding playing decks, paused all, returned through both layouts and reopened four saved previews. This does not measure device latency, long-session dropouts, native window behavior or what a listener hears.
+Four local MP3s near 128, 125, 127 and 125 BPM produced nonzero channel peaks and finite mixed samples. The offscreen check drove Play on all four decks, armed B, synced C and D, restarted the group, resized a loop, adjusted A, released a nudge, rejected hiding playing decks, paused all, returned through both layouts and retried a failed save and reopened four saved previews with the grid shift intact. Eight local estimates agreed with an earlier analyzer within 0.004 BPM. That comparison cannot establish the true beat or downbeat. This does not measure device latency, long-session dropouts, native window behavior or what a listener hears.

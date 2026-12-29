@@ -1,3 +1,4 @@
+pub mod timing;
 use crate::{
     audio::Audio,
     engine::Deck,
@@ -32,6 +33,8 @@ pub struct Studio {
     pub message: String,
     pub failed: std::collections::HashSet<usize>,
     pub zoom: f64,
+    pub editor: Option<(usize, f64)>,
+    pub save_error: Option<String>,
     queue: VecDeque<usize>,
     job: Option<Job>,
     dirty: bool,
@@ -59,6 +62,8 @@ impl Studio {
             message: String::new(),
             failed: Default::default(),
             zoom: 4.,
+            editor: None,
+            save_error: None,
             queue: VecDeque::new(),
             job: None,
             dirty: false,
@@ -72,6 +77,14 @@ impl Studio {
         }
         if n == 2 {
             self.pending[2..].fill(None);
+            if self.editor.is_some_and(|(d, _)| d >= 2) {
+                self.editor = None;
+            }
+            self.audio.edit(|e| {
+                e.unsync(2);
+                e.unsync(3);
+                e.transport_changed();
+            });
         }
         self.count = n;
         self.message.clear();
@@ -85,17 +98,22 @@ impl Studio {
             } else if self.library.rows[row].overview.is_empty() && !self.queue.contains(&row) {
                 self.queue.push_back(row);
             }
-            self.dirty = true;
+            self.mark_dirty();
         }
         self.save();
     }
 
-    fn save(&mut self) {
+    pub fn mark_dirty(&mut self) {
+        self.dirty = true;
+    }
+
+    pub fn save(&mut self) {
         if self.dirty {
             if let Err(e) = self.library.save() {
-                self.message = e;
+                self.save_error = Some(e);
             } else {
                 self.dirty = false;
+                self.save_error = None;
             }
         }
     }
@@ -165,7 +183,7 @@ impl Studio {
         }
         if let Some(i) = self.queue.pop_front() {
             self.begin(i, self.library.rows[i].path.clone(), false);
-        } else {
+        } else if self.save_error.is_none() {
             self.save();
         }
     }
@@ -183,8 +201,11 @@ impl Studio {
             &track.overview,
             track.samples.len() as f64 / track.rate as f64,
         );
+        let row = &mut self.library.rows[i];
+        row.bpm = track.grid.as_ref().map(|g| g.bpm);
+        let grid = row.timing.apply(&track);
         self.failed.remove(&i);
-        self.dirty = true;
+        self.mark_dirty();
         for d in 0..self.count {
             if self.pending[d] != Some(i) {
                 continue;
@@ -197,11 +218,17 @@ impl Studio {
                 }
                 let old = deck.track.take();
                 deck.load(Arc::clone(&track));
+                deck.grid = grid.clone();
+                engine.transport_changed();
                 Some(old)
             });
             // Release the old PCM outside the mixer lock.
             if retired.is_some() {
                 self.loaded[d] = Some(job.path.clone());
+                if self.editor.is_some_and(|(idx, _)| idx == d) {
+                    self.editor = None;
+                }
+                self.held[d] = false;
             } else {
                 self.message = "Deck started playing. Load cancelled.".into();
             }
@@ -211,20 +238,25 @@ impl Studio {
 
     pub fn act(&mut self, d: usize, action: fn(&mut Deck)) {
         self.pending[d] = None;
-        self.audio.edit(|e| action(&mut e.decks[d]));
+        self.audio.edit(|e| {
+            action(&mut e.decks[d]);
+            e.transport_changed();
+        });
     }
 
     pub fn stop_all(&mut self) {
         self.pending.fill(None);
         self.held.fill(false);
-        self.audio
-            .edit(|e| e.decks.iter_mut().for_each(Deck::pause));
+        self.audio.edit(|e| {
+            e.decks.iter_mut().for_each(Deck::pause);
+            e.transport_changed();
+        });
     }
 
     pub fn release_cues(&mut self) {
         for d in 0..4 {
             if std::mem::take(&mut self.held[d]) {
-                self.audio.edit(|e| e.decks[d].cue_up());
+                self.act(d, Deck::cue_up);
             }
         }
     }

@@ -11,6 +11,8 @@ use symphonia::core::{
 use symphonia::default::{get_codecs, get_probe};
 
 pub struct Track {
+    pub grid: Option<std::sync::Arc<crate::grid::Grid>>,
+    pub detail: crate::wave::Detail,
     pub samples: Vec<[f32; 2]>,
     pub rate: u32,
     /// Low, mid, high. Each value is the square root of stereo RMS, capped at 1.
@@ -87,6 +89,8 @@ fn read_track(file: File, hint: Hint) -> Result<Track, String> {
     }
     let overview = overview(&pcm.samples, rate);
     Ok(Track {
+        grid: crate::grid::analyze(&pcm.samples, rate).map(std::sync::Arc::new),
+        detail: crate::wave::Detail::new(&pcm.samples, rate),
         samples: pcm.samples,
         rate,
         overview,

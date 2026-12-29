@@ -4,6 +4,9 @@ use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, Write};
 use std::path::{self, Path, PathBuf};
 
+mod crates;
+pub use crates::Crate;
+
 const VERSION: u32 = 1;
 const BINS: usize = 240;
 
@@ -14,6 +17,10 @@ pub struct Row {
     #[serde(with = "preview")]
     pub overview: Vec<[f32; 3]>,
     pub seconds: f64,
+    #[serde(default)]
+    pub bpm: Option<f64>,
+    #[serde(default)]
+    pub timing: crate::studio::timing::Timing,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -21,6 +28,8 @@ pub struct Row {
 pub struct Library {
     version: u32,
     pub rows: Vec<Row>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    crates: Vec<Crate>,
     #[serde(skip)]
     file: Option<PathBuf>,
     #[serde(skip)]
@@ -32,6 +41,7 @@ impl Library {
         let mut library = Self {
             version: VERSION,
             rows: Vec::new(),
+            crates: Vec::new(),
             file: None,
             by_path: HashMap::new(),
         };
@@ -43,8 +53,13 @@ impl Library {
                     if library.version != VERSION {
                         return Err(format!("Unsupported library version {}", library.version));
                     }
+                    library.validate_crates()?;
                     for (index, row) in library.rows.iter().enumerate() {
-                        if !row.path.is_absolute() || !row.seconds.is_finite() || row.seconds < 0.0
+                        if !row.path.is_absolute()
+                            || !row.seconds.is_finite()
+                            || row.seconds < 0.0
+                            || !row.timing.valid()
+                            || row.bpm.is_some_and(|v| !(1.0..=999.).contains(&v))
                         {
                             return Err(format!("Invalid library row {}", index + 1));
                         }
@@ -69,6 +84,8 @@ impl Library {
                 path,
                 overview: Vec::new(),
                 seconds: 0.0,
+                bpm: None,
+                timing: Default::default(),
             });
             index
         })
@@ -184,6 +201,9 @@ mod tests {
         let first = library.add(old.clone());
         assert_eq!(library.add(old.clone()), first);
         assert_eq!(library.add(other.clone()), 1);
+        let set = library.create_crate("Warm up").unwrap();
+        library.toggle_member(set, first).unwrap();
+        library.rename_crate(set, "Opening").unwrap();
         library.set_preview(first, &[[1.0; 3]], 1.0);
         library.save().unwrap();
         assert!(library.relink(first, other).is_err());
@@ -200,6 +220,8 @@ mod tests {
         let mut reopened = Library::open(Some(file.clone())).unwrap();
         assert_eq!(reopened.add(moved), first);
         assert_eq!(reopened.add(old), 2);
+        assert_eq!(reopened.crates()[set].name, "Opening");
+        assert_eq!(reopened.crates()[set].tracks, [first]);
         let row = &reopened.rows[first];
         assert_eq!(row.seconds, 45.5);
         assert_eq!(row.overview.len(), BINS);

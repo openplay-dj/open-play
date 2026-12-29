@@ -65,14 +65,67 @@ fn local_four_deck_mix() {
         !ctx.tessellate(first.shapes, first.pixels_per_point)
             .is_empty()
     );
+    let bpms = app
+        .library
+        .rows
+        .iter()
+        .map(|r| r.bpm.unwrap())
+        .collect::<Vec<_>>();
+    println!("Source BPM {bpms:?}");
+    click(&mut app, &ctx, 101., 391.);
+    click(&mut app, &ctx, 1324., 265.);
+    app.audio.edit(|e| {
+        assert_eq!(e.master_deck, Some(0));
+        assert!(e.decks[1].synced && !e.decks[1].playing);
+        assert_eq!(e.decks[0].rate, 1.);
+    });
+    for (x, y) in [
+        (897., 391.),
+        (101., 579.),
+        (897., 579.),
+        (521., 455.),
+        (1324., 455.),
+    ] {
+        click(&mut app, &ctx, x, y);
+    }
+    assert_group(&app);
+    click(&mut app, &ctx, 1295., 23.);
     for (x, y) in [(101., 391.), (897., 391.), (101., 579.), (897., 579.)] {
         click(&mut app, &ctx, x, y);
     }
+    assert_group(&app);
+    for (x, y) in [(521., 455.), (1324., 455.)] {
+        click(&mut app, &ctx, x, y);
+    }
+    let original = app
+        .audio
+        .edit(|e| e.decks[1].grid.as_ref().unwrap().frame_at(1.));
+    app.change_grid(
+        1,
+        studio::timing::Timing {
+            shift: 0.01,
+            ..Default::default()
+        },
+    );
+    app.audio.edit(|e| {
+        let b = &e.decks[1];
+        assert!(
+            (b.grid.as_ref().unwrap().frame_at(1.)
+                - original
+                - 0.01 * b.track.as_ref().unwrap().rate as f64)
+                .abs()
+                < 1e-5
+        );
+        assert!(b.synced);
+    });
     app.audio.edit(|e| {
         let mut frames = [[0.; 2]; 2048];
         assert!(e.decks.iter().all(|d| d.playing));
         let start = e.decks.each_ref().map(|d| d.position);
+        e.master = 1.;
         e.render(&mut frames, 48000);
+        println!("Master before ceiling {}", e.master_peak);
+        e.master = 0.7;
         for (d, before) in e.decks.iter().zip(start) {
             assert!(d.position > before);
         }
@@ -89,12 +142,18 @@ fn local_four_deck_mix() {
             e.peaks
         );
     });
+    click(&mut app, &ctx, 215., 375.);
+    assert!(app.audio.edit(|e| e.decks[0].loop_range().is_some()));
+    click(&mut app, &ctx, 198., 401.);
+    assert_eq!(app.audio.edit(|e| e.decks[0].loop_beats), 2);
+    click(&mut app, &ctx, 215., 375.);
+    assert!(app.audio.edit(|e| e.decks[0].loop_range().is_none()));
     click(&mut app, &ctx, 397., 374.);
     pointer(&mut app, &ctx, 397., 401., true);
     app.audio.edit(|e| {
         assert!((e.decks[0].rate - 1.001).abs() < 1e-8);
         assert!(e.decks[0].bend > 0.);
-        assert_eq!(e.decks[2].rate, 1.);
+        assert!(!e.decks[2].synced);
     });
     pointer(&mut app, &ctx, 397., 401., false);
     assert_eq!(app.audio.edit(|e| e.decks[0].bend), 0.);
@@ -110,14 +169,40 @@ fn local_four_deck_mix() {
         app.audio
             .edit(|e| e.decks.iter().all(|d| d.track.is_some() && !d.playing))
     );
+    // Exercise a real save failure without changing permissions or the user's library.
+    let collision = state.with_added_extension(format!("{}.tmp", std::process::id()));
+    std::fs::File::create_new(&collision).unwrap();
+    app.mark_dirty();
+    app.tick();
+    assert!(app.save_error.is_some());
+    std::fs::remove_file(collision).unwrap();
+    frame(&mut app, &ctx, vec![]);
+    click(&mut app, &ctx, 458., 642.);
+    assert!(app.save_error.is_none());
     drop(app);
     let library = library::Library::open(Some(state.clone())).unwrap();
     std::fs::remove_file(state).unwrap();
     assert_eq!(library.rows.len(), 4);
+    assert_eq!(library.rows[1].timing.shift, 0.01);
     assert!(
         library
             .rows
             .iter()
             .all(|row| !row.overview.is_empty() && row.seconds > 0.)
     );
+}
+
+fn assert_group(app: &Studio) {
+    app.audio.edit(|e| {
+        assert_eq!(e.master_deck, Some(0));
+        let beats = e
+            .decks
+            .each_ref()
+            .map(|d| d.grid.as_ref().unwrap().beat_at(d.position));
+        let diff = beats.map(|b| b - beats[0] - (b - beats[0]).round());
+        println!("Follower phase residuals in beats {diff:?}");
+        assert_eq!(e.decks[0].rate, 1.);
+        assert!(e.decks[1..].iter().all(|d| d.synced && d.playing));
+        assert!(diff.iter().all(|x| x.abs() < 0.0001));
+    });
 }

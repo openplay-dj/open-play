@@ -1,6 +1,8 @@
 use crate::media::Track;
 use eframe::egui::{Color32, Mesh, Painter, Rect, Shape, Stroke, pos2};
-use std::f32::consts::TAU;
+
+mod cache;
+pub use cache::Detail;
 
 const BASS: Color32 = Color32::from_rgb(243, 68, 69);
 const MID: Color32 = Color32::from_rgb(255, 176, 68);
@@ -109,44 +111,8 @@ pub fn detail(p: &Painter, rect: Rect, track: &Track, position: f64, rate: f64, 
             let time = position + (i as f64 - count as f64 * 0.5) * step;
             (time.ceil() as usize).min(track.samples.len())
         };
-        let [bass, treble] = [200., 2500.].map(|hz| 1. - (-TAU * hz / track.rate as f32).exp());
-        let mut low = [0.; 2];
-        let mut upper = [0.; 2];
-        // Warm the same two poles used by media's overview to avoid a false leading edge.
-        let start = frame(0);
-        for sample in &track.samples[start.saturating_sub(track.rate as usize / 100)..start] {
-            for ch in 0..2 {
-                low[ch] += bass * (sample[ch] - low[ch]);
-                upper[ch] += treble * (sample[ch] - upper[ch]);
-            }
-        }
         columns(&p, rect, count, |i| {
-            let samples = &track.samples[frame(i)..frame(i + 1)];
-            if samples.is_empty() {
-                return (0., [0.; 3]);
-            }
-            let mut peak = 0.0_f32;
-            let mut energy = 0.;
-            let mut bands = [0.; 3];
-            for sample in samples {
-                for ch in 0..2 {
-                    let x = sample[ch].clamp(-1., 1.);
-                    peak = peak.max(x.abs());
-                    energy += x * x;
-                    low[ch] += bass * (x - low[ch]);
-                    upper[ch] += treble * (x - upper[ch]);
-                    bands[0] += low[ch] * low[ch];
-                    bands[1] += (upper[ch] - low[ch]).powi(2);
-                    bands[2] += (x - upper[ch]).powi(2);
-                }
-            }
-            if peak == 0. {
-                low = [0.; 2];
-                upper = [0.; 2];
-                return (0., [0.; 3]);
-            }
-            let rms = (energy / (2 * samples.len()) as f32).sqrt();
-            (0.65 * peak + 0.35 * rms.sqrt(), bands.map(f32::sqrt))
+            track.detail.column(&track.samples, frame(i), frame(i + 1))
         });
     }
     playhead(&p, rect, rect.center().x);

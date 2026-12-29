@@ -1,4 +1,13 @@
+mod loops;
 mod mixer;
+mod render;
+mod sync;
+#[cfg(test)]
+mod tests;
+
+use crate::grid::Grid;
+use loops::BeatLoop;
+use render::Fade;
 
 use crate::media::Track;
 use mixer::Mixer;
@@ -8,6 +17,8 @@ pub struct Engine {
     pub decks: [Deck; 4],
     pub crossfade: f32,
     pub master: f32,
+    pub master_peak: f32,
+    pub master_deck: Option<usize>,
     pub peaks: [f32; 4],
 }
 
@@ -17,6 +28,8 @@ impl Default for Engine {
             decks: Default::default(),
             crossfade: 0.,
             master: 0.7,
+            master_peak: 0.,
+            master_deck: None,
             peaks: [0.; 4],
         }
     }
@@ -30,73 +43,15 @@ fn level(value: f32) -> f32 {
     }
 }
 
-impl Engine {
-    pub fn render(&mut self, output: &mut [[f32; 2]], sample_rate: u32) {
-        output.fill([0.; 2]);
-        self.peaks.fill(0.);
-        if sample_rate == 0 || output.is_empty() {
-            return;
-        }
-        let poles =
-            [250., 4000.].map(|hz| 1. - (-std::f32::consts::TAU * hz / sample_rate as f32).exp());
-        let x = if self.crossfade.is_finite() {
-            self.crossfade.clamp(-1., 1.)
-        } else {
-            0.
-        };
-        // Open Play's default linear curve leaves both sides at unity in the center.
-        let sides = [(1. - x).min(1.), (1. + x).min(1.)];
-        for (index, deck) in self.decks.iter_mut().enumerate() {
-            if !deck.playing {
-                continue;
-            }
-            let Some(track) = &deck.track else {
-                deck.pause();
-                continue;
-            };
-            if track.rate == 0 || !deck.rate.is_finite() || deck.rate <= 0. {
-                deck.pause();
-                continue;
-            }
-            let step = deck.rate * (1. + deck.bend) * track.rate as f64 / sample_rate as f64;
-            let len = track.samples.len();
-            let bus = level(self.master) * sides[index % 2];
-            deck.mixer
-                .prepare(level(deck.gain), deck.eq, bus, sample_rate);
-            for frame in output.iter_mut() {
-                if !(0.0..len as f64).contains(&deck.position) {
-                    break;
-                }
-                let i = deck.position as usize;
-                let frac = (deck.position - i as f64) as f32;
-                let a = track.samples[i];
-                let b = track.samples[(i + 1).min(len - 1)];
-                let input = std::array::from_fn(|ch| {
-                    let sample = a[ch] + (b[ch] - a[ch]) * frac;
-                    if sample.is_finite() {
-                        sample.clamp(-16., 16.)
-                    } else {
-                        0.
-                    }
-                });
-                deck.mixer.mix(input, frame, poles, &mut self.peaks[index]);
-                deck.position += step;
-            }
-            if !(0.0..len as f64).contains(&deck.position) {
-                deck.position = len as f64;
-                deck.playing = false;
-                deck.bend = 0.;
-                deck.mixer = Mixer::default();
-            }
-        }
-        for sample in output.iter_mut().flatten() {
-            *sample = sample.clamp(-1., 1.);
-        }
-    }
-}
-
 pub struct Deck {
     pub track: Option<Arc<Track>>,
+    pub grid: Option<Arc<Grid>>,
+    pub synced: bool,
+    pub loop_beats: u8,
+    region: Option<BeatLoop>,
+    armed: bool,
+    stopped: bool,
+    fade: Option<Fade>,
     pub position: f64,
     pub playing: bool,
     pub rate: f64,
@@ -112,6 +67,13 @@ impl Default for Deck {
     fn default() -> Self {
         Self {
             track: None,
+            grid: None,
+            synced: false,
+            loop_beats: 4,
+            region: None,
+            armed: false,
+            stopped: true,
+            fade: None,
             position: 0.,
             playing: false,
             rate: 1.,
@@ -132,6 +94,7 @@ impl Deck {
 
     pub fn load(&mut self, track: Arc<Track>) {
         self.stop();
+        self.grid = track.grid.clone();
         self.track = Some(track);
         self.rate = 1.;
         self.cue = 0.;
@@ -149,18 +112,24 @@ impl Deck {
             if self.position >= self.frames() {
                 self.position = 0.;
             }
+            self.stopped = false;
             self.playing = true;
         }
     }
 
     pub fn pause(&mut self) {
         self.playing = false;
+        self.fade = None;
+        self.armed = self.synced;
         self.bend = 0.;
         self.audition = false;
         self.mixer = Mixer::default();
     }
 
     pub fn stop(&mut self) {
+        self.region = None;
+        self.stopped = true;
+        self.synced = false;
         self.pause();
         self.position = 0.;
     }
@@ -169,11 +138,13 @@ impl Deck {
         if !fraction.is_finite() {
             return;
         }
+        self.fade = None;
+        self.region = None;
         self.position = fraction.clamp(0., 1.) * self.frames();
         self.audition = false;
         self.mixer = Mixer::default();
         if self.position >= self.frames() {
-            self.playing = false;
+            self.pause();
         }
     }
 
@@ -181,6 +152,7 @@ impl Deck {
         if self.audition || self.frames() == 0. {
             return;
         }
+        self.region = None;
         if self.playing || self.position >= self.frames() {
             self.pause();
             self.position = self.cue;
@@ -188,6 +160,7 @@ impl Deck {
             self.cue = self.position;
         } else {
             self.audition = true;
+            self.stopped = false;
             self.playing = true;
         }
     }
@@ -205,69 +178,5 @@ impl Deck {
 
     pub fn fraction(&self) -> f64 {
         self.position / self.frames().max(1.)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn four_decks_cue_latch_and_end() {
-        let track = Arc::new(Track {
-            samples: vec![[0.25, 0.], [0.25, -0.25], [0.25, 0.], [0.25, 0.]],
-            rate: 24_000,
-            overview: vec![],
-        });
-        let mut engine = Engine {
-            crossfade: -1.,
-            master: 1.,
-            ..Engine::default()
-        };
-        for deck in &mut engine.decks {
-            deck.load(track.clone());
-            deck.gain = 1.;
-            deck.toggle();
-        }
-        engine.decks[2].gain = 0.5;
-        let mut output = [[0.; 2]; 2];
-        engine.render(&mut output, 48_000);
-        assert_eq!(output, [[0.375, 0.], [0.375, -0.1875]]);
-        assert_eq!(engine.peaks, [0.25, 0.25, 0.125, 0.25]);
-        for deck in &mut engine.decks {
-            deck.pause();
-            assert_eq!(deck.fraction(), 0.25);
-        }
-        engine.crossfade = 1.;
-        let d = &mut engine.decks[3];
-        d.seek(0.5);
-        d.cue_down();
-        d.cue_up();
-        assert_eq!(d.cue_fraction(), 0.5);
-        d.cue_down();
-        engine.render(&mut output, 48_000);
-        assert_eq!(output, [[0.25, 0.]; 2]);
-        let d = &mut engine.decks[3];
-        d.cue_up();
-        assert!(!d.playing);
-        assert_eq!(d.fraction(), 0.5);
-        d.cue_down();
-        d.toggle();
-        d.cue_up();
-        assert!(d.playing);
-        let mut tail = [[1.; 2]; 5];
-        engine.render(&mut tail, 48_000);
-        assert_eq!(tail[..4], [[0.25, 0.]; 4]);
-        assert_eq!(tail[4], [0.; 2]);
-        let d = &mut engine.decks[3];
-        assert!(!d.playing);
-        assert_eq!(d.fraction(), 1.);
-        d.cue_down();
-        d.cue_down();
-        assert!(d.playing);
-        d.load(track);
-        d.toggle();
-        d.cue_up();
-        assert!(d.playing);
     }
 }

@@ -2,7 +2,7 @@ use super::{Channel, controls::*};
 use crate::studio::Studio;
 use eframe::egui::*;
 
-pub fn controls(ui: &mut Ui, app: &Studio, d: usize, s: &Channel, strip: Rect) {
+pub fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rect) {
     let color = CHANNEL[d];
     let center = strip.center().y;
     let right = strip.right();
@@ -16,7 +16,7 @@ pub fn controls(ui: &mut Ui, app: &Studio, d: usize, s: &Channel, strip: Rect) {
         color,
     ) {
         app.audio
-            .edit(|e| e.decks[d].rate = 1. + (0.5 - tempo as f64) * 0.32);
+            .edit(|e| e.set_rate(d, 1. + (0.5 - tempo as f64) * 0.32));
     }
     let radius = ((strip.height() - 6.) / 2.)
         .min((strip.width() - 300.) / 2.)
@@ -50,10 +50,59 @@ pub fn controls(ui: &mut Ui, app: &Studio, d: usize, s: &Channel, strip: Rect) {
         );
     }
     let x = dial.x - radius - 80.;
-    if x - strip.left() > 254. {
+    let lx = strip.left() + if strip.width() < 410. { 128. } else { 176. };
+    let width = (x - lx - 4.).min(66.);
+    let mut command = None;
+    if button(
+        ui,
+        r(lx, center - 27., width, 25.),
+        "loop",
+        &format!("Loop {}", s.loop_beats),
+        INK,
+        if s.region.is_some() { BLUE } else { CTRL },
+    )
+    .on_hover_text("Toggle beat loop · exit in place")
+    .clicked()
+    {
+        command = Some(None);
+    }
+    let half = (width - 2.) * 0.5;
+    for (i, (title, n)) in [("½", s.loop_beats / 2), ("×2", s.loop_beats * 2)]
+        .into_iter()
+        .enumerate()
+    {
+        let enabled = (1..=32).contains(&n);
+        if button(
+            ui,
+            r(lx + i as f32 * (half + 2.), center + 2., half, 25.),
+            ("loop size", i),
+            title,
+            if enabled { INK } else { SUB },
+            CTRL,
+        )
+        .clicked()
+            && enabled
+        {
+            command = Some(Some(n));
+        }
+    }
+    if let Some(length) = command {
+        let result = app.audio.edit(|e| {
+            let deck = &mut e.decks[d];
+            if let Some(n) = length {
+                deck.set_loop_beats(n)?;
+            } else {
+                deck.toggle_loop()?;
+            }
+            e.transport_changed();
+            Ok::<(), String>(())
+        });
+        app.message = result.err().unwrap_or_default();
+    }
+    if x - strip.left() > 315. {
         text(
             ui,
-            pos2(strip.left() + 186., center - 10.),
+            pos2(strip.left() + 255., center - 10.),
             Align2::LEFT_CENTER,
             "REMAIN",
             10.,
@@ -62,7 +111,7 @@ pub fn controls(ui: &mut Ui, app: &Studio, d: usize, s: &Channel, strip: Rect) {
         if let Some(t) = &s.track {
             text(
                 ui,
-                pos2(strip.left() + 186., center + 8.),
+                pos2(strip.left() + 255., center + 8.),
                 Align2::LEFT_CENTER,
                 time((t.samples.len() as f64 - s.position) / t.rate as f64),
                 13.,
@@ -85,8 +134,7 @@ pub fn controls(ui: &mut Ui, app: &Studio, d: usize, s: &Channel, strip: Rect) {
         .clicked()
         {
             app.audio.edit(|e| {
-                let deck = &mut e.decks[d];
-                deck.rate = (deck.rate + sign * 0.001).clamp(0.84, 1.16);
+                e.set_rate(d, e.decks[d].rate + sign * 0.001);
             });
         }
         if button(

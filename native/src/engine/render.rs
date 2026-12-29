@@ -1,0 +1,219 @@
+use super::{Deck, Engine, level};
+
+pub(super) struct Fade {
+    position: f64,
+    rate: f64,
+    mix: f64,
+    held: Option<[f32; 2]>,
+}
+
+impl Fade {
+    pub(super) fn new(position: f64, rate: f64) -> Self {
+        Self {
+            position,
+            rate,
+            mix: 0.,
+            held: None,
+        }
+    }
+}
+
+fn read(samples: &[[f32; 2]], pos: f64) -> [f32; 2] {
+    let i = pos as usize;
+    let Some(a) = samples.get(i) else {
+        return [0.; 2];
+    };
+    let b = samples.get(i + 1).unwrap_or(a);
+    let frac = (pos - i as f64) as f32;
+    std::array::from_fn(|ch| {
+        let sample = a[ch] + (b[ch] - a[ch]) * frac;
+        if sample.is_finite() {
+            sample.clamp(-16., 16.)
+        } else {
+            0.
+        }
+    })
+}
+
+impl Engine {
+    pub fn render(&mut self, output: &mut [[f32; 2]], sample_rate: u32) {
+        output.fill([0.; 2]);
+        self.peaks.fill(0.);
+        self.master_peak = 0.;
+        if sample_rate == 0 || output.is_empty() {
+            return;
+        }
+        let poles =
+            [250., 4000.].map(|hz| 1. - (-std::f32::consts::TAU * hz / sample_rate as f32).exp());
+        let x = if self.crossfade.is_finite() {
+            self.crossfade.clamp(-1., 1.)
+        } else {
+            0.
+        };
+        // Open Play's default linear curve leaves both sides at unity in the center.
+        let sides = [(1. - x).min(1.), (1. + x).min(1.)];
+        let mut elapsed = [0.; 256];
+        self.transport_changed();
+        for chunk in output.chunks_mut(elapsed.len()) {
+            let count = self.beat_clock(&mut elapsed[..chunk.len()], sample_rate);
+            for (index, deck) in self.decks.iter_mut().enumerate() {
+                if !deck.playing {
+                    continue;
+                }
+                let bus = level(self.master) * sides[index % 2];
+                deck.mixer
+                    .prepare(level(deck.gain), deck.eq, bus, sample_rate);
+                deck.mix(
+                    chunk,
+                    &elapsed[..count],
+                    sample_rate,
+                    poles,
+                    &mut self.peaks[index],
+                );
+            }
+            self.transport_changed();
+        }
+        for sample in output.iter_mut().flatten() {
+            if sample.is_finite() {
+                self.master_peak = self.master_peak.max(sample.abs());
+                *sample = sample.clamp(-1., 1.);
+            } else {
+                *sample = 0.;
+            }
+        }
+    }
+
+    // Measure the master's beat progress once, before any deck advances. A/B/C/D
+    // rendering order and different source sample rates cannot shift this clock.
+    fn beat_clock(&self, elapsed: &mut [f64], sample_rate: u32) -> usize {
+        let Some(index) = self.master_deck else {
+            return 0;
+        };
+        if !self
+            .decks
+            .iter()
+            .any(|d| d.synced && d.playing && !d.audition)
+        {
+            return 0;
+        }
+        let master = &self.decks[index];
+        let (Some(grid), Some(track)) = (&master.grid, &master.track) else {
+            return 0;
+        };
+        let mut pos = master.position;
+        let step = master.rate * track.rate as f64 / sample_rate as f64;
+        let mut previous = grid.beat_at(pos);
+        let mut total = 0.;
+        for (i, beat) in elapsed.iter_mut().enumerate() {
+            if pos >= track.samples.len() as f64 {
+                return i;
+            }
+            // A momentary jog moves only the deck being nudged.
+            let end = pos + step;
+            let (next, wrapped) = match master.region {
+                Some(r) if end >= r.end => (grid.beat_at(r.wrap(end)), r.beats),
+                _ => (grid.beat_at(end), 0.),
+            };
+            total += next + wrapped - previous;
+            *beat = total;
+            pos += step * (1. + master.bend);
+            if let Some(region) = master.region {
+                pos = region.wrap(pos);
+            }
+            previous = if master.bend == 0. {
+                next
+            } else {
+                grid.beat_at(pos)
+            };
+        }
+        elapsed.len()
+    }
+}
+
+impl Deck {
+    fn mix(
+        &mut self,
+        output: &mut [[f32; 2]],
+        beats: &[f64],
+        sample_rate: u32,
+        poles: [f32; 2],
+        peak: &mut f32,
+    ) {
+        let Some(track) = &self.track else {
+            self.pause();
+            return;
+        };
+        if track.rate == 0 || !self.rate.is_finite() || self.rate <= 0. {
+            self.pause();
+            return;
+        }
+        let scale = track.rate as f64 / sample_rate as f64;
+        let bend = 1. + self.bend;
+        let len = track.samples.len() as f64;
+        let samples = match self.region {
+            Some(r) => &track.samples[..r.end.ceil() as usize],
+            None => &track.samples[..],
+        };
+        let mut follower = self
+            .grid
+            .as_ref()
+            .filter(|_| self.synced && !self.audition)
+            .map(|grid| (grid, grid.beat_at(self.position)));
+        for (i, frame) in output.iter_mut().enumerate() {
+            if !(0.0..len).contains(&self.position) {
+                break;
+            }
+            let mut input = read(samples, self.position);
+            if let Some(fade) = &mut self.fade {
+                let old = fade
+                    .held
+                    .unwrap_or_else(|| read(&track.samples, fade.position));
+                input = std::array::from_fn(|ch| old[ch] + (input[ch] - old[ch]) * fade.mix as f32);
+                fade.position += fade.rate * scale;
+                let hz = if fade.held.is_some() { 1000. } else { 200. };
+                fade.mix += hz / sample_rate as f64;
+                if fade.mix >= 1. {
+                    self.fade = None;
+                }
+            }
+            self.mixer.mix(input, frame, poles, peak);
+            let mut next =
+                self.position + self.rate * bend * track.rate as f64 / sample_rate as f64;
+            if let Some(region) = self.region {
+                next = region.wrap(next);
+            }
+            if let (Some((grid, start)), Some(elapsed)) = (&mut follower, beats.get(i)) {
+                let mut target = grid.frame_at(*start + elapsed * bend);
+                let mut distance = target - self.position;
+                if let Some(region) = self.region.filter(|r| target >= r.end) {
+                    // Carry fractional beat overshoot into the first grid segment.
+                    *start -= region.beats;
+                    target = grid.frame_at(*start + elapsed * bend).max(region.start);
+                    distance = (region.end - self.position) + (target - region.start);
+                }
+                let rate = distance / (scale * bend);
+                // Allow round-off when differencing absolute source frame numbers.
+                if (0.84 - 1e-6..=1.16 + 1e-6).contains(&rate) {
+                    self.rate = rate.clamp(0.84, 1.16);
+                    next = target;
+                } else {
+                    self.synced = false;
+                    follower = None;
+                }
+            }
+            if next < self.position && self.region.is_some() {
+                // One millisecond from the last rendered stereo frame. Do not
+                // play beyond OUT or consume any extra frames from the loop.
+                self.fade = Some(Fade {
+                    held: Some(input),
+                    ..Fade::new(0., 0.)
+                });
+            }
+            self.position = next;
+        }
+        if !(0.0..len).contains(&self.position) {
+            self.position = len;
+            self.pause();
+        }
+    }
+}
