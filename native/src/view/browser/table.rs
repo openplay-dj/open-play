@@ -20,9 +20,11 @@ pub(super) struct Results {
     order: Option<Arc<CrateOrder>>,
 }
 
+#[derive(Clone)]
 struct CrateOrder {
     ids: Arc<Vec<usize>>,
-    ranks: std::collections::HashMap<usize, usize>,
+    // Live smart crates follow append-only library indices, including for ties.
+    ranks: Option<std::collections::HashMap<usize, usize>>,
 }
 
 // The default view follows append-only library indices, even while a batch grows.
@@ -140,11 +142,20 @@ pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, browse: &crates::Bro
     let scope = browse.open.then_some(browse.target);
     let id = ui.id().with("library results");
     let stored = ui.data(|data| data.get_temp::<Results>(id));
+    let global_sort = id.with("all tracks sort");
+    let manual = scope
+        .and_then(|i| app.library.crates().get(i))
+        .is_some_and(|c| c.smart.is_none());
     let mut sort = if browse.list.is_some() {
         ui.data(|d| d.get_temp::<ListResults>(ui.id().with("setlist results")))
             .and_then(|prev| prev.query.sort)
+    } else if manual {
+        stored
+            .as_ref()
+            .filter(|last| last.query.scope == scope)
+            .and_then(|last| last.query.sort)
     } else {
-        stored.as_ref().and_then(|last| last.query.sort)
+        ui.data(|d| d.get_temp::<(Column, bool)>(global_sort))
     };
     let end = rect.right();
     let x = rect.left() + 14.;
@@ -226,6 +237,12 @@ pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, browse: &crates::Bro
         let font = if layout.tight { 10. } else { 11. };
         text(ui, pos2(left, y), Align2::LEFT_CENTER, caption, font, color);
     }
+    if !manual && browse.list.is_none() {
+        ui.data_mut(|d| match sort {
+            Some(sort) => d.insert_temp(global_sort, sort),
+            None => d.remove::<(Column, bool)>(global_sort),
+        });
+    }
     let query = Query {
         generation: app.generation,
         scope,
@@ -255,7 +272,7 @@ pub(super) fn search(ui: &mut Ui, query: &mut String, end: f32, y: f32) {
             .desired_width(205.),
     )
     .on_hover_text(
-        "Search title, artist, album, comment, key or filename. Add type:mp3 for an exact file extension.",
+        "Search track tags, library notes, key or filename. Add type:mp3 for an exact file extension.",
     );
     if !query.is_empty()
         && button(

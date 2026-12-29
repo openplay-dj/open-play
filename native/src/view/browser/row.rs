@@ -173,24 +173,39 @@ pub(super) fn row(
             return Some(Action::List(edit));
         }
     } else if let Some(c) = app.library.crates().get(browse.target) {
-        let member = c.tracks.contains(&i);
-        let action = if member { "Remove" } else { "Add" };
-        if button(
-            ui,
-            r(end - 332., y - 12., 68., 24.),
-            ("membership", i),
-            action,
-            if member { SUB } else { ON },
-            CTRL,
-        )
-        .on_hover_text(if member {
-            format!("Remove from {} only", c.name)
+        let member = c.contains_track(i, &app.library.rows[i]);
+        if c.smart.is_some() {
+            let rect = r(end - 332., y - 12., 68., 24.);
+            let status = if member { "In crate" } else { "Outside" };
+            text(
+                ui,
+                rect.center(),
+                Align2::CENTER_CENTER,
+                status,
+                11.,
+                if member { ON } else { SUB },
+            );
+            ui.interact(rect, ui.id().with(("smart status", i)), Sense::hover())
+                .on_hover_text(format!("{} · Change membership with Rules", c.name));
         } else {
-            format!("Add to {}", c.name)
-        })
-        .clicked()
-        {
-            return Some(Action::Toggle(i));
+            let action = if member { "Remove" } else { "Add" };
+            if button(
+                ui,
+                r(end - 332., y - 12., 68., 24.),
+                ("membership", i),
+                action,
+                if member { SUB } else { ON },
+                CTRL,
+            )
+            .on_hover_text(if member {
+                format!("Remove from {} only", c.name)
+            } else {
+                format!("Add to {}", c.name)
+            })
+            .clicked()
+            {
+                return Some(Action::Toggle(i));
+            }
         }
     }
     if button(

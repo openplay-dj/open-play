@@ -21,7 +21,7 @@ impl Studio {
 
     // Only the most recent change is retained. A skipped generation forces
     // a full query, including when a crate edit intervenes during an import.
-    pub(super) fn mark_row(&mut self, row: usize, batch: bool) {
+    pub(crate) fn mark_row(&mut self, row: usize, batch: bool) {
         if batch {
             self.mark_batch();
         } else {

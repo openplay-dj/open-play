@@ -10,6 +10,7 @@ mod columns;
 mod crates;
 mod row;
 mod setlist;
+pub mod smart;
 pub use columns::{Column, Columns};
 pub use crates::Crate;
 pub use setlist::{Play, Session};
@@ -20,6 +21,8 @@ const BINS: usize = 240;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Row {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<crate::loudness::Level>,
     #[serde(

@@ -20,7 +20,7 @@ pub(in crate::view::browser) fn menu(
         let mut found = false;
         ScrollArea::vertical().max_height(220.).show(ui, |ui| {
             for (i, c) in app.library.crates().iter().enumerate() {
-                if c.tracks.contains(&row) {
+                if c.contains_track(row, &app.library.rows[row]) {
                     found = true;
                     if ui.button(&c.name).clicked() {
                         picked = Some(Action::Open(i, row));

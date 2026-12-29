@@ -7,6 +7,10 @@ fn picker() -> rfd::FileDialog {
 
 fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) -> Result<(), String> {
     ui.set_width(245.);
+    if ui.button("New smart crate…").clicked() {
+        crates::smart::open(ui, None);
+        ui.close();
+    }
     if ui
         .add_enabled(!app.analyzing(), Button::new("Analyze…"))
         .on_disabled_hover_text("Wait for the current analysis to finish.")
@@ -159,6 +163,9 @@ fn confirm(ui: &Ui, app: &mut Studio, tracks: usize, crates: usize) -> Result<()
             data.remove::<table::ListResults>(ui.id().with("setlist results"));
             data.remove::<crates::Browse>(ui.id().with("crate browser"));
             data.remove::<table::Results>(ui.id().with("library results"));
+            data.remove::<(crate::library::Column, bool)>(
+                ui.id().with("library results").with("all tracks sort"),
+            );
         });
         DragAndDrop::clear_payload(ui.ctx());
     }

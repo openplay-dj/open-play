@@ -25,6 +25,8 @@ mod replacement;
 mod reverse;
 mod seek;
 mod setlist;
+mod smart;
+mod smart_mix;
 mod tempo_controls;
 use super::*;
 use egui::{Context, Event, Pos2, RawInput, Rect, pos2, vec2};

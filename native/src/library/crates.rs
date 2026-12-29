@@ -1,4 +1,5 @@
 mod hierarchy;
+mod rules;
 use super::{Deserialize, Library, Serialize};
 use std::collections::HashSet;
 
@@ -9,6 +10,8 @@ use std::collections::HashSet;
 pub struct Crate {
     pub name: String,
     pub tracks: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smart: Option<super::smart::Smart>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<usize>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -43,6 +46,13 @@ impl Library {
         let mut names = HashSet::new();
         for c in &self.crates {
             check_name(&c.name)?;
+            if let Some(smart) = &c.smart {
+                smart.validate()?;
+                if (smart.live && !c.tracks.is_empty()) || !c.tracks.windows(2).all(|p| p[0] < p[1])
+                {
+                    return Err(format!("Invalid smart membership in {}", c.name));
+                }
+            }
             if !names.insert(c.name.to_lowercase()) {
                 return Err(format!("Duplicate crate name {}", c.name));
             }
@@ -82,6 +92,7 @@ impl Library {
         self.crates.push(Crate {
             name,
             tracks: Vec::new(),
+            smart: None,
             parent: None,
             collapsed: false,
             direct_only: false,
@@ -122,16 +133,14 @@ impl Library {
         if rows.iter().any(|&row| row >= self.rows.len()) {
             return Err("Missing library track.".into());
         }
-        let target = self.crates.get_mut(index).ok_or("Missing crate.")?;
-        let mut seen: HashSet<_> = target.tracks.iter().copied().collect();
-        let before = target.tracks.len();
-        target
-            .tracks
-            .extend(rows.into_iter().filter(|&row| seen.insert(row)));
+        let tracks = self.manual_tracks(index)?;
+        let mut seen: HashSet<_> = tracks.iter().copied().collect();
+        let before = tracks.len();
+        tracks.extend(rows.into_iter().filter(|&row| seen.insert(row)));
         Ok(format!(
             "Added {} to {}",
-            target.tracks.len() - before,
-            target.name
+            tracks.len() - before,
+            self.crates[index].name
         ))
     }
 
@@ -153,7 +162,7 @@ impl Library {
     }
 
     pub fn move_crate_track(&mut self, index: usize, from: usize, to: usize) -> Result<(), String> {
-        let tracks = &mut self.crates.get_mut(index).ok_or("Missing crate")?.tracks;
+        let tracks = self.manual_tracks(index)?;
         if from >= tracks.len() || to >= tracks.len() || from.abs_diff(to) != 1 {
             return Err("Choose an adjacent track in this crate.".into());
         }
@@ -165,7 +174,7 @@ impl Library {
         if row >= self.rows.len() {
             return Err("Missing library row".into());
         }
-        let tracks = &mut self.crates.get_mut(index).ok_or("Missing crate")?.tracks;
+        let tracks = self.manual_tracks(index)?;
         if let Some(position) = tracks.iter().position(|&i| i == row) {
             tracks.remove(position);
         } else {

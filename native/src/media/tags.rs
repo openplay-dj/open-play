@@ -11,9 +11,27 @@ pub struct Tags {
     pub title: String,
     pub artist: String,
     pub album: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub genre: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub library_genre: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub composer: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub grouping: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub remixer: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub year: Option<u16>,
     // A library note survives reanalysis and does not override embedded tags.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub comment: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub rating_emoji: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub whitelabel: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rating: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -23,6 +41,13 @@ pub struct Tags {
 }
 
 impl Tags {
+    pub fn genre(&self) -> &str {
+        if self.library_genre.is_empty() {
+            &self.genre
+        } else {
+            &self.library_genre
+        }
+    }
     pub fn title(&self) -> &str {
         self.edits.as_ref().map_or(&self.title, |v| &v[0])
     }
@@ -41,6 +66,9 @@ impl Tags {
             edits: previous.edits.clone(),
             comment: previous.comment.clone(),
             rating: previous.rating,
+            library_genre: previous.library_genre.clone(),
+            rating_emoji: previous.rating_emoji.clone(),
+            whitelabel: previous.whitelabel.clone(),
             ..self.clone()
         }
     }
@@ -49,6 +77,19 @@ impl Tags {
     }
     pub fn valid_edits(&self) -> bool {
         Self::valid_field(&self.comment)
+            && [
+                &self.rating_emoji,
+                &self.whitelabel,
+                &self.library_genre,
+                &self.genre,
+                &self.composer,
+                &self.grouping,
+                &self.label,
+                &self.remixer,
+            ]
+            .into_iter()
+            .all(|v| Self::valid_field(v))
+            && self.year.is_none_or(|y| (1000..=9999).contains(&y))
             && self.rating.is_none_or(|stars| (1..=5).contains(&stars))
             && self
                 .edits
@@ -73,6 +114,27 @@ pub fn read(format: &mut dyn FormatReader, metadata: &mut ProbedMetadata) -> Tag
         }
         for tag in revision.tags() {
             let target = match tag.std_key {
+                Some(StandardTagKey::Genre) => &mut tags.genre,
+                Some(StandardTagKey::ContentGroup) => &mut tags.grouping,
+                Some(StandardTagKey::Label) => &mut tags.label,
+                Some(StandardTagKey::Remixer) => &mut tags.remixer,
+                Some(StandardTagKey::Composer) => &mut tags.composer,
+                Some(
+                    StandardTagKey::Date
+                    | StandardTagKey::ReleaseDate
+                    | StandardTagKey::OriginalDate,
+                ) => {
+                    if tags.year.is_none()
+                        && let Value::String(date) = &tag.value
+                    {
+                        tags.year = date
+                            .trim()
+                            .get(..4)
+                            .and_then(|v| v.parse().ok())
+                            .filter(|v| (1000..=9999).contains(v));
+                    }
+                    continue;
+                }
                 Some(StandardTagKey::TrackTitle) => &mut tags.title,
                 Some(StandardTagKey::Artist) => &mut tags.artist,
                 Some(StandardTagKey::AlbumArtist) => &mut album_artist,
@@ -111,6 +173,9 @@ mod tests {
             (b"INAM", "Test\ntrack"),
             (b"IART", "Música"),
             (b"IPRD", "Record"),
+            (b"IGNR", "Deep House"),
+            (b"IMUS", "M. Composer"),
+            (b"ICRD", "1997-12-03"),
         ] {
             info.extend(key);
             info.extend(((text.len() + 1) as u32).to_le_bytes());
@@ -142,5 +207,8 @@ mod tests {
         assert_eq!(tags.title, "Test track");
         assert_eq!(tags.artist, "Música");
         assert_eq!(tags.album, "Record");
+        assert_eq!(tags.genre, "Deep House");
+        assert_eq!(tags.composer, "M. Composer");
+        assert_eq!(tags.year, Some(1997));
     }
 }

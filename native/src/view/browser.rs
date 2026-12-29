@@ -64,7 +64,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     }
     let toolbar = import + 134.;
     let mut browse = crates::toolbar(ui, app, r(toolbar, y + 9., end - toolbar - 272., 28.));
-    if modal.is_none() && !details::dialog(ui, app) {
+    if modal.is_none() && !browse.editing_smart && !details::dialog(ui, app) {
         crates::dropped(ui, app, area, &browse);
     }
     table::search(ui, &mut app.search, end, y);
@@ -128,6 +128,14 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
             "No matching tracks"
         } else if let Some(list) = browse.list {
             list.empty()
+        } else if browse.open
+            && app
+                .library
+                .crates()
+                .get(browse.target)
+                .is_some_and(|c| c.smart.is_some())
+        {
+            "No tracks in this smart crate. Open Rules to review or refresh it."
         } else if browse.open {
             "Choose All tracks, then Add to put a track in this crate."
         } else {

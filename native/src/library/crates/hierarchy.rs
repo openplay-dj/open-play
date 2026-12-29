@@ -46,6 +46,13 @@ impl Crate {
 impl Library {
     pub fn crate_members(&self, index: usize) -> Option<Vec<usize>> {
         let c = self.crates.get(index)?;
+        if let Some(smart) = &c.smart {
+            return Some(if smart.live {
+                self.matching_tracks(smart)
+            } else {
+                c.tracks.clone()
+            });
+        }
         if c.direct_only || !self.crates.iter().any(|item| item.parent == Some(index)) {
             return Some(c.tracks.clone());
         }
@@ -53,6 +60,7 @@ impl Library {
         Some(
             Crate::ordered(&self.crates, Some(index), true)
                 .into_iter()
+                .filter(|&(i, _)| self.crates[i].smart.is_none())
                 .flat_map(|(i, _)| self.crates[i].tracks.iter().copied())
                 .filter(|&id| seen.insert(id))
                 .collect(),

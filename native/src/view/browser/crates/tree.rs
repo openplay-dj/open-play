@@ -69,11 +69,11 @@ pub(super) fn options(
         let name = c.parent.map_or("Top level", |i| crates[i].name.as_str());
         ui.add(Label::new(name).truncate()).on_hover_text(name);
     });
-    if crates.iter().any(|child| child.parent == Some(current)) {
+    if c.smart.is_none() && crates.iter().any(|child| child.parent == Some(current)) {
         let mut include = !c.direct_only;
         if ui
             .checkbox(&mut include, "Include subcrate tracks")
-            .on_hover_text("Show tracks from all descendants once, after this crate’s own tracks")
+            .on_hover_text("Include manual subcrates once. Smart crate results stay separate.")
             .changed()
         {
             *picked = Some(Choice::Include);
@@ -144,14 +144,22 @@ pub(super) fn list(
                     }
                 }
                 let prefix = if shortcut { "Favorite · " } else { "" };
-                let label = format!("{prefix}{} · {}", c.name, c.tracks.len());
+                let label = match &c.smart {
+                    Some(s) if s.live => format!("{prefix}{} · Live", c.name),
+                    Some(_) => format!("{prefix}{} · Frozen · {}", c.name, c.tracks.len()),
+                    None => format!("{prefix}{} · {}", c.name, c.tracks.len()),
+                };
                 let row = ui.add_sized(
                     [ui.available_width(), 24.],
                     Button::selectable(current == i, &label).truncate(),
                 );
                 color::tag(ui, &row, c.color);
                 if row
-                    .on_hover_text(format!("{label} direct tracks"))
+                    .on_hover_text(if c.smart.is_some() {
+                        format!("Smart crate · {label}")
+                    } else {
+                        format!("{label} direct tracks")
+                    })
                     .clicked()
                 {
                     choice = Some(Choice::Select(i));

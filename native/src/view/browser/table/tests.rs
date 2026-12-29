@@ -1,3 +1,4 @@
+mod smart;
 use super::*;
 use crate::checks::recovery::{fixture_wav, settle};
 use std::time::Instant;

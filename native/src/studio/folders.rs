@@ -148,6 +148,16 @@ impl Studio {
     }
 
     pub fn import_drop(&mut self, paths: Vec<PathBuf>, dest: Destination) {
+        if let Destination::Existing(i) = dest
+            && self
+                .library
+                .crates()
+                .get(i)
+                .is_some_and(|c| c.smart.is_some())
+        {
+            self.message = "Smart crates use rules. Import into All tracks first.".into();
+            return;
+        }
         self.folders
             .requests
             .push_back((paths, dest, self.preparation_epoch));

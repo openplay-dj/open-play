@@ -1,6 +1,15 @@
 use super::*;
 
 impl Query {
+    fn live_rules<'a>(&self, library: &'a Library) -> Option<&'a crate::library::smart::Smart> {
+        library
+            .crates()
+            .get(self.scope?)?
+            .smart
+            .as_ref()
+            .filter(|s| s.live)
+    }
+
     pub(super) fn resolve(
         self,
         library: &Library,
@@ -32,11 +41,12 @@ impl Query {
             self.scope
                 .and_then(|i| library.crate_members(i))
                 .map(|ids| {
-                    let ranks = ids
-                        .iter()
-                        .enumerate()
-                        .map(|(rank, &id)| (id, rank))
-                        .collect();
+                    let ranks = self.live_rules(library).is_none().then(|| {
+                        ids.iter()
+                            .enumerate()
+                            .map(|(rank, &id)| (id, rank))
+                            .collect()
+                    });
                     Arc::new(CrateOrder {
                         ids: ids.into(),
                         ranks,
@@ -79,22 +89,51 @@ impl Query {
     }
 }
 
+impl CrateOrder {
+    fn update_live(order: &mut Arc<Self>, id: usize, included: bool) {
+        // Keep the unfiltered order current even for tracks hidden by search.
+        match (order.ids.binary_search(&id), included) {
+            (Ok(pos), false) => {
+                Arc::make_mut(&mut Arc::make_mut(order).ids).remove(pos);
+            }
+            (Err(pos), true) => {
+                Arc::make_mut(&mut Arc::make_mut(order).ids).insert(pos, id);
+            }
+            _ => {}
+        }
+    }
+}
+
 impl Results {
     fn update_one(&mut self, library: &Library, id: usize) {
         let Rows::Ordered(indices) = &mut self.rows else {
             self.rows = Rows::All(library.rows.len());
             return;
         };
-        let ranks = self.order.as_ref().map(|order| &order.ranks);
+        let row = &library.rows[id];
+        let query = &self.query;
+        let included = if let Some(rules) = query.live_rules(library)
+            && let Some(order) = &mut self.order
+        {
+            let included = rules.matches(row);
+            CrateOrder::update_live(order, id, included);
+            if query.search.is_empty() && query.sort.is_none() {
+                *indices = order.ids.clone();
+                return;
+            }
+            included
+        } else {
+            true
+        };
+        let ranks = self.order.as_ref().and_then(|order| order.ranks.as_ref());
         if ranks.is_some_and(|r| !r.contains_key(&id)) {
             return;
         }
         let rank = |i: usize| ranks.map_or(i, |r| r[&i]);
-        let row = &library.rows[id];
-        let query = &self.query;
         let old = indices.iter().position(|&i| i == id);
-        if !query.search.is_empty()
-            && !matches(row, &query.search.split_whitespace().collect::<Vec<_>>())
+        if !included
+            || (!query.search.is_empty()
+                && !matches(row, &query.search.split_whitespace().collect::<Vec<_>>()))
         {
             if let Some(pos) = old {
                 Arc::make_mut(indices).remove(pos);
@@ -173,6 +212,13 @@ pub(super) fn matches(row: &Row, words: &[&str]) -> bool {
         row.tags.artist(),
         row.tags.album(),
         &row.tags.comment,
+        row.tags.genre(),
+        &row.tags.composer,
+        &row.tags.grouping,
+        &row.tags.remixer,
+        &row.tags.label,
+        &row.tags.rating_emoji,
+        &row.tags.whitelabel,
         row.key.as_deref().unwrap_or_default(),
     ];
     words.iter().all(|&word| match word.strip_prefix("type:") {

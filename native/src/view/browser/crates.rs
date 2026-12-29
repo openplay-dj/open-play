@@ -3,7 +3,10 @@ use super::*;
 mod chooser;
 mod color;
 pub(super) mod containing;
+mod manual;
 mod order;
+use manual::Draft;
+pub(super) mod smart;
 mod tree;
 
 #[derive(Default, Clone)]
@@ -14,83 +17,10 @@ pub(super) struct Browse {
     draft: Option<Draft>,
     find: String,
     pub reveal: Option<usize>,
-}
-
-#[derive(Clone)]
-struct Draft {
-    name: String,
-    rename: bool,
-    focus: bool,
-    error: String,
+    pub editing_smart: bool,
 }
 
 impl Browse {
-    fn edit(&mut self, ui: &mut Ui, app: &mut Studio, area: Rect) {
-        let Some(draft) = &mut self.draft else { return };
-        let x = area.left();
-        let y = area.top();
-        let end = area.right();
-        let field = ui.put(
-            r(x, y, area.width() - 158., 28.),
-            TextEdit::singleline(&mut draft.name)
-                .id_salt("crate name")
-                .hint_text("Crate name")
-                .char_limit(64),
-        );
-        if draft.focus {
-            field.request_focus();
-            draft.focus = false;
-        }
-        let submit = button(
-            ui,
-            r(end - 150., y, 72., 28.),
-            "save crate",
-            if draft.rename { "Save" } else { "Create" },
-            INK,
-            BLUE,
-        )
-        .clicked()
-            || (field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)));
-        let cancel = button(
-            ui,
-            r(end - 72., y, 72., 28.),
-            "cancel crate",
-            "Cancel",
-            INK,
-            CTRL,
-        )
-        .clicked()
-            || ui.input(|i| i.key_pressed(Key::Escape));
-        if submit || cancel {
-            if app.message == draft.error {
-                app.message.clear();
-            }
-            if !cancel {
-                let result = if draft.rename {
-                    app.library
-                        .rename_crate(self.target, &draft.name)
-                        .map(|()| self.target)
-                } else {
-                    app.library.create_crate(&draft.name)
-                };
-                match result {
-                    Ok(index) => {
-                        self.target = index;
-                        self.open = true;
-                        app.mark_dirty();
-                    }
-                    Err(message) => {
-                        draft.error = message.clone();
-                        app.message = message;
-                        draft.focus = true;
-                        return;
-                    }
-                }
-            }
-            self.draft = None;
-        }
-    }
-
     fn controls(&mut self, ui: &mut Ui, app: &mut Studio, area: Rect) {
         let x = area.left();
         let y = area.top();
@@ -114,7 +44,8 @@ impl Browse {
             self.open = false;
             self.list = None;
         }
-        let can_order = self.open && current.is_some_and(|c| c.tracks.len() > 1);
+        let can_order =
+            self.open && current.is_some_and(|c| c.smart.is_none() && c.tracks.len() > 1);
         let mut dropped = None;
         if let Some(c) = current {
             let rect = r(
@@ -131,15 +62,21 @@ impl Browse {
                     .fill(if self.open { BLUE } else { CTRL }),
             );
             color::tag(ui, &response, c.color);
-            dropped = drag::crate_target(ui, &response);
-            if response
-                .on_hover_text(format!(
+            let hint = if let Some(rules) = &c.smart {
+                let mode = if rules.live { "Live" } else { "Frozen" };
+                format!(
+                    "{mode} smart crate · {}. Choose Rules to edit membership.",
+                    c.name
+                )
+            } else {
+                dropped = drag::crate_target(ui, &response);
+                format!(
                     "Open {} · {} tracks. Drop a track title here to add it.",
                     c.name,
                     c.tracks.len()
-                ))
-                .clicked()
-            {
+                )
+            };
+            if response.on_hover_text(hint).clicked() {
                 self.open = true;
             }
             let menu = button(
@@ -218,16 +155,27 @@ impl Browse {
             CTRL,
         )
         .clicked();
-        let rename = current.is_some()
-            && button(
-                ui,
-                r(end - 64., y, 64., 28.),
-                "rename crate",
-                "Rename",
-                INK,
-                CTRL,
-            )
-            .clicked();
+        let manage = button(
+            ui,
+            r(end - 64., y, 64., 28.),
+            "manage crate",
+            match current {
+                None => "+ Smart",
+                Some(c) if c.smart.is_some() => "Rules",
+                _ => "Rename",
+            },
+            INK,
+            CTRL,
+        )
+        .clicked();
+        if manage {
+            match current {
+                None => return smart::open(ui, None),
+                Some(c) if c.smart.is_some() => return smart::open(ui, Some((self.target, c))),
+                _ => {}
+            }
+        }
+        let rename = manage;
         if add || rename {
             self.draft = Some(Draft {
                 name: current
@@ -266,6 +214,7 @@ pub(super) fn toolbar(ui: &mut Ui, app: &mut Studio, area: Rect) -> Browse {
     } else {
         state.controls(ui, app, area);
     }
+    state.editing_smart = smart::show(ui, app, &mut state);
     if state.open {
         state.list = None;
     }

@@ -3,6 +3,7 @@ use super::Row;
 impl Row {
     pub(super) fn new(path: std::path::PathBuf) -> Self {
         Self {
+            added: Some(chrono::Local::now().date_naive().to_string()),
             level: None,
             gain: Default::default(),
             path,
@@ -31,6 +32,7 @@ impl Row {
 
     pub(super) fn valid(&self) -> bool {
         self.path.is_absolute()
+            && self.added.as_deref().is_none_or(super::smart::valid_date)
             && self.gain.valid()
             && self
                 .level
