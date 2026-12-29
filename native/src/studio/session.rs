@@ -63,7 +63,7 @@ impl Studio {
         let positions = self.audio.edit(|engine| {
             engine.decks.each_ref().map(|deck| {
                 let track = deck.track.as_ref()?;
-                Some(deck.position / track.rate as f64)
+                Some(deck.checkpoint_position() / track.rate as f64)
             })
         });
         let mut saved = Session::default();

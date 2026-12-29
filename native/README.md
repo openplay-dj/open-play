@@ -69,6 +69,8 @@ Click a deck letter to open **Performance**. Turn **Key Lock** on to keep pitch 
 
 **Key Sync** chooses a compatible shift using detected keys. It considers other Key Sync decks first, then the first playing deck with a recognized key, then a paused deck. Turn it off to keep the current shift. Use Beat Sync separately for tempo and timing.
 
+In **Performance → Pitch Play**, Shift-press a pad to select its hot cue or set an empty one. Choose Down, Middle or Up. Hold a pad with the mouse, Space or Enter to play the selected cue at the displayed semitone offset. Release to return paused, or press Space during a mouse hold to keep playing. On an already playing deck the cue jump continues unless Slip is enabled. Slip keeps the original clock running and rejoins it on release. The shift remains until you change it or reset the key.
+
 The native mixer reads short overlapping stereo windows from the loaded track. Pitch changes leave the beat clock and overview positions on the original timeline. Check attacks, vocals and short loops by ear before relying on the preview in a set. Advanced pad modes, effects, recording, migration and hardware controls remain in the port backlog.
 
 ## Verification

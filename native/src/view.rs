@@ -6,6 +6,7 @@ mod mixer;
 mod performance;
 mod phase;
 mod pitch;
+pub(crate) mod pitch_play;
 mod quantize;
 pub(crate) mod roll;
 pub(crate) mod slip;
@@ -38,6 +39,7 @@ struct Channel {
     censoring: bool,
     rolling: bool,
     repeat: bool,
+    pitch_audition: bool,
     key_lock: bool,
     key_shift: i8,
     key_sync: bool,
@@ -195,6 +197,7 @@ impl Studio {
                     censoring: d.censoring(),
                     rolling: d.rolling(),
                     repeat: d.repeat,
+                    pitch_audition: d.pitch_audition(),
                     key_lock: d.key_lock,
                     key_shift: d.key_shift,
                     key_sync: d.key_sync,
@@ -233,6 +236,7 @@ impl Studio {
         }
         roll::release_stale(ctx, self);
         slip::release_stale(ctx, self);
+        pitch_play::release_stale(ctx, self);
         pitch::shortcuts(ctx, self);
         let s = self.snapshot();
         CentralPanel::default()
@@ -250,6 +254,7 @@ impl Studio {
         timing::editor(ctx, self, &s);
         performance::panel(ctx, self, &s);
         slip::release_stale(ctx, self);
+        pitch_play::release_stale(ctx, self);
         if s.decks.iter().any(|d| d.playing) {
             ctx.request_repaint_after(Duration::from_millis(16));
         } else if self.registering() {

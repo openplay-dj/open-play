@@ -21,12 +21,16 @@ impl Deck {
         if self.audition {
             return Err("Release Cue first.");
         }
+        self.apply_pitch(lock, shift);
+        Ok(())
+    }
+
+    pub(super) fn apply_pitch(&mut self, lock: bool, shift: i8) {
         let ratio = 2f64.powf(f64::from(shift) / 12.);
         self.key_lock = lock;
         self.key_shift = shift;
         self.key_sync = false;
         self.pitch_ratio = ratio;
-        Ok(())
     }
 }
 

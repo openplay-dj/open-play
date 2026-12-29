@@ -31,33 +31,12 @@ pub(super) fn panel(ctx: &Context, app: &mut Studio, s: &Snapshot) {
 }
 
 fn cue_and_key(ui: &mut Ui, app: &mut Studio, d: usize, s: &Snapshot) {
-    let cues = app
-        .timing_row(d)
-        .map(|i| app.library.rows[i].cues)
-        .unwrap_or_default();
     quantize::deck(ui, app, s, d);
-    ui.label("Hot cues");
-    Grid::new(("cues", d)).spacing(vec2(5., 5.)).show(ui, |ui| {
-        for (pad, cue) in cues.into_iter().enumerate() {
-            let name = char::from(b'A' + pad as u8);
-            let label = cue.map_or_else(
-                || format!("{name}   +"),
-                |at| format!("{name}\n{}", time(at)),
-            );
-            let color = if cue.is_some() { BLUE } else { CTRL };
-            if ui
-                .add_sized([74., 45.], Button::new(label).fill(color))
-                .clicked()
-            {
-                app.hotcue(d, pad, ui.input(|i| i.modifiers.shift));
-            }
-            if pad % 4 == 3 {
-                ui.end_row();
-            }
-        }
-    });
-    ui.small("Click to set or start here. Shift-click to clear.");
-    ui.small("Recalling an exact cue releases Sync on this deck.");
+    if pitch_play::mode(ui, app, d) {
+        pitch_play::pads(ui, app, d, &s.decks[d]);
+    } else {
+        hot_cues(ui, app, d);
+    }
     ui.separator();
     ui.label("Beat jump");
     ui.horizontal(|ui| {
@@ -85,6 +64,34 @@ fn cue_and_key(ui: &mut Ui, app: &mut Studio, d: usize, s: &Snapshot) {
             app.unload(d);
         }
     });
+}
+
+fn hot_cues(ui: &mut Ui, app: &mut Studio, d: usize) {
+    let cues = app
+        .timing_row(d)
+        .map(|i| app.library.rows[i].cues)
+        .unwrap_or_default();
+    Grid::new(("cues", d)).spacing(vec2(5., 5.)).show(ui, |ui| {
+        for (pad, cue) in cues.into_iter().enumerate() {
+            let name = char::from(b'A' + pad as u8);
+            let label = cue.map_or_else(
+                || format!("{name}   +"),
+                |at| format!("{name}\n{}", time(at)),
+            );
+            let color = if cue.is_some() { BLUE } else { CTRL };
+            if ui
+                .add_sized([74., 45.], Button::new(label).fill(color))
+                .clicked()
+            {
+                app.hotcue(d, pad, ui.input(|i| i.modifiers.shift));
+            }
+            if pad % 4 == 3 {
+                ui.end_row();
+            }
+        }
+    });
+    ui.small("Click to set or start here. Shift-click to clear.");
+    ui.small("Recalling an exact cue releases Sync on this deck.");
 }
 
 fn loops(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {

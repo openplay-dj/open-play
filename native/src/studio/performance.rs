@@ -76,14 +76,10 @@ impl Studio {
                 return;
             }
         };
+        self.advance_deck(d);
         self.session_unloaded(d);
         self.loaded[d] = None;
         self.pending[d] = None;
-        self.held[d] = false;
-        self.pads = None;
-        if self.editor.is_some_and(|(idx, _)| idx == d) {
-            self.editor = None;
-        }
         self.message.clear();
     }
 }

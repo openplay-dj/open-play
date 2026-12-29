@@ -4,6 +4,7 @@ mod loading;
 mod performance;
 mod persistence;
 mod pitch;
+mod pitch_play;
 pub mod session;
 mod tap;
 pub mod timing;
@@ -44,6 +45,8 @@ pub struct Studio {
     taps: [tap::TapTempo; 4],
     pub rolls: crate::view::roll::Holds,
     pub censor_hold: Option<crate::view::slip::Hold>,
+    pub pitch_play: crate::view::pitch_play::State,
+    pub pitch_cue: [usize; 4],
     pub pitch: [crate::view::tempo::PitchRange; 4],
     pub deck_epoch: [u64; 4],
     pub pending: [Option<usize>; 4],
@@ -112,6 +115,8 @@ impl Studio {
             rolls: Default::default(),
             censor_hold: None,
             pitch: Default::default(),
+            pitch_play: Default::default(),
+            pitch_cue: [0; 4],
             deck_epoch: [0; 4],
             pending: [None; 4],
             held: [false; 4],

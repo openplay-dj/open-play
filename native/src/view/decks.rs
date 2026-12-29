@@ -71,7 +71,13 @@ fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rect) 
         ui,
         r(play_x, y - 17., play_w, 34.),
         "play",
-        if s.playing { "Pause" } else { "Play" },
+        if s.pitch_audition {
+            "Latch"
+        } else if s.playing {
+            "Pause"
+        } else {
+            "Play"
+        },
         INK,
         if s.playing { BLUE } else { CTRL },
     );

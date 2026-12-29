@@ -1,4 +1,4 @@
-// Whole-deck Censor and Slip Reverse share an audible reverse read head.
+// Censor, Slip Reverse and Slip Pitch Play share one audible read head.
 // The deck clock remains authoritative for Sync, loops, position and recovery.
 use super::{Deck, LoopRegion, pitch};
 
@@ -6,6 +6,7 @@ use super::{Deck, LoopRegion, pitch};
 enum Kind {
     Censor,
     Reverse,
+    Pitch { reverse: bool },
 }
 
 struct Head {
@@ -24,6 +25,21 @@ pub(super) struct Overlay {
 }
 
 impl Overlay {
+    pub(super) fn start_pitch(&mut self, target: f64, reverse: bool) {
+        self.head = Some(Head {
+            reader: Default::default(),
+            kind: Kind::Pitch { reverse },
+            position: target,
+            region: None,
+            seam: None,
+        });
+    }
+    pub(super) fn end_pitch(&mut self) {
+        if matches!(self.head.as_ref().map(|h| h.kind), Some(Kind::Pitch { .. })) {
+            self.head = None;
+        }
+    }
+
     pub(super) fn sample(
         &mut self,
         dry: [f32; 2],
@@ -38,7 +54,17 @@ impl Overlay {
         if let Some(h) = &mut self.head {
             // No loop means no source before zero. Never wrap to the end of
             // the track, or resume the dry vocal while the button is held.
-            self.last = if let Some(r) = h.region {
+            self.last = if let Kind::Pitch { reverse: false } = h.kind {
+                let left = samples.len() as f64 - h.position;
+                if left > 0. {
+                    let edge = (left * ramp as f64 / step.max(1e-8)).min(1.) as f32;
+                    h.reader
+                        .sample(samples, h.position, 0., step, pitch)
+                        .map(|x| x * edge)
+                } else {
+                    [0.; 2]
+                }
+            } else if let Some(r) = h.region {
                 if h.position <= r.start {
                     h.position = r.wrap_back(h.position);
                     h.seam = Some((self.last, 0.));
@@ -66,7 +92,11 @@ impl Overlay {
             } else {
                 [0.; 2]
             };
-            h.position -= step;
+            h.position += if h.kind == (Kind::Pitch { reverse: false }) {
+                step
+            } else {
+                -step
+            };
             self.mix = (self.mix + ramp).min(1.);
         } else {
             self.mix = (self.mix - ramp).max(0.);
@@ -98,6 +128,9 @@ impl Deck {
     }
     pub fn set_slip(&mut self, enabled: bool) {
         self.slip = enabled;
+        if !enabled {
+            self.overlay.end_pitch();
+        }
         if !enabled && self.slip_loop() {
             self.end_roll();
         }

@@ -4,6 +4,7 @@ mod manual;
 mod mixer;
 mod performance;
 mod pitch;
+mod pitch_play;
 mod quantize;
 pub use quantize::Division;
 mod render;
@@ -91,6 +92,7 @@ pub struct Deck {
     pub eq: [f32; 3],
     cue: f64,
     audition: bool,
+    pitch_return: Option<f64>,
     mixer: Mixer,
 }
 
@@ -130,6 +132,7 @@ impl Default for Deck {
             eq: [0.; 3],
             cue: 0.,
             audition: false,
+            pitch_return: None,
             mixer: Mixer::default(),
         }
     }
@@ -158,11 +161,13 @@ impl Deck {
         if self.playing {
             if self.audition {
                 self.audition = false;
+                self.pitch_return = None;
             } else {
                 self.pause();
             }
         } else if self.frames() > 0. {
             self.audition = false;
+            self.pitch_return = None;
             self.rewind_for_play();
             self.stopped = false;
             self.playing = true;
@@ -178,6 +183,7 @@ impl Deck {
         self.armed = self.synced;
         self.bend = 0.;
         self.audition = false;
+        self.pitch_return = None;
         self.mixer = Mixer::default();
     }
 
@@ -201,6 +207,7 @@ impl Deck {
         self.region = None;
         self.position = fraction.clamp(0., 1.) * self.frames();
         self.audition = false;
+        self.pitch_return = None;
         self.mixer = Mixer::default();
         if !reverse::available(self.reverse, self.position, self.frames()) {
             self.pause();
@@ -231,11 +238,13 @@ impl Deck {
     }
 
     pub fn auditioning(&self) -> bool {
-        self.audition
+        self.audition && !self.pitch_audition()
     }
 
     pub fn cue_up(&mut self) {
-        if self.audition {
+        if self.pitch_audition() {
+            self.release_pitch();
+        } else if self.audition {
             self.pause();
             self.position = self.cue;
         }

@@ -8,6 +8,7 @@ mod interruption;
 mod library_mix;
 mod ownership;
 mod pitch_controls;
+mod pitch_play;
 mod preparation;
 mod quantize;
 mod recovery;

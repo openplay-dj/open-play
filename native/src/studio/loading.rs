@@ -68,6 +68,8 @@ impl Studio {
         self.audio.edit(|e| e.decks[d].end_roll());
         self.taps[d] = Default::default();
         self.pitch[d].reset_display();
+        self.pitch_cue[d] = 0;
+        self.pitch_play.reset(d);
         self.deck_epoch[d] = self.deck_epoch[d].wrapping_add(1);
         if self.editor.is_some_and(|(idx, _)| idx == d) {
             self.editor = None;
