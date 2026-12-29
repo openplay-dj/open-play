@@ -36,6 +36,8 @@ fn paused_scratch_shows_pre_ceiling_peak_then_clears() {
     let peak = f32::from_bits(app.audio.status.peak.load(Relaxed));
     assert!((peak - 0.75 * 10_f32.powf(6. / 20.)).abs() < 1e-5, "{peak}");
     app.audio.edit(|e| e.decks[3].stop());
+    let output = f32::from_bits(app.audio.status.output_peak.load(Relaxed));
+    assert!((output - 1.).abs() < 1e-5, "{output}");
     let ctx = Context::default();
     let mut draw = |now| {
         let out = ctx.run(
@@ -46,18 +48,34 @@ fn paused_scratch_shows_pre_ceiling_peak_then_clears() {
             },
             |ctx| app.draw(ctx),
         );
+        let mut clip = None;
         let labels: Vec<_> = out
             .shapes
             .into_iter()
             .filter_map(|s| match s.shape {
-                Shape::Text(t) => Some(t.galley.text().to_owned()),
+                Shape::Text(t) => {
+                    let text = t.galley.text();
+                    let rect = t.galley.rect.translate(t.pos.to_vec2());
+                    if text.starts_with("CLIP   ") {
+                        clip = Some(rect);
+                    } else if text.starts_with("LIMIT   ") {
+                        let top = clip.expect("clip warning above reduction");
+                        assert!(top.bottom() <= rect.top(), "{top:?} overlaps {rect:?}");
+                        assert!(top.union(rect).width() <= 148.);
+                    }
+                    Some(text.to_owned())
+                }
                 _ => None,
             })
             .collect();
         assert!(labels.iter().any(|s| s == "0 playing"));
-        labels.into_iter().find(|s| s.ends_with("dBFS")).unwrap()
+        labels
+            .into_iter()
+            .filter(|s| s.ends_with("dBFS") || s.starts_with("LIMIT   "))
+            .collect::<Vec<_>>()
     };
-    assert_eq!(draw(0.), "CLIP   +3.5 dBFS");
-    assert_eq!(draw(0.3), "CLIP   +3.5 dBFS");
-    assert_eq!(draw(0.7), "Master   −∞ dBFS");
+    let overload = ["CLIP   +3.5 dBFS", "LIMIT   3.5 dB"];
+    assert_eq!(draw(0.), overload);
+    assert_eq!(draw(0.3), overload);
+    assert_eq!(draw(0.7), ["Master   −∞ dBFS"]);
 }

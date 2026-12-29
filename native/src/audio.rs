@@ -17,6 +17,8 @@ const CAPACITY: usize = 16_384;
 #[derive(Default)]
 struct Status {
     peak: AtomicU32,
+    output_peak: AtomicU32,
+    reduction_db: AtomicU32,
     stopping: AtomicBool,
     failed: AtomicBool,
     underruns: AtomicUsize,
@@ -111,8 +113,11 @@ impl Audio {
         }
     }
 
-    pub fn take_peak(&self) -> f32 {
-        f32::from_bits(self.status.peak.swap(0, Relaxed))
+    // Drain all three block maxima inside the existing snapshot lock so a
+    // worker block cannot land between meters and split one overload.
+    pub fn take_meter(&self, _locked: &Engine) -> [f32; 3] {
+        let s = &self.status;
+        [&s.peak, &s.output_peak, &s.reduction_db].map(|v| f32::from_bits(v.swap(0, Relaxed)))
     }
 
     pub fn failed(&self) -> bool {
@@ -145,6 +150,7 @@ fn pause_all(engine: &mut Engine) {
     }
     engine.transport_changed();
     engine.master_peak = 0.;
+    engine.master_output.reset();
     engine.peaks.fill(0.);
 }
 
@@ -189,6 +195,12 @@ fn mix(engine: &Mutex<Engine>, status: &Status, mut output: Option<Output>) {
             }
             // Nonnegative finite magnitudes sort in unsigned bit order.
             status.peak.fetch_max(mixer.master_peak.to_bits(), Relaxed);
+            status
+                .output_peak
+                .fetch_max(mixer.master_output.output_peak.to_bits(), Relaxed);
+            status
+                .reduction_db
+                .fetch_max(mixer.master_output.reduction_db.to_bits(), Relaxed);
         }
         if let Some(out) = &mut output {
             if !out.push(&block, &headphones) {

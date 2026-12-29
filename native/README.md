@@ -48,7 +48,7 @@ Independent monitoring requires an explicit `--audio --cue-output` launch and a 
 
 ### Record a mix
 
-Open **REC** and choose a source before starting a take. **Master** is the default and follows the master output level. **Mix · pre-master** follows the EQ, filters, channel faders, mutes and crossfader while ignoring the master level. Both exclude headphone-only audio. To change the source, finish the current take first.
+Open **REC** and choose a source before starting a take. **Master** is the default and includes the master level, headroom and stereo limiter. **Mix · pre-master** follows the EQ, filters, channel faders, mutes and crossfader before those three stages. Both exclude headphone-only audio. To change the source, finish the current take first.
 
 Choose **Start recording**. Use **Rec gain** to set recording level independently of the speakers. Watch the peak meter and lower the gain if it shows **CLIP**. Double-click the slider to reset. For a clipped Master signal, lower the upstream level too. **Pause all** continues recording silence. **Stop recording** finishes the take. Open **Saved** to see its location. Muted preview can record with physical output off.
 
@@ -73,7 +73,8 @@ Right-click a saved pad and choose **Edit cue…** or **Edit loop…** to change
 
 **Match levels across tracks**
 
-Open **Master ▾** for separate volume and output level controls. The header fader adjusts volume. The output slider spans −12 to +12 dB. Cmd/Ctrl-click sets 0 dB and Option/Alt-click sets +3 dB. Both settings are saved. Restoring an older backup keeps any master value that the backup omits. Start low and watch for **CLIP**.
+Open **Master ▾** for separate volume and output level controls. The header fader adjusts volume. The output slider spans −12 to +12 dB. Cmd/Ctrl-click sets 0 dB and Option/Alt-click sets +3 dB. Enable **Reserve 3 dB** to leave extra room before limiting. It starts off. All three settings are saved. Restoring an older backup keeps any master value that the backup omits.
+The meter holds peaks for 600 ms. **CLIP** warns that the mix exceeds full scale before the reserve. **LIMIT** shows how much the limiter turned down both channels together. Hover to see the output peak. Lower Master or the loudest channel if warnings persist.
 
 Click a mixer letter and select **EQ boost**. **+6 dB** is the default. Choose **+12 dB** for more boost. A knob halfway above neutral goes from +3 to +6 dB. Neutral and cuts down to −24 dB stay where they are. This affects all four channels, including hidden C and D. The choice is saved. Watch the master meter when boosting.
 
@@ -158,7 +159,6 @@ New imports use the original Open Play bass attack detector with native timing a
 - Choose **Custom**, **A–Z** or **Newest** in the crate menu to order siblings under each parent. Favorites stay pinned. Newest uses the creation day, keeps manual order for ties and puts undated crates last. Switch back to Custom to use **Move up** and **Move down**. The browser remembers the choice and preserves track order.
 - To nest a crate, open the arrow menu and drag the crate onto its new parent. Drag it to **Drop here for top level** to move it back out. You can also choose **Parent…** and select the destination. Use **+** and **−** to expand or fold the list. Searching finds crates inside folded branches. **Include subcrate tracks** shows direct members first, then tracks from child crates in order, skipping duplicates. Turn it off to see direct members only. **Add**, **Remove** and **Order** edit direct membership. Moving a crate swaps it with a sibling. Removing it moves its children up a level.
 - Open the arrow beside the selected crate and check **Favorite** for a shortcut at the top. Uncheck to remove the shortcut. Both entries use the same tracks, saved order and color tag. Choose **A**, **B**, **C** or **D** to match a deck color, or **Custom…** and **Apply color** for your own. **Clear** removes the tag. Use the same menu to **Move up**, **Move down** or **Remove…**. Clear the crate search to see those actions. Reordering and removal wait for file registration so dropped files reach the right crate. Removal asks for confirmation, leaves the songs in All tracks and on disk, and keeps loaded decks playing. Removing the open crate turns Autoplay off.
-- The master meter holds the peak before the output ceiling for 600 ms, including after a paused scratch or track end. If **CLIP** appears, reduce levels. Hard clipping can distort even when samples stay within range.
 
 ### Smart crates
 

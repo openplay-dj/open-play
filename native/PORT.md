@@ -90,4 +90,8 @@ At 120 BPM with grid zero at frame zero, use a three-second track, a two-beat lo
 
 With 50% volume and −6 dB output, the original [AudioEngine](../prototype/engine.js#L1172) requested 0.25059362 linear gain ahead of its output kernel. The muted [Rust mixer](src/engine/curves.rs) reached the same ratio on both sides, kept channel cue and channel peak independent, then ramped to zero in 40 frames at 8 kHz. A [pre-master recording](src/checks/recording.rs) remains independent of the output fader. The header volume fader stays at 70% by default and the new trim defaults to 0 dB. Imported native backups retain omitted gain fields.
 
-The JavaScript output kernel also reserves 3 dB and links limiting across stereo. This comparison stops before that stage. Rust still has a hard output ceiling. Listening and a calibrated, same-device comparison remain open.
+## Stereo output comparison
+
+The [original limiter](../prototype/master-output-kernel.js) and [native limiter](src/engine/master_output.rs) apply one gain to both channels with a 50 ms release time constant. At 8 kHz with **Reserve 3 dB** enabled, an input of [2, −0.5] produces [1, −0.25] and 3.0206 dB of reduction. For the next 400 frames of [0.25, −0.25], the left sample rises from 0.125130 to 0.157862. The [loop check](src/engine/loops.rs) also covers a louder right channel. Earlier native clipping left the other side too loud.
+
+Rust preserves existing levels below threshold by default. The original 3 dB reserve is optional and ramps over 10 ms when changed. Silent blocks allow the gain to recover without reporting new reduction. The [meter](src/audio/meter_test.rs) holds the peak before reserve, stereo output peak before mono monitoring and gain reduction separately. [Recording](src/checks/recording.rs) checks the decoded Master and Mix WAVs plus separate headphone cue. These are sample peaks. Inter-sample peaks, listening and a matched same-device level comparison remain open.

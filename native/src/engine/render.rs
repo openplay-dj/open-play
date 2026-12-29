@@ -34,6 +34,7 @@ impl Engine {
         self.peaks.fill(0.);
         self.master_peak = 0.;
         if sample_rate == 0 || output.is_empty() {
+            self.master_output.clear_meters();
             return;
         }
         let poles =
@@ -85,14 +86,9 @@ impl Engine {
             self.advance_bends(size, sample_rate);
             self.transport_changed();
         }
-        for sample in output.iter_mut().flatten() {
-            if sample.is_finite() {
-                self.master_peak = self.master_peak.max(sample.abs());
-                *sample = sample.clamp(-1., 1.);
-            } else {
-                *sample = 0.;
-            }
-        }
+        self.master_peak =
+            self.master_output
+                .process(output, sample_rate, self.mixer.master_headroom);
         if !pre_master && let Some(tap) = &mut self.recording {
             tap.capture(output, sample_rate);
         }

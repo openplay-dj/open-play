@@ -13,8 +13,13 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, s: &Snapshot, area: Rect) 
         CTRL,
     )
     .on_hover_text(format!(
-        "Master volume {:.0}% · Output level {db:+.1} dB · Click to adjust",
-        s.master * 100.
+        "Master volume {:.0}% · Output level {db:+.1} dB{} · Click to adjust",
+        s.master * 100.,
+        if s.mixer.master_headroom {
+            " · 3 dB reserved"
+        } else {
+            ""
+        }
     ));
     let mut volume = s.master;
     let rail = r(
@@ -33,7 +38,7 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, s: &Snapshot, area: Rect) 
 }
 
 fn ui_settings(ui: &mut Ui, app: &mut Studio) {
-    let settings = app.library.mixer.settings;
+    let mut settings = app.library.mixer.settings;
     let mut db = settings.master_db;
     let mut percent = settings.master_volume * 100.;
     ui.strong("Master output");
@@ -61,6 +66,15 @@ fn ui_settings(ui: &mut Ui, app: &mut Studio) {
         None if slider.double_clicked() => 0.,
         None => db,
     };
+    if ui
+        .checkbox(&mut settings.master_headroom, "Reserve 3 dB")
+        .on_hover_text(
+            "Lower the master by 3 dB before limiting. Volume and output level stay unchanged.",
+        )
+        .changed()
+    {
+        app.mixer_settings(settings);
+    }
     ui.horizontal(|ui| {
         if ui.button("0 dB").clicked() {
             db = 0.;
@@ -71,7 +85,8 @@ fn ui_settings(ui: &mut Ui, app: &mut Studio) {
         if percent == 0. {
             ui.colored_label(GOLD, "Volume at zero");
         } else {
-            let total = db + 20. * (percent / 100.).log10();
+            let reserve = if settings.master_headroom { 3. } else { 0. };
+            let total = db - reserve + 20. * (percent / 100.).log10();
             ui.label(format!("Combined {total:+.1} dB"));
         }
     });
@@ -159,6 +174,14 @@ fn master_output_header_drag_and_shortcuts_save_final_values() {
         let snap = app.snapshot();
         assert_eq!((snap.master, snap.mixer.master_db), (volume, db));
     }
+    assert!(!app.snapshot().mixer.master_headroom);
+    let menu = input(&mut app, trigger, None, Modifiers::NONE);
+    let toggle = label(&menu, "Reserve 3 dB");
+    input(&mut app, toggle, None, Modifiers::NONE);
+    input(&mut app, toggle, Some(true), Modifiers::NONE);
+    let menu = input(&mut app, toggle, Some(false), Modifiers::NONE);
+    assert!(app.snapshot().mixer.master_headroom);
+    label(&menu, &format!("Combined {:+.1} dB", 20. * volume.log10()));
     let deadline = Instant::now() + Duration::from_secs(3);
     while app.saving() {
         app.tick();
@@ -169,5 +192,6 @@ fn master_output_header_drag_and_shortcuts_save_final_values() {
         .unwrap()
         .snapshot();
     assert_eq!((restored.master, restored.mixer.master_db), (volume, 3.));
+    assert!(restored.mixer.master_headroom);
     fs::remove_file(file).unwrap();
 }

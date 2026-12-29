@@ -219,9 +219,11 @@ fn master_and_follower_loops_wrap_independently_and_exit_in_place() {
     let mut out = vec![[0.; 2]; 12_037];
     e.render(&mut out, 8000);
     assert_eq!(e.master_peak, 1.5);
-    assert!(out.iter().all(|&[l, r]| l.abs() <= 0.25 && r == 1.));
+    // The summed right channel sets the linked gain for both sides.
+    let left = 0.25 / 1.5;
+    assert!(out.iter().all(|&[l, r]| l.abs() <= left && r == 1.));
     assert_eq!(out[4000], out[3999]);
-    assert_eq!(out[4008][0], 0.25);
+    assert_eq!(out[4008], [left, 1.]);
     assert_eq!(e.decks[0].position, 37.);
     let d = &mut e.decks[1];
     assert!(d.synced && (d.rate - 0.96).abs() < 1e-8);

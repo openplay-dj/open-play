@@ -34,6 +34,7 @@ struct Snapshot {
     cue_master: bool,
     cue_split: bool,
     master: f32,
+    meter: [f32; 3],
     mixer: crate::engine::MixerSettings,
 }
 
@@ -227,13 +228,13 @@ impl Studio {
             cue_master: e.cue_master,
             cue_split: e.cue_split,
             master: e.master,
+            meter: self.audio.take_meter(e),
             mixer: e.mixer,
         })
     }
     pub fn draw(&mut self, ctx: &Context) {
         self.draw_at(ctx, std::time::Instant::now());
     }
-
     pub(crate) fn draw_at(&mut self, ctx: &Context, input_at: std::time::Instant) {
         // Let this frame's Stop claim the old deck before installing a ready load.
         self.check_midi(ctx);

@@ -6,6 +6,7 @@ mod filter;
 mod jog;
 mod loops;
 mod manual;
+mod master_output;
 mod mixer;
 pub use curves::MixerSettings;
 mod monitor;
@@ -24,7 +25,6 @@ mod slip;
 mod sync;
 #[cfg(test)]
 mod tests;
-
 use crate::grid::Grid;
 use crate::media::Track;
 use fade::Fade;
@@ -44,6 +44,7 @@ pub struct Engine {
     pub cue_split: bool,
     monitor: monitor::Monitor,
     pub master: f32,
+    pub(crate) master_output: master_output::MasterOutput,
     pub master_peak: f32,
     pub bar_sync: bool,
     pub master_deck: Option<usize>,
@@ -65,6 +66,7 @@ impl Default for Engine {
             cue_split: false,
             monitor: Default::default(),
             master: 0.7,
+            master_output: Default::default(),
             master_peak: 0.,
             bar_sync: false,
             master_deck: None,

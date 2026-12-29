@@ -176,3 +176,55 @@ fn record_pre_master_preserves_mix_and_excludes_headphones_at_zero_output() {
     assert!((mix[1535][0] - 0.0625).abs() < 1e-6);
     assert!(mix[1792..].iter().all(|f| *f == [0.; 2]));
 }
+
+#[test]
+fn master_output_limits_stereo_recording_but_preserves_mix_and_cue() {
+    use crate::recording::Source;
+    let dir = std::env::temp_dir().join(format!("openplay-limit-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let takes = Takes(dir);
+    let input = [0.75, -0.1875];
+    let mix = [0.5625, -0.140625];
+    // Doubling the mix produces [1.125, -0.28125]. Independent clipping
+    // would leave the right side too loud, breaking the original 4:1 ratio.
+    let limited = [1., -0.25];
+    for (name, tap, expected) in [
+        ("one.wav", Source::Master, limited),
+        ("two.wav", Source::Mix, mix),
+    ] {
+        let path = takes.0.join(name);
+        let mut app = Studio::new(4, None, false).unwrap();
+        assert!(!app.audible && !app.cue_output);
+        app.audio.record_input.source = tap;
+        app.audio.start_recording_at(path.clone()).unwrap();
+        let program = source(vec![input; 1024]);
+        let (main, cue) = app.audio.edit(|e| {
+            e.master = 1.;
+            e.mixer.master_db = 6.0206;
+            e.cue_mix = 0.;
+            let deck = &mut e.decks[0];
+            deck.load(program);
+            deck.gain = 0.75;
+            deck.headphone = true;
+            deck.toggle();
+            let mut main = [[0.; 2]; 512];
+            let mut phones = main;
+            e.render_with_cue(&mut main, &mut phones, 48_000);
+            e.decks[0].pause();
+            (main, phones[511])
+        });
+        app.audio.stop_recording();
+        drop(app);
+        assert_eq!(cue, input);
+        assert!(main.iter().all(|frame| *frame == limited));
+        let take = media::decode(&path).unwrap();
+        let mut signal = take.samples.iter().skip_while(|s| **s == [0.; 2]);
+        for _ in main {
+            let frame = signal.next().expect("Missing recorded frame");
+            for (got, want) in frame.iter().zip(expected) {
+                assert!((got - want).abs() <= 2. / 8_388_608., "{tap:?} {frame:?}");
+            }
+        }
+        assert!(signal.all(|f| *f == [0.; 2]));
+    }
+}

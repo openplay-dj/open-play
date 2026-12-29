@@ -13,6 +13,7 @@ pub(super) fn level(value: f32) -> f32 {
 pub struct MixerSettings {
     pub master_volume: f32,
     pub master_db: f32,
+    pub master_headroom: bool,
     pub mono: bool,
     pub boost_12_db: bool,
     pub filters: bool,
@@ -29,6 +30,7 @@ impl Default for MixerSettings {
         Self {
             master_volume: 0.7,
             master_db: 0.,
+            master_headroom: false,
             mono: false,
             boost_12_db: false,
             filters: false,
