@@ -7,6 +7,7 @@ mod grid;
 mod key;
 mod library;
 mod media;
+mod recording;
 mod studio;
 mod view;
 mod wave;

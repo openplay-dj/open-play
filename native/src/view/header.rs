@@ -1,6 +1,12 @@
 use super::*;
 pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     let (x, y, end) = (rect.left() + 16., rect.top(), rect.right());
+    let compact = rect.width() < 1080.;
+    let mode_width = if compact { 57. } else { 67. };
+    let mode_x = x + if compact { 113. } else { 126. };
+    let zoom_x = x + if compact { 239. } else { 282. };
+    let phase_x = zoom_x + if compact { 101. } else { 111. };
+    let master_x = end - if compact { 276. } else { 303. };
     ui.painter().rect_filled(rect, 0., PANEL);
     for (i, h) in [8., 15., 21., 13., 6.].into_iter().enumerate() {
         ui.painter()
@@ -18,7 +24,12 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
         let active = app.count == n;
         if button(
             ui,
-            r(x + 126. + 70. * i as f32, y + 8., 67., 28.),
+            r(
+                mode_x + (mode_width + 3.) * i as f32,
+                y + 8.,
+                mode_width,
+                28.,
+            ),
             ("mode", n),
             if n == 2 { "2 decks" } else { "4 decks" },
             INK,
@@ -29,18 +40,18 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
             app.set_count(n);
         }
     }
-    if button(ui, r(x + 282., y + 8., 27., 28.), "out", "−", INK, CTRL).clicked() {
+    if button(ui, r(zoom_x, y + 8., 27., 28.), "out", "−", INK, CTRL).clicked() {
         app.zoom = (app.zoom * 2.).min(16.);
     }
     text(
         ui,
-        pos2(x + 330., y + 22.),
+        pos2(zoom_x + 48., y + 22.),
         Align2::CENTER_CENTER,
         format!("{}s", app.zoom),
         13.,
         SUB,
     );
-    if button(ui, r(x + 350., y + 8., 27., 28.), "in", "+", INK, CTRL).clicked() {
+    if button(ui, r(zoom_x + 68., y + 8., 27., 28.), "in", "+", INK, CTRL).clicked() {
         app.zoom = (app.zoom / 2.).max(1.);
     }
     if app.loaded.iter().all(Option::is_none)
@@ -48,7 +59,7 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
         && app.has_session()
         && button(
             ui,
-            r(x + 393., y + 8., 124., 28.),
+            r(phase_x, y + 8., 124., 28.),
             "restore",
             "Restore decks",
             ON,
@@ -62,7 +73,7 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     if app.loaded.iter().any(Option::is_some)
         && button(
             ui,
-            r(x + 393., y + 8., 92., 28.),
+            r(phase_x, y + 8., 92., 28.),
             "phase",
             "Grid phase",
             INK,
@@ -74,8 +85,9 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
         app.phase = !app.phase;
     }
     if app.loaded.iter().any(Option::is_some) {
-        quantize::global(ui, app, s, r(x + 490., y + 8., 30., 28.));
+        quantize::global(ui, app, s, r(phase_x + 97., y + 8., 30., 28.));
     }
+    record::controls(ui, app, s, r(phase_x + 134., y + 8., 90., 28.));
     let state = if app.audio.failed() {
         "Output lost"
     } else if !app.audible {
@@ -87,7 +99,7 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     };
     text(
         ui,
-        pos2(end - 337., y + 22.),
+        pos2(master_x - if compact { 12. } else { 34. }, y + 22.),
         Align2::RIGHT_CENTER,
         state,
         13.,
@@ -95,7 +107,7 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     );
     text(
         ui,
-        pos2(end - 303., y + 22.),
+        pos2(master_x, y + 22.),
         Align2::LEFT_CENTER,
         "Master",
         13.,
@@ -104,7 +116,7 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     let mut master = s.master;
     if fader(
         ui,
-        r(end - 250., y + 8., 122., 28.),
+        r(master_x + 53., y + 8., end - master_x - 181., 28.),
         "Master",
         &mut master,
         0.7,

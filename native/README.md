@@ -28,6 +28,12 @@ Select the headphone **Cue** button in a mixer channel to monitor it after trim 
 
 Independent monitoring requires an explicit `--audio --cue-output` launch and a four-channel floating-point output configuration at the device’s current sample rate. It uses master 1–2 and headphones 3–4. Check the device’s channel assignments and start with hardware levels down. A stereo-only device cannot use that configuration. The app never folds headphone audio into master. Without `--audio`, both outputs stay silent.
 
+### Record a mix
+
+Open **REC** in the header and choose **Start recording**. The timer shows the captured duration. **Pause all** pauses playback and continues recording silence. Use **Stop recording** to finish, then open **Saved** to see the file path. Each take goes to a new stereo 24-bit WAV in `~/Music/Open Play/Recordings`. The recording includes Master level changes and excludes headphone-only audio. Muted preview can record with the physical outputs off.
+
+At 48 kHz a minute takes about 17 MB. The writer stops at the WAV size limit (roughly four hours at that rate). If output drops or the disk falls behind, **Check file** shows the interruption and the location of any finalized audio. The writer refreshes the WAV header every second. This can leave an interrupted file readable up to a checkpoint. An abrupt shutdown can still lose audio.
+
 ## Mix
 
 1. Drop music into the window or use **Import**. Drag its title onto a paused deck or select A, B, C or D on a row. A successful load starts paused. Pause a playing deck before replacing it. During loading, that deck’s track controls wait for the replacement. Stop can cancel a replacement and rewind. A press begun on the old track cannot start the new one.
@@ -77,7 +83,7 @@ Click a deck letter to open **Performance**. Turn **Key Lock** on to keep pitch 
 
 In **Performance → Pitch Play**, Shift-press a pad to select its hot cue or set an empty one. Choose Down, Middle or Up. Hold a pad with the mouse, Space or Enter to play the selected cue at the displayed semitone offset. Release to return paused, or press Space during a mouse hold to keep playing. On an already playing deck the cue jump continues unless Slip is enabled. Slip keeps the original clock running and rejoins it on release. The shift remains until you change it or reset the key.
 
-The native mixer reads short overlapping stereo windows from the loaded track. Pitch changes leave the beat clock and overview positions on the original timeline. Check attacks, vocals and short loops by ear before relying on the preview in a set. Advanced pad modes, effects, recording, migration and hardware controls remain in the port backlog.
+The native mixer reads short overlapping stereo windows from the loaded track. Pitch changes leave the beat clock and overview positions on the original timeline. Check attacks, vocals and short loops by ear before relying on the preview in a set. Additional pad modes, effects, migration and hardware controls remain in the port backlog.
 
 ## Verification
 

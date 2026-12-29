@@ -70,6 +70,9 @@ impl Engine {
                 *sample = 0.;
             }
         }
+        if let Some(tap) = &mut self.recording {
+            tap.capture(output, sample_rate);
+        }
         self.monitor.finish(output, headphones);
     }
 

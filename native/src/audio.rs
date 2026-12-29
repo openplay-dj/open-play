@@ -27,6 +27,7 @@ pub struct Audio {
     engine: Arc<Mutex<Engine>>,
     status: Arc<Status>,
     worker: Option<JoinHandle<()>>,
+    recording: crate::recording::Recorder,
     stream: Option<cpal::Stream>,
 }
 
@@ -40,6 +41,8 @@ impl Audio {
         } else {
             (None, None)
         };
+        let recording =
+            crate::recording::Recorder::new(output.as_ref().map_or(48_000, |out| out.rate));
         let mixer = Arc::clone(&engine);
         let signals = Arc::clone(&status);
         let worker = thread::Builder::new()
@@ -50,6 +53,7 @@ impl Audio {
             engine,
             status,
             worker: Some(worker),
+            recording,
             stream,
         })
     }
@@ -70,6 +74,40 @@ impl Audio {
         result
     }
 
+    pub fn record_status(&self) -> crate::recording::Status<'_> {
+        self.recording.status()
+    }
+
+    pub fn start_recording(&mut self) -> Result<(), String> {
+        let path = self.recording.destination()?;
+        self.start_recording_at(path)
+    }
+    #[cfg(test)]
+    pub fn set_recording_dir(&mut self, path: std::path::PathBuf) {
+        self.recording.set_folder(path);
+    }
+
+    pub(crate) fn start_recording_at(&mut self, path: std::path::PathBuf) -> Result<(), String> {
+        if self.failed() {
+            return Err("Restore the audio output before recording.".into());
+        }
+        if let Some(tap) = self.recording.start(path)? {
+            self.edit(|e| e.recording = Some(tap));
+        }
+        Ok(())
+    }
+
+    pub fn stop_recording(&mut self) {
+        drop(self.edit(|e| e.recording.take()));
+        self.recording.stop();
+    }
+    pub fn poll_recording(&mut self) {
+        if self.recording.finished() {
+            self.stop_recording();
+            self.recording.join();
+        }
+    }
+
     pub fn take_peak(&self) -> f32 {
         f32::from_bits(self.status.peak.swap(0, Relaxed))
     }
@@ -85,6 +123,7 @@ impl Audio {
 
 impl Drop for Audio {
     fn drop(&mut self) {
+        self.stop_recording();
         self.status.stopping.store(true, Relaxed);
         drop(self.stream.take());
         if let Some(worker) = self.worker.take() {
@@ -95,6 +134,9 @@ impl Drop for Audio {
 }
 
 fn pause_all(engine: &mut Engine) {
+    if let Some(tap) = &engine.recording {
+        tap.lost();
+    }
     for deck in &mut engine.decks {
         deck.pause();
     }
@@ -156,4 +198,44 @@ fn mix(engine: &Mutex<Engine>, status: &Status, mut output: Option<Output>) {
     if status.failed.load(Relaxed) {
         pause_all(&mut engine.lock().unwrap());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn interrupted_recording_drains_queued_audio_after_output_failure() {
+    use crate::recording::Status as Record;
+    let path =
+        std::env::temp_dir().join(format!("openplay-output-loss-{}.wav", std::process::id()));
+    let mut audio = Audio::with_cue(false, false).unwrap();
+    audio.start_recording_at(path.clone()).unwrap();
+    let signal = [[0.25, -0.5]; BLOCK + 7];
+    audio.edit(|e| {
+        e.recording.as_mut().unwrap().capture(&signal, 48000);
+        // Simulate CPAL reporting an error while the mixer lock is held.
+        audio.status.failed.store(true, Relaxed);
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        audio.poll_recording();
+        match audio.record_status() {
+            Record::Saved {
+                frames,
+                warning: Some(reason),
+                ..
+            } => {
+                assert!(reason.contains("disconnected"));
+                let wav = crate::media::decode(&path).unwrap();
+                assert_eq!(wav.samples.len() as u64, frames);
+                assert!(wav.samples.ends_with(&signal));
+                break;
+            }
+            Record::Failed(error) => panic!("{error}"),
+            _ => {
+                assert!(Instant::now() < deadline);
+                thread::sleep(Duration::from_millis(2));
+            }
+        }
+    }
+    std::fs::remove_file(path).unwrap();
+    assert!(audio.start_recording().is_err());
 }

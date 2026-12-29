@@ -11,6 +11,7 @@ mod pitch_controls;
 mod pitch_play;
 mod preparation;
 mod quantize;
+mod recording;
 pub(crate) mod recovery;
 mod replacement;
 mod reverse;

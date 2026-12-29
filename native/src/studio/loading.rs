@@ -148,6 +148,7 @@ impl Studio {
     }
 
     pub fn tick(&mut self) {
+        self.audio.poll_recording();
         // The previous frame's UI snapshot has let go of an explicitly unloaded track.
         if let Some(track) = self.unloaded.take() {
             self.retire(track);

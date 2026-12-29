@@ -9,6 +9,7 @@ mod phase;
 mod pitch;
 pub(crate) mod pitch_play;
 mod quantize;
+mod record;
 pub(crate) mod roll;
 pub(crate) mod slip;
 mod status;

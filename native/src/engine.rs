@@ -27,6 +27,7 @@ pub use mixer::Route;
 use std::sync::Arc;
 
 pub struct Engine {
+    pub(crate) recording: Option<crate::recording::Tap>,
     pub decks: [Deck; 4],
     pub crossfade: f32,
     pub equal_power: bool,
@@ -45,6 +46,7 @@ impl Default for Engine {
     fn default() -> Self {
         pitch::prepare();
         Self {
+            recording: None,
             decks: Default::default(),
             crossfade: 0.,
             equal_power: false,
