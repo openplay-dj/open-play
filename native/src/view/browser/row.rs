@@ -19,6 +19,7 @@ pub(super) fn row(
     i: usize,
     browse: &crates::Browse,
     slot: usize,
+    header: &columns::Layout,
 ) -> Option<Action> {
     let t = &app.library.rows[i];
     let x = rect.left() + 14.;
@@ -28,7 +29,7 @@ pub(super) fn row(
         .iter()
         .position(|s| s.as_ref() == Some(&t.path))
         .map(|d| CHANNEL[d]);
-    let layout = columns::Layout::new(rect, &app.library.columns);
+    let layout = header.at_row(rect);
     let target = layout.title.shrink2(vec2(0., 1.));
     let title = ui.interact(target, ui.id().with(("file", i)), Sense::click_and_drag());
     let name = table::track_name(t);
@@ -105,9 +106,7 @@ pub(super) fn row(
             12.,
             SUB,
         );
-    } else if t.tags.artist().is_empty()
-        || app.library.columns.contains(crate::library::Column::Artist)
-    {
+    } else if t.tags.artist().is_empty() || layout.shows(crate::library::Column::Artist) {
         label(ui, info, &name, 14., INK);
     } else {
         label(ui, info.with_max_y(y + 1.), &name, 14., INK);

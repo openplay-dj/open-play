@@ -1,5 +1,5 @@
 use super::*;
-use crate::library::Crate;
+use crate::library::{Crate, CrateSort};
 pub(super) enum Choice {
     Select(usize),
     Settings(Setting),
@@ -11,6 +11,7 @@ pub(super) enum Choice {
 
 pub(super) enum Setting {
     Favorite,
+    Sort(CrateSort),
     Color(Option<[u8; 3]>),
     Fold(usize),
 }
@@ -22,6 +23,10 @@ impl Setting {
         index: usize,
     ) -> Result<(), String> {
         match self {
+            Self::Sort(sort) => {
+                lib.crate_sort = sort;
+                Ok(())
+            }
             Self::Favorite => lib.toggle_crate_favorite(index),
             Self::Color(color) => lib.set_crate_color(index, color),
             Self::Fold(i) => lib.toggle_fold(i),
@@ -35,6 +40,7 @@ pub(super) fn pick(
     crates: &[Crate],
     current: usize,
     query: &mut String,
+    sort: CrateSort,
     busy: bool,
 ) -> Option<Choice> {
     menu.widget_info(|| WidgetInfo::labeled(WidgetType::Button, menu.enabled(), "Choose crate"));
@@ -58,7 +64,7 @@ pub(super) fn pick(
                 .unwrap_or_default()
                 && current < crates.len()
             {
-                tree::choose_parent(ui, crates, current, &mut picked);
+                tree::choose_parent(ui, crates, current, sort, &mut picked);
                 return;
             }
             if color::picker(ui, color_id, &mut picked) {
@@ -92,13 +98,48 @@ pub(super) fn pick(
             if opening {
                 field.request_focus();
             }
+            let mut mode = sort;
+            ui.horizontal(|ui| {
+                ui.label("Sort");
+                for (value, label, tip) in [
+                    (
+                        CrateSort::Custom,
+                        "Custom",
+                        "Use manual order and enable Move up and Move down",
+                    ),
+                    (
+                        CrateSort::Name,
+                        "A–Z",
+                        "Sort crates by name within each parent",
+                    ),
+                    (
+                        CrateSort::Newest,
+                        "Newest",
+                        "Newest creation date first. Ties use custom order. Unknown dates last.",
+                    ),
+                ] {
+                    if ui
+                        .selectable_value(&mut mode, value, label)
+                        .on_hover_text(tip)
+                        .changed()
+                    {
+                        picked = Some(Choice::Settings(Setting::Sort(mode)));
+                    }
+                }
+            });
             let key = query.trim().to_lowercase();
             let enter = !opening
                 && field.lost_focus()
                 && ui.input(|i| i.modifiers.is_none() && i.key_pressed(Key::Enter));
-            if let Some(choice) =
-                tree::list(ui, crates, current, &key, opening || field.changed(), enter)
-            {
+            if let Some(choice) = tree::list(
+                ui,
+                crates,
+                current,
+                &key,
+                opening || field.changed() || mode != sort,
+                enter,
+                mode,
+            ) {
                 picked = Some(choice);
                 return;
             }
@@ -129,7 +170,16 @@ pub(super) fn pick(
                     ui.horizontal(|ui| {
                         for (title, offset) in [("Move up", -1), ("Move down", 1)] {
                             let dest = Crate::sibling(crates, current, offset);
-                            if ui.add_enabled(dest.is_some(), Button::new(title)).clicked() {
+                            let manual = mode == CrateSort::Custom;
+                            if ui
+                                .add_enabled(manual && dest.is_some(), Button::new(title))
+                                .on_disabled_hover_text(if manual {
+                                    "No adjacent crate"
+                                } else {
+                                    "Choose Custom to reorder crates"
+                                })
+                                .clicked()
+                            {
                                 picked = dest.map(Choice::Move);
                                 ui.close();
                             }

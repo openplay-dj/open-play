@@ -88,10 +88,15 @@ pub(super) fn remove(ui: &mut Ui, rect: Rect, list: List, row: usize, slot: usiz
         .then_some(edit)
 }
 
-pub(super) fn tabs(ui: &mut Ui, rect: Rect, app: &mut Studio, browse: &mut crates::Browse) {
+pub(super) fn tabs(
+    ui: &mut Ui,
+    rect: Rect,
+    app: &mut Studio,
+    browse: &mut crates::Browse,
+    tabs: f32,
+) {
     let before = browse.list;
     let end = rect.right();
-    let tabs = columns::Layout::new(rect, &app.library.columns).tabs;
     for (name, x, list) in [
         ("Prepare", tabs, List::Prepare),
         ("History", tabs + 78., List::History(None)),

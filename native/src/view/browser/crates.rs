@@ -91,12 +91,13 @@ impl Browse {
                 INK,
                 CTRL,
             )
-            .on_hover_text("Choose, nest, favorite, color, move or remove a crate");
+            .on_hover_text("Choose, sort, nest, favorite, color, move or remove a crate");
             if let Some(choice) = chooser::pick(
                 &menu,
                 crates,
                 self.target,
                 &mut self.find,
+                app.library.crate_sort,
                 app.crate_order_busy(),
             ) {
                 use crate::studio::CrateEdit;

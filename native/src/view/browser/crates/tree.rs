@@ -1,11 +1,12 @@
 use super::chooser::{Choice, Setting};
 use super::*;
-use crate::library::Crate;
+use crate::library::{Crate, CrateSort};
 
 pub(super) fn choose_parent(
     ui: &mut Ui,
     crates: &[Crate],
     current: usize,
+    sort: CrateSort,
     picked: &mut Option<Choice>,
 ) {
     let c = &crates[current];
@@ -21,7 +22,7 @@ pub(super) fn choose_parent(
     for (i, _) in Crate::ordered(crates, Some(current), true) {
         excluded[i] = true;
     }
-    let choices: Vec<_> = Crate::ordered(crates, None, true)
+    let choices: Vec<_> = Crate::ordered_by(crates, None, true, sort)
         .into_iter()
         .filter(|(i, _)| !excluded[*i])
         .collect();
@@ -91,9 +92,10 @@ pub(super) fn list(
     key: &str,
     reset: bool,
     enter: bool,
+    sort: CrateSort,
 ) -> Option<Choice> {
     let matches = |c: &Crate| key.is_empty() || c.name.to_lowercase().contains(key);
-    let mut rows = Crate::ordered(crates, None, !key.is_empty());
+    let mut rows = Crate::ordered_by(crates, None, !key.is_empty(), sort);
     rows.retain(|&(i, _)| matches(&crates[i]));
     let mut parents = vec![false; crates.len()];
     let mut shortcuts = vec![];
@@ -200,6 +202,8 @@ fn nested_crate_picker_folds_keeps_members_and_restores() {
     let mut app = Studio::new(4, Some(file.clone()), false).unwrap();
     let child = app.library.create_crate("House").unwrap();
     let parent = app.library.create_crate("Night").unwrap();
+    app.library.create_crate("Afternoon").unwrap();
+    app.library.toggle_crate_favorite(parent).unwrap();
     let a = app.library.add("a.wav".into());
     let b = app.library.add("b.wav".into());
     app.library.append_tracks(parent, vec![b]).unwrap();
@@ -249,7 +253,25 @@ fn nested_crate_picker_folds_keeps_members_and_restores() {
             );
         }
     };
-    for label in ["▾", "Parent…", "Night"] {
+    hit(&mut app, "▾");
+    hit(&mut app, "A–Z");
+    assert_eq!(app.library.crate_sort, CrateSort::Name);
+    let list = frame(&mut app, vec![]);
+    let y = |name| {
+        list.shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Text(t) if t.galley.text() == name => Some(t.pos.y),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert!(y("Favorite · Night · 1") < y("Afternoon · 0"));
+    assert!(y("Afternoon · 0") < y("House · 2"));
+    assert!(y("House · 2") < y("Night · 1"));
+    hit(&mut app, "Newest");
+    assert_eq!(app.library.crate_sort, CrateSort::Newest);
+    for label in ["Parent…", "Night"] {
         hit(&mut app, label);
     }
     assert_eq!(app.library.crates()[child].parent, Some(parent));
@@ -265,6 +287,7 @@ fn nested_crate_picker_folds_keeps_members_and_restores() {
     app.library.save().unwrap();
     drop(app);
     let lib = crate::library::Library::open(Some(file.clone())).unwrap();
+    assert_eq!(lib.crate_sort, CrateSort::Newest);
     assert!(lib.crates()[parent].collapsed && lib.crates()[parent].direct_only);
     assert_eq!(lib.crates()[child].parent, Some(parent));
     assert_eq!(lib.crates()[child].tracks, [a, b]);

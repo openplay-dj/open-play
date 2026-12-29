@@ -1,4 +1,5 @@
 mod hierarchy;
+pub use hierarchy::CrateSort;
 mod rules;
 use super::{Deserialize, Library, Serialize};
 use std::collections::HashSet;
@@ -9,6 +10,8 @@ use std::collections::HashSet;
 #[serde(deny_unknown_fields)]
 pub struct Crate {
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created: Option<String>,
     pub tracks: Vec<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smart: Option<super::smart::Smart>,
@@ -46,6 +49,12 @@ impl Library {
         let mut names = HashSet::new();
         for c in &self.crates {
             check_name(&c.name)?;
+            if c.created
+                .as_deref()
+                .is_some_and(|date| !super::smart::valid_date(date))
+            {
+                return Err("Invalid crate creation date.".into());
+            }
             if let Some(smart) = &c.smart {
                 smart.validate()?;
                 if (smart.live && !c.tracks.is_empty()) || !c.tracks.windows(2).all(|p| p[0] < p[1])
@@ -91,6 +100,7 @@ impl Library {
         let index = self.crates.len();
         self.crates.push(Crate {
             name,
+            created: Some(chrono::Local::now().date_naive().to_string()),
             tracks: Vec::new(),
             smart: None,
             parent: None,

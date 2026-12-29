@@ -62,11 +62,11 @@ impl Query {
             && same_generation
             && last.query.sort == self.sort
             && self.search.starts_with(&last.query.search)
-            && !self.search.contains("type:")
+            && !self.search.contains(':')
             && let Rows::Ordered(ids) = last.rows
         {
             // Extending a plain word narrows an already sorted set. Completing
-            // a type: filter can add results, so always reevaluate that query.
+            // a field prefix like year:1997 can add results, so rescan it.
             let words: Vec<_> = self.search.split_whitespace().collect();
             Rows::Ordered(Arc::new(
                 ids.iter()
@@ -174,7 +174,7 @@ impl Column {
     pub(super) fn text_sort(self) -> bool {
         matches!(
             self,
-            Self::Track | Self::Artist | Self::Album | Self::Type | Self::Comment
+            Self::Track | Self::Artist | Self::Album | Self::Type | Self::Comment | Self::Genre
         )
     }
 
@@ -182,29 +182,30 @@ impl Column {
         match self {
             Column::Track => Some(track_name(row).to_lowercase()),
             Column::Type => file_type(row).map(str::to_ascii_lowercase),
-            Column::Comment if !row.tags.comment.trim().is_empty() => {
-                Some(row.tags.comment.trim().to_lowercase())
-            }
-            Column::Artist if !row.tags.artist().is_empty() => {
-                Some(row.tags.artist().to_lowercase())
-            }
-            Column::Album if !row.tags.album().is_empty() => Some(row.tags.album().to_lowercase()),
+            Column::Genre => Some(row.tags.genre().trim().to_lowercase()),
+            Column::Comment => Some(row.tags.comment.trim().to_lowercase()),
+            Column::Artist => Some(row.tags.artist().to_lowercase()),
+            Column::Album => Some(row.tags.album().to_lowercase()),
             _ => None,
         }
+        .filter(|value| !value.is_empty())
     }
 
     pub(super) fn compare_rows(self, a: &Row, b: &Row, desc: bool) -> Ordering {
+        use Column::*;
         match self {
-            Column::Bpm => compare(a.timing.fixed.or(a.bpm), b.timing.fixed.or(b.bpm), desc),
-            Column::Length => compare(
+            Bpm => compare(a.timing.fixed.or(a.bpm), b.timing.fixed.or(b.bpm), desc),
+            Length => compare(
                 (a.seconds > 0.).then_some(a.seconds),
                 (b.seconds > 0.).then_some(b.seconds),
                 desc,
             ),
-            Column::Key => compare(a.key.as_deref(), b.key.as_deref(), desc),
-            Column::Rating => compare(a.tags.rating, b.tags.rating, desc),
-            Column::Plays => compare(Some(a.plays), Some(b.plays), desc),
-            Column::Track | Column::Artist | Column::Album | Column::Type | Column::Comment => {
+            Key => compare(a.key.as_deref(), b.key.as_deref(), desc),
+            Year => compare(a.tags.year, b.tags.year, desc),
+            Added => compare(a.added.as_deref(), b.added.as_deref(), desc),
+            Rating => compare(a.tags.rating, b.tags.rating, desc),
+            Plays => compare(Some(a.plays), Some(b.plays), desc),
+            Track | Artist | Album | Type | Comment | Genre => {
                 unreachable!("text sorts use cached lowercase keys")
             }
         }
@@ -230,14 +231,69 @@ pub(super) fn matches(row: &Row, words: &[&str]) -> bool {
         &row.tags.whitelabel,
         row.key.as_deref().unwrap_or_default(),
     ];
-    words.iter().all(|&word| match word.strip_prefix("type:") {
-        Some(ext) => file_type(row).is_some_and(|kind| kind.eq_ignore_ascii_case(ext)),
-        None => fields.iter().any(|field| {
-            field.contains(word)
-                || (field
-                    .bytes()
-                    .any(|b| b.is_ascii_uppercase() || !b.is_ascii())
-                    && field.to_lowercase().contains(word))
-        }),
+    let contains = |field: &str, word: &str| {
+        field.contains(word)
+            || (field
+                .bytes()
+                .any(|b| b.is_ascii_uppercase() || !b.is_ascii())
+                && field.to_lowercase().contains(word))
+    };
+    words.iter().all(|&word| match word.split_once(':') {
+        Some(("type", ext)) => file_type(row).is_some_and(|kind| kind.eq_ignore_ascii_case(ext)),
+        Some(("genre", tag)) => !tag.is_empty() && contains(row.tags.genre(), tag),
+        Some(("year", value)) => {
+            value.len() == 4
+                && row
+                    .tags
+                    .year
+                    .is_some_and(|year| value.parse::<u16>() == Ok(year))
+        }
+        // Stored dates are validated YYYY-MM-DD. Prefix length excludes partial components.
+        Some(("added", date)) => {
+            matches!(date.len(), 4 | 7 | 10)
+                && row.added.as_deref().is_some_and(|d| d.starts_with(date))
+        }
+        _ => fields.iter().any(|field| contains(field, word)),
     })
+}
+
+#[test]
+fn metadata_filters_rebuild_prefixes_and_keep_ties() {
+    let mut lib = Library::open(None).unwrap();
+    for title in ["a", "b", "c"] {
+        lib.add(title.into());
+    }
+    let row = lib.edit_row(0);
+    row.tags.library_genre = "Deep HOUSE".into();
+    row.tags.genre = "Rock".into();
+    row.tags.year = Some(1997);
+    row.added = Some("2024-02-29".into());
+    let mut q = Query {
+        generation: 0,
+        scope: None,
+        search: "year:199".into(),
+        sort: Some((Column::Genre, true)),
+    };
+    let before = q.clone().resolve(&lib, None, None);
+    assert!(before.rows.is_empty());
+    q.search = "year:1997 genre:house added:2024-02".into();
+    let found = q.clone().resolve(&lib, Some(before), None);
+    assert_eq!(found.rows.len(), 1);
+    lib.edit_row(1).tags = lib.rows[0].tags.clone();
+    lib.edit_row(1).added = lib.rows[0].added.clone();
+    q.generation += 1;
+    let after = q.clone().resolve(&lib, Some(found), Some((1, 1)));
+    assert_eq!(after.rows.len(), 2);
+    assert_eq!([after.rows.row(0), after.rows.row(1)], [0, 1]);
+    assert_eq!(q.run(&lib), [0, 1]);
+    for invalid in [
+        "genre:rock",
+        "genre:",
+        "added:2024-0",
+        "added:2024-02-30",
+        "year:nope",
+    ] {
+        q.search = invalid.into();
+        assert!(q.run(&lib).is_empty());
+    }
 }

@@ -13,10 +13,13 @@ pub enum Column {
     Type,
     Rating,
     Comment,
+    Genre,
+    Year,
+    Added,
 }
 
 impl Column {
-    pub const OPTIONAL: [Self; 9] = [
+    pub const OPTIONAL: [Self; 12] = [
         Self::Bpm,
         Self::Key,
         Self::Length,
@@ -26,6 +29,9 @@ impl Column {
         Self::Type,
         Self::Rating,
         Self::Comment,
+        Self::Genre,
+        Self::Year,
+        Self::Added,
     ];
 }
 
@@ -113,10 +119,15 @@ mod tests {
         assert!(library.columns.set_visible(Album, true));
         assert!(library.columns.move_by(Album, -2));
         assert!(!library.columns.move_by(Album, -1));
-        assert!(library.columns.set_visible(Comment, true));
+        for field in [Comment, Genre, Year, Added] {
+            assert!(library.columns.set_visible(field, true));
+        }
         library.save()?;
         let restored = Library::read_backup(&file)?;
-        assert_eq!(restored.columns.visible(), &[Album, Bpm, Length, Comment]);
+        assert_eq!(
+            restored.columns.visible(),
+            &[Album, Bpm, Length, Comment, Genre, Year, Added]
+        );
         for bad in [r#"["bpm","bpm"]"#, r#"["track"]"#, r#"["unknown"]"#, "null"] {
             std::fs::write(
                 &file,

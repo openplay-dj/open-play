@@ -135,7 +135,13 @@ impl Query {
     }
 }
 
-pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, browse: &crates::Browse) -> Rows {
+pub(super) fn header(
+    ui: &mut Ui,
+    rect: Rect,
+    app: &Studio,
+    browse: &crates::Browse,
+    layout: &columns::Layout,
+) -> Rows {
     let scope = browse.open.then_some(browse.target);
     let id = ui.id().with("library results");
     let stored = ui.data(|data| data.get_temp::<Results>(id));
@@ -158,7 +164,6 @@ pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, browse: &crates::Bro
     let x = rect.left() + 14.;
     let y = rect.center().y;
 
-    let layout = columns::Layout::new(rect, &app.library.columns);
     sort = sort.filter(|&(col, _)| app.library.columns.contains(col));
     if !layout.compact {
         text(ui, pos2(x, y), Align2::LEFT_CENTER, "PREVIEW", 11., SUB);
@@ -200,11 +205,7 @@ pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, browse: &crates::Bro
             sort = None;
         }
     }
-    let track = if layout.compact {
-        layout.title
-    } else {
-        layout.title.with_max_x(layout.tabs - 4.)
-    };
+    let track = layout.track_heading();
     for (col, bounds) in std::iter::once((Column::Track, track)).chain(layout.cells()) {
         let name = col.heading();
         let cell = bounds.translate(vec2(-4., 0.));
@@ -268,7 +269,7 @@ pub(super) fn search(ui: &mut Ui, query: &mut String, end: f32, y: f32) -> Respo
             .desired_width(205.),
     )
     .on_hover_text(
-        "Cmd/Ctrl+F · Search track tags, library notes, key or filename. Add type:mp3 for an exact file extension.",
+        "Cmd/Ctrl+F · Search tags, notes, key or filename. Combine filters like type:mp3 genre:house year:1997 added:2026-10.",
     );
     if !query.is_empty()
         && button(

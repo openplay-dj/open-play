@@ -136,3 +136,87 @@ fn library_column_picker_changes_sort_and_restores_order() {
     drop(app);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn library_genre_year_added_sort_and_reopen() {
+    let dir = std::env::temp_dir().join(format!("openplay-tags-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let file = dir.join("prefs.json");
+    let paths = ["red.wav", "blue.wav", "blank.wav"].map(|s| dir.join(s));
+    for path in &paths {
+        fs::write(path, fixture_wav()).unwrap();
+    }
+    let mut app = Studio::new(4, Some(file.clone()), false).unwrap();
+    app.import(paths.to_vec(), true);
+    settle(&mut app);
+    assert!(!app.audible);
+    let red = app.library.edit_row(0);
+    red.tags.genre = "Ambient".into();
+    red.tags.library_genre = "Techno".into();
+    red.tags.year = Some(1998);
+    red.added = Some("2025-01-01".into());
+    let blue = app.library.edit_row(1);
+    blue.tags.genre = "house".into();
+    blue.tags.year = Some(2007);
+    blue.added = Some("2024-12-31".into());
+    app.library.edit_row(2).added = None;
+    app.mark_dirty();
+    let previews = app
+        .library
+        .rows
+        .iter()
+        .map(|r| r.overview.clone())
+        .collect::<Vec<_>>();
+    let ctx = Context::default();
+    crate::view::style(&ctx);
+    for label in ["Library ▾", "Columns…", "GENRE", "YEAR", "ADDED", "Done"] {
+        click_label(&mut app, &ctx, label);
+    }
+    let order = app.library.columns.clone();
+    assert_eq!(
+        order.visible(),
+        &[
+            Column::Bpm,
+            Column::Key,
+            Column::Length,
+            Column::Genre,
+            Column::Year,
+            Column::Added
+        ]
+    );
+    for (field, first, last) in [
+        ("GENRE", "blue", "red"),
+        ("YEAR", "red", "blue"),
+        ("ADDED", "blue", "red"),
+    ] {
+        for (label, a, b) in [
+            (field.to_owned(), first, last),
+            (format!("{field} ↑"), last, first),
+        ] {
+            click_label(&mut app, &ctx, &label);
+            let mut y = |name| text_position(&mut app, &ctx, name).y;
+            assert!(
+                y(a) < y(b) && y(b) < y("blank"),
+                "{label}: expected {a}, {b}, blank"
+            );
+        }
+    }
+    drop(app);
+    let mut app = Studio::new(4, Some(file), false).unwrap();
+    assert_eq!(app.library.columns, order);
+    let ctx = Context::default();
+    crate::view::style(&ctx);
+    let red_y = text_position(&mut app, &ctx, "red").y;
+    for value in ["Techno", "1998", "2025-01-01"] {
+        let y = text_position(&mut app, &ctx, value).y;
+        assert!((y - red_y).abs() < 5., "{value} on the wrong row");
+    }
+    assert_eq!(app.library.rows.len(), previews.len());
+    for (row, prior) in app.library.rows.iter().zip(previews) {
+        assert!(row.matches_preview(&prior));
+    }
+    drop(app);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+mod pages;

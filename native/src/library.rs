@@ -14,7 +14,7 @@ mod row;
 mod setlist;
 pub mod smart;
 pub use columns::{Column, Columns};
-pub use crates::Crate;
+pub use crates::{Crate, CrateSort};
 pub use row::Row;
 pub use setlist::{Play, Session};
 
@@ -29,6 +29,8 @@ pub struct Library {
     pub rows: Vec<Arc<Row>>,
     #[serde(default, skip_serializing_if = "Columns::is_default")]
     pub columns: Columns,
+    #[serde(default)]
+    pub crate_sort: CrateSort,
     #[serde(
         default,
         skip_serializing_if = "crate::studio::ImportAnalysis::is_default"
@@ -83,6 +85,7 @@ impl Library {
             version: VERSION,
             rows: Vec::new(),
             columns: Columns::default(),
+            crate_sort: CrateSort::default(),
             import_analysis: Default::default(),
             auto_gain: Default::default(),
             instant_doubles: false,

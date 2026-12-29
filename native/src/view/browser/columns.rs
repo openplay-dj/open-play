@@ -1,5 +1,8 @@
+mod layout;
 use super::*;
 use crate::library::{Column, Columns, Row};
+pub(super) use layout::Layout;
+use layout::Sizing;
 use std::borrow::Cow;
 
 impl Column {
@@ -15,6 +18,9 @@ impl Column {
             Self::Type => "TYPE",
             Self::Rating => "RATING",
             Self::Comment => "COMMENT",
+            Self::Genre => "GENRE",
+            Self::Year => "YEAR",
+            Self::Added => "ADDED",
         }
     }
 
@@ -32,6 +38,9 @@ impl Column {
             Self::Type => (46., 40., 30.),
             Self::Rating => (56., 46., 40.),
             Self::Comment => (86. + size.extra, 62., 57.),
+            Self::Genre => (85. + size.extra, 61., 44.),
+            Self::Year => (52., 42., 38.),
+            Self::Added => (92., 82., 78.),
         };
         if size.narrow {
             narrow
@@ -60,6 +69,16 @@ impl Column {
             Self::Artist => (row.tags.artist().into(), INK),
             Self::Album => (row.tags.album().into(), INK),
             Self::Comment => (row.tags.comment.trim().into(), INK),
+            Self::Genre => (row.tags.genre().trim().into(), INK),
+            Self::Year => (
+                row.tags
+                    .year
+                    .map(|y| y.to_string())
+                    .unwrap_or_default()
+                    .into(),
+                SUB,
+            ),
+            Self::Added => (row.added.as_deref().unwrap_or_default().into(), SUB),
             Self::Plays => (row.plays.to_string().into(), SUB),
             Self::Rating => match row.tags.rating {
                 Some(stars) => (format!("{stars}/5").into(), GOLD),
@@ -79,103 +98,6 @@ impl Column {
             (value.as_ref(), color)
         };
         label(ui, cell.with_max_x(cell.right() - 5.), value, 13., color);
-    }
-}
-
-#[derive(Clone, Copy, Default)]
-struct Sizing {
-    extra: f32,
-    tight: bool,
-    narrow: bool,
-}
-
-// Headers and rows use the same boundaries. Tabs can sit over the preview
-// instead of squeezing the title when all optional fields are requested.
-pub(super) struct Layout<'a> {
-    fields: &'a [Column],
-    size: Sizing,
-    pub title: Rect,
-    pub tabs: f32,
-    pub compact: bool,
-}
-
-impl<'a> Layout<'a> {
-    pub fn new(area: Rect, columns: &'a Columns) -> Self {
-        let fields = columns.visible();
-        // Preserve the full waveform, a readable title and all deck buttons
-        // even at minimum window width with every column selected.
-        let extra = if fields.len() >= 7 {
-            let base = 1000. + 56. * (fields.len() - 7) as f32;
-            ((area.width() - base) / 5.).clamp(-6., 108.)
-        } else {
-            ((area.width() - 970.) / 4.).clamp(0., 108.)
-        };
-        let total = |size| fields.iter().map(|c| c.width(size)).sum::<f32>();
-        let available = area.width() - 332. - 228. - 56.;
-        let mut size = Sizing {
-            extra,
-            ..Default::default()
-        };
-        size.tight = total(size) > available;
-        size.narrow = size.tight && total(size) > available;
-        let width = total(size);
-        let right = area.right() - 332. - width;
-        let title = area.with_min_x(area.left() + 220.).with_max_x(right - 8.);
-        let compact = title.width() < 216.;
-        let tabs = if compact {
-            area.left() + 14.
-        } else {
-            right - 162.
-        };
-        Self {
-            fields,
-            title,
-            size,
-            tabs,
-            compact,
-        }
-    }
-
-    pub fn heading(&self, ui: &Ui, bounds: Rect, name: &str, descending: Option<bool>) {
-        let font = if self.size.tight { 10. } else { 11. };
-        let (caption, color) = match descending {
-            Some(desc) if self.size.narrow => {
-                let pos = bounds.center_bottom() - vec2(0., 4.);
-                let delta = if desc { 2. } else { -2. };
-                let points = vec![
-                    pos + vec2(-4., -delta),
-                    pos + vec2(4., -delta),
-                    pos + vec2(0., delta),
-                ];
-                ui.painter()
-                    .add(Shape::convex_polygon(points, ON, Stroke::NONE));
-                (name.into(), ON)
-            }
-            Some(desc) => (format!("{name} {}", if desc { "↓" } else { "↑" }), ON),
-            None => (name.to_owned(), SUB),
-        };
-        text(
-            ui,
-            bounds.left_center(),
-            Align2::LEFT_CENTER,
-            caption,
-            font,
-            color,
-        );
-    }
-
-    pub fn cells(&self) -> impl Iterator<Item = (Column, Rect)> + '_ {
-        let mut left = self.title.right() + 8.;
-        self.fields.iter().map(move |&col| {
-            let rect = r(
-                left,
-                self.title.top(),
-                col.width(self.size),
-                self.title.height(),
-            );
-            left = rect.right();
-            (col, rect)
-        })
     }
 }
 

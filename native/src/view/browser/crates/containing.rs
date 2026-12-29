@@ -19,7 +19,11 @@ pub(in crate::view::browser) fn menu(
         ui.separator();
         let mut found = false;
         ScrollArea::vertical().max_height(220.).show(ui, |ui| {
-            for (i, c) in app.library.crates().iter().enumerate() {
+            let crates = app.library.crates();
+            for (i, _) in
+                crate::library::Crate::ordered_by(crates, None, true, app.library.crate_sort)
+            {
+                let c = &crates[i];
                 if c.contains_track(row, &app.library.rows[row]) {
                     found = true;
                     if ui.button(&c.name).clicked() {

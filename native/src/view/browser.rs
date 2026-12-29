@@ -72,8 +72,9 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     let search = table::search(ui, &mut app.search, end, y);
     let columns = r(area.left(), y + 46., area.width(), 24.);
     ui.painter().rect_filled(columns, 0., PANEL);
-    setlist::tabs(ui, columns, app, &mut browse);
-    let filtered = table::header(ui, columns, app, &browse);
+    let layout = columns::Layout::choose(ui, columns, &app.library.columns);
+    setlist::tabs(ui, columns, app, &mut browse, layout.tabs);
+    let filtered = table::header(ui, columns, app, &browse, &layout);
     if let Some(backup::Dialog::Analysis(opener)) = modal {
         analysis::dialog(ui, app, opener, &filtered);
     }
@@ -162,10 +163,12 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
                 let id = filtered.row(i);
                 let a = if let Some(list) = browse.list {
                     let slot = filtered.slot(i);
-                    ui.push_id((list, slot, id), |ui| row(ui, rect, app, id, &browse, slot))
-                        .inner
+                    ui.push_id((list, slot, id), |ui| {
+                        row(ui, rect, app, id, &browse, slot, &layout)
+                    })
+                    .inner
                 } else {
-                    row(ui, rect, app, id, &browse, i)
+                    row(ui, rect, app, id, &browse, i, &layout)
                 };
                 if let Some(a) = a {
                     action = Some(a);
