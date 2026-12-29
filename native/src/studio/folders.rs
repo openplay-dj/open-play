@@ -1,6 +1,7 @@
 use super::*;
 use std::collections::VecDeque;
-mod scan;
+mod playlist;
+pub(crate) mod scan;
 
 #[derive(Clone, Copy)]
 pub enum Destination {
@@ -54,11 +55,12 @@ impl Batch {
 pub(super) struct Folders {
     requests: VecDeque<(Vec<PathBuf>, Destination, u64)>,
     worker: Option<Receiver<Result<Batch, String>>>,
+    export: Option<Receiver<String>>,
 }
 
 impl Folders {
     pub fn busy(&self) -> bool {
-        self.worker.is_some() || !self.requests.is_empty()
+        self.worker.is_some() || !self.requests.is_empty() || self.export.is_some()
     }
 }
 
@@ -84,6 +86,12 @@ fn collect(
             continue;
         }
         if !path.is_dir() {
+            if playlist::is_playlist(&path) {
+                if tx.send(playlist::read_batch(&path, epoch)).is_err() {
+                    return;
+                }
+                continue;
+            }
             if scan::supported(&path) {
                 files.push(path);
             }
@@ -165,6 +173,7 @@ impl Studio {
     }
 
     pub(super) fn poll_folders(&mut self) {
+        self.poll_playlist();
         if let Some(worker) = &self.folders.worker {
             if self.registering() {
                 return;

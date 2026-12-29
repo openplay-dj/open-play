@@ -24,6 +24,7 @@ mod preparation;
 mod quantize;
 mod recording;
 pub(crate) mod recovery;
+mod relocate;
 mod replacement;
 mod reverse;
 mod seek;

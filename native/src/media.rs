@@ -1,16 +1,9 @@
-use std::{f32::consts::TAU, fs::File, io::ErrorKind, path::Path};
-
 use crate::grid::{BpmRange, Phase};
-use symphonia::core::{
-    audio::{AudioBufferRef, SampleBuffer, SignalSpec},
-    codecs::{CODEC_TYPE_AAC, CODEC_TYPE_MP3, CodecParameters, DecoderOptions},
-    errors::Error,
-    formats::FormatOptions,
-    io::MediaSourceStream,
-    probe::Hint,
-};
-use symphonia::default::{get_codecs, get_probe};
+use std::{f32::consts::TAU, path::Path};
 
+mod identity;
+mod reader;
+pub use identity::{identity, sample_digest};
 pub mod artwork;
 pub mod tags;
 pub struct Track {
@@ -46,166 +39,41 @@ pub fn decode_selected(
     tempo: Option<BpmRange>,
     key: bool,
 ) -> Result<(Track, Option<crate::key::Rejection>), String> {
-    if !path.metadata().map_err(|e| e.to_string())?.is_file() {
-        return Err("Choose a local audio file.".into());
-    }
-    let file = File::open(path).map_err(|e| e.to_string())?;
-    let mut hint = Hint::new();
-    if let Some(ext) = path.extension().and_then(|ext| ext.to_str()) {
-        hint.with_extension(ext);
-    }
-    // Invalid container fields can trigger assertions inside the codec library.
-    std::panic::catch_unwind(|| read_track(file, hint, phase, tempo, key))
-        .map_err(|_| "Invalid or damaged audio file.".to_string())?
-}
-
-fn read_track(
-    file: File,
-    hint: Hint,
-    phase: Phase,
-    tempo: Option<BpmRange>,
-    key: bool,
-) -> Result<(Track, Option<crate::key::Rejection>), String> {
-    let source = MediaSourceStream::new(Box::new(file), Default::default());
-    let options = FormatOptions {
-        enable_gapless: true,
-        ..Default::default()
-    };
-    let mut probe = get_probe()
-        .format(&hint, source, &options, &Default::default())
-        .map_err(|e| format!("Cannot read audio file: {e}"))?;
-    let mut format = probe.format;
-    let tags = tags::read(format.as_mut(), &mut probe.metadata);
-    let track = format
-        .tracks()
-        .iter()
-        .find(|t| get_codecs().get_codec(t.codec_params.codec).is_some())
-        .ok_or("No supported audio stream found.")?;
-    let id = track.id;
-    let params = &track.codec_params;
-    let expected = declared_frames(params);
-    if expected.is_some_and(|n| n > MAX_FRAMES as u64) {
-        return Err(TOO_LARGE.into());
-    }
-    let mut decoder = get_codecs()
-        .make(params, &DecoderOptions { verify: true })
-        .map_err(|e| format!("Cannot open audio stream: {e}"))?;
-    let mut pcm = Pcm::default();
-    if let Some(frames) = expected {
-        pcm.samples
-            .try_reserve_exact(frames as usize)
-            .map_err(|_| "Not enough memory to load this track.")?;
-    }
-    loop {
-        let packet = match format.next_packet() {
-            Ok(packet) => packet,
-            Err(Error::IoError(e)) if e.kind() == ErrorKind::UnexpectedEof => break,
-            Err(e) => return Err(format!("Cannot read audio packet: {e}")),
-        };
-        if packet.track_id() == id {
-            let audio = decoder
-                .decode(&packet)
-                .map_err(|e| format!("Cannot decode audio: {e}"))?;
-            pcm.append(audio)?;
-        }
-    }
-    let rate = pcm.spec.ok_or("No audio samples found.")?.rate;
-    if expected.is_some_and(|n| n > pcm.samples.len() as u64)
-        || decoder.finalize().verify_ok == Some(false)
-    {
-        return Err("The audio file is incomplete or damaged.".into());
-    }
-    let overview = overview(&pcm.samples, rate);
-    let grid = tempo.and_then(|range| {
-        if range == BpmRange::default() {
-            crate::grid::analyze_with(&pcm.samples, rate, phase)
-        } else {
-            range.analyze(&pcm.samples, rate)
-        }
-    });
-    let (key, reason) = if key {
-        match crate::key::estimate(&pcm.samples, rate) {
-            Ok(k) => (Some(k), None),
-            Err(issue) => (None, Some(issue)),
-        }
-    } else {
-        (None, None)
-    };
-    Ok((
-        Track {
-            tags,
-            key,
-            grid: grid.map(std::sync::Arc::new),
-            detail: crate::wave::Detail::new(&pcm.samples, rate),
-            samples: pcm.samples,
+    reader::with_file(path, |file, hint| {
+        let reader::Audio {
+            samples,
             rate,
-            overview,
-        },
-        reason,
-    ))
-}
-
-fn declared_frames(params: &CodecParameters) -> Option<u64> {
-    // Untagged MP3 and raw ADTS streams can report bitrate estimates. Container
-    // timestamps can also have a different time base from the PCM samples.
-    if (params.codec == CODEC_TYPE_MP3 && params.delay.is_none())
-        || (params.codec == CODEC_TYPE_AAC && params.extra_data.is_none())
-        || params
-            .time_base
-            .is_some_and(|tb| tb.numer != 1 || Some(tb.denom) != params.sample_rate)
-    {
-        return None;
-    }
-    params.n_frames
-}
-
-#[derive(Default)]
-struct Pcm {
-    samples: Vec<[f32; 2]>,
-    spec: Option<SignalSpec>,
-    scratch: Option<SampleBuffer<f32>>,
-}
-
-impl Pcm {
-    fn append(&mut self, audio: AudioBufferRef<'_>) -> Result<(), String> {
-        let frames = audio.frames();
-        if frames == 0 {
-            return Ok(());
-        }
-        let spec = *audio.spec();
-        let channels = spec.channels.count();
-        if !(1..=2).contains(&channels) {
-            return Err("Choose a mono or stereo file.".into());
-        }
-        if spec.rate == 0 || *self.spec.get_or_insert(spec) != spec {
-            return Err("Invalid or changing audio format.".into());
-        }
-        if frames > MAX_FRAMES - self.samples.len() {
-            return Err(TOO_LARGE.into());
-        }
-        let needed = self.samples.len() + frames;
-        if needed > self.samples.capacity() {
-            let target = needed.max(self.samples.capacity() * 2).min(MAX_FRAMES);
-            self.samples
-                .try_reserve_exact(target - self.samples.len())
-                .map_err(|_| "Not enough memory to load this track.")?;
-        }
-        let buf = self
-            .scratch
-            .get_or_insert_with(|| SampleBuffer::new(frames as u64, spec));
-        if buf.capacity() < frames * channels {
-            *buf = SampleBuffer::new(frames as u64, spec);
-        }
-        buf.copy_interleaved_ref(audio);
-        for frame in buf.samples().chunks_exact(channels) {
-            let [left, right] = [frame[0], frame[channels - 1]];
-            if !left.is_finite() || !right.is_finite() {
-                return Err("Invalid audio samples.".into());
+            tags,
+        } = reader::samples(file, hint, None)?;
+        let overview = overview(&samples, rate);
+        let grid = tempo.and_then(|range| {
+            if range == BpmRange::default() {
+                crate::grid::analyze_with(&samples, rate, phase)
+            } else {
+                range.analyze(&samples, rate)
             }
-            self.samples.push([left, right]);
-        }
-        Ok(())
-    }
+        });
+        let (key, reason) = if key {
+            match crate::key::estimate(&samples, rate) {
+                Ok(k) => (Some(k), None),
+                Err(issue) => (None, Some(issue)),
+            }
+        } else {
+            (None, None)
+        };
+        Ok((
+            Track {
+                tags,
+                key,
+                grid: grid.map(std::sync::Arc::new),
+                detail: crate::wave::Detail::new(&samples, rate),
+                samples,
+                rate,
+                overview,
+            },
+            reason,
+        ))
+    })
 }
 
 fn overview(samples: &[[f32; 2]], rate: u32) -> Vec<[f32; 3]> {
@@ -238,7 +106,7 @@ fn overview(samples: &[[f32; 2]], rate: u32) -> Vec<[f32; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
+    use std::{fs::File, io::Write};
 
     #[test]
     fn selected_decode_keeps_audio_and_previews_when_tempo_is_skipped() {
@@ -277,8 +145,10 @@ mod tests {
         let mut fixture = File::create_new(&path).unwrap();
         fixture.write_all(&wav).unwrap();
         let full = decode(&path);
+        let fingerprint = identity(&path);
         fixture.set_len(wav.len() as u64 - 2).unwrap();
         let shortened = decode(&path);
+        let partial = identity(&path);
         drop(fixture);
         std::fs::remove_file(path).unwrap();
         let track = full.unwrap();
@@ -288,6 +158,10 @@ mod tests {
         assert_eq!(track.overview.len(), BINS);
         assert_eq!(track.overview[799], [0.0; 3]);
         assert!(track.overview[1599][0] > 0.6);
-        assert!(shortened.is_err());
+        assert!(shortened.is_err() && partial.is_err());
+        assert_eq!(
+            fingerprint.unwrap(),
+            sample_digest(track.rate, &track.samples)
+        );
     }
 }

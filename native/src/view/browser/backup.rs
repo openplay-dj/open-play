@@ -1,4 +1,5 @@
 use super::*;
+mod files;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn picker() -> rfd::FileDialog {
@@ -7,6 +8,10 @@ fn picker() -> rfd::FileDialog {
 
 fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) -> Result<(), String> {
     ui.set_width(245.);
+    if ui.button("Files and playlists…").clicked() {
+        files::open(ui, opener);
+        ui.close();
+    }
     if ui.button("New smart crate…").clicked() {
         crates::smart::open(ui, None);
         ui.close();
@@ -175,6 +180,7 @@ fn confirm(ui: &Ui, app: &mut Studio, tracks: usize, crates: usize) -> Result<()
 pub(super) enum Dialog {
     Analysis(Id),
     Columns,
+    Files,
     Backup,
 }
 
@@ -183,6 +189,9 @@ pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> Option<Dialog> 
     let opener = button(ui, rect, "library backup", "Library ▾", INK, CTRL).on_hover_text(
         "Analysis, columns, preview preparation, Instant Doubles, Prepare, seek protection and backups",
     );
+    if files::panel(ui, app, &opener) {
+        return Some(Dialog::Files);
+    }
     if analysis::is_open(ui, opener.id) {
         return Some(Dialog::Analysis(opener.id));
     }

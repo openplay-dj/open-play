@@ -166,17 +166,14 @@ impl Studio {
                 None => media::decode_with(&input, phase).map(|track| (track, None)),
             };
             let _ = tx.send(audio.map(|(track, key_issue)| {
-                use sha2::{Digest, Sha256};
-                let mut hash = Sha256::new();
-                hash.update(track.rate.to_le_bytes());
-                hash.update(bytemuck::cast_slice::<[f32; 2], u8>(&track.samples));
+                let digest = media::sample_digest(track.rate, &track.samples);
                 Decoded {
                     level: measure_level
                         .then(|| crate::loudness::measure(&track.samples, track.rate))
                         .flatten(),
                     key_issue,
                     track,
-                    digest: hash.finalize().into(),
+                    digest,
                 }
             }));
         });
@@ -192,6 +189,7 @@ impl Studio {
 
     pub fn busy(&self) -> bool {
         self.folders.busy()
+            || self.relocation.running()
             || self.autoplay_waiting()
             || self.job.is_some()
             || !self.imports.is_empty()
@@ -211,6 +209,7 @@ impl Studio {
         if let Some(track) = self.unloaded.take() {
             self.retire(track);
         }
+        self.poll_relocation();
         self.poll_folders();
         if !self.imports.is_empty() {
             self.register_batch();

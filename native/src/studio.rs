@@ -4,6 +4,8 @@ pub use analysis_import::ImportAnalysis;
 mod autoplay;
 mod backup;
 mod folders;
+pub(crate) use folders::scan::supported as supported_audio;
+pub mod relocate;
 pub use folders::{CrateEdit, Destination};
 pub mod gain;
 mod install;
@@ -84,6 +86,7 @@ pub struct Studio {
     pub save_error: Option<String>,
     imports: std::collections::VecDeque<folders::Batch>,
     folders: folders::Folders,
+    pub relocation: relocate::Relocation,
     queue: BTreeMap<usize, Option<analysis::Request>>,
     analysis: analysis::Progress,
     pub preparation_paused: bool,
@@ -158,6 +161,7 @@ impl Studio {
         });
         Ok(Self {
             retire,
+            relocation: Default::default(),
             unloaded: None,
             autoplay: Default::default(),
             staged_backup: None,

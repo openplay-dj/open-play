@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 const AUDIO: [&str; 7] = ["mp3", "wav", "flac", "m4a", "aiff", "aif", "ogg"];
 
-pub(super) fn supported(path: &Path) -> bool {
+pub(crate) fn supported(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| AUDIO.iter().any(|a| ext.eq_ignore_ascii_case(a)))
@@ -34,16 +34,24 @@ fn natural(mut a: &str, mut b: &str) -> std::cmp::Ordering {
     a.len().cmp(&b.len())
 }
 
-pub(super) struct Scan {
+pub(crate) struct Scan {
     pub paths: Vec<PathBuf>,
     pub skipped: usize,
 }
 
-pub(super) fn scan(root: &Path) -> Result<Scan, String> {
+pub(crate) fn scan(root: &Path) -> Result<Scan, String> {
+    scan_until(root, || Ok(()))
+}
+
+pub(crate) fn scan_until(
+    root: &Path,
+    checkpoint: impl Fn() -> Result<(), String>,
+) -> Result<Scan, String> {
     let mut folders = vec![root.to_path_buf()];
     let mut paths = Vec::new();
     let mut skipped = 0;
     while let Some(folder) = folders.pop() {
+        checkpoint()?;
         let entries = match fs::read_dir(&folder) {
             Ok(entries) => entries,
             Err(e) if folder == root => {
@@ -55,6 +63,7 @@ pub(super) fn scan(root: &Path) -> Result<Scan, String> {
             }
         };
         for entry in entries {
+            checkpoint()?;
             let Ok(entry) = entry else {
                 skipped += 1;
                 continue;

@@ -133,6 +133,14 @@ Choose **History → Current ▾ → New session** to archive the current set. O
 
 ## Storage and limits
 
+### Files and playlists
+
+Open **Library ▾ → Files and playlists…**. To reconnect missing tracks, choose **Search folder…** on the drive where the originals now live. The search includes subfolders. It offers only unique matches against a saved fingerprint of the decoded audio. Hover over each proposed match to compare full paths. Uncheck any you want to skip, then choose **Relink matched tracks**. Each selected pair is checked again. **Cancel** leaves earlier changes in place. Use **Discard matches** to dismiss the proposals before applying them.
+
+Relinking changes references while keeping your cues, crates and waveform previews. Loaded decks keep their audio in memory. For unresolved rows, reconnect the original drive or use **Relink** on an individual track. Use **Retry** for a missing saved deck.
+
+**Import playlist…** reads a UTF-8 M3U or M3U8 file into a new crate. Relative paths start at the playlist’s folder. Each local path appears once in first-seen order, even when the file is offline. Streams are unsupported. Choose a crate and **Export M3U8…** to write a new playlist in crate order, including visible subcrate members. The export contains full local paths, which can reveal private folder names. It excludes audio, cues and grids.
+
 ### Library backups
 
 Use **Library ▾ → Export backup** and choose a new JSON filename. The backup contains references to your music, including local paths. Keep it private. Music stays on its original drive. Export to a local folder that supports hard links, then copy the JSON to another drive if needed.

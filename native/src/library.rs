@@ -8,6 +8,7 @@ use std::sync::Arc;
 mod backup;
 mod columns;
 mod crates;
+pub mod playlist;
 mod row;
 mod setlist;
 pub mod smart;
@@ -197,14 +198,19 @@ impl Library {
     }
 
     pub fn relink(&mut self, index: usize, path: PathBuf) -> Result<(), String> {
-        let row = self
-            .rows
-            .get_mut(index)
-            .map(Arc::make_mut)
-            .ok_or("Missing library row")?;
+        if self.move_reference(index, path)? {
+            let row = self.edit_row(index);
+            row.overview = Arc::default();
+            row.seconds = 0.0;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn move_reference(&mut self, index: usize, path: PathBuf) -> Result<bool, String> {
+        let row = self.rows.get(index).ok_or("Missing library row")?;
         let path = path::absolute(path).map_err(|e| e.to_string())?;
         if row.path == path {
-            return Ok(());
+            return Ok(false);
         }
         if self.by_path.contains_key(&path) {
             return Err("That file is already in the library.".into());
@@ -212,10 +218,8 @@ impl Library {
         let by_path = Arc::make_mut(&mut self.by_path);
         by_path.remove(&row.path);
         by_path.insert(path.clone(), index);
-        row.path = path;
-        row.overview = Arc::default();
-        row.seconds = 0.0;
-        Ok(())
+        self.edit_row(index).path = path;
+        Ok(true)
     }
 
     pub fn set_preview(&mut self, index: usize, overview: &[[f32; 3]], seconds: f64) {
