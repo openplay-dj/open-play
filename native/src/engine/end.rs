@@ -25,6 +25,10 @@ impl Deck {
         self.natural_end = ended;
     }
 
+    pub(crate) fn has_natural_end(&self) -> bool {
+        self.natural_end
+    }
+
     pub fn take_natural_end(&mut self) -> bool {
         std::mem::take(&mut self.natural_end) && !self.repeat
     }

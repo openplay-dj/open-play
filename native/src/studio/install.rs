@@ -78,8 +78,7 @@ impl Studio {
             if d >= self.count && restore.is_none() {
                 continue;
             }
-            let maintain_sync =
-                self.library.maintain_sync_on_load && !autoplay && restore.is_none();
+            let maintain_sync = self.library.maintain_sync_on_load && restore.is_none();
             let absolute = self.midi.reload_rate(d, self.pitch[d].hardware_span());
             let retired = self.audio.edit(|engine| {
                 let deck = &mut engine.decks[d];

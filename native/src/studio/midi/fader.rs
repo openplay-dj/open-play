@@ -47,27 +47,29 @@ impl Fader {
             self.caught_at = None;
             return Ok(());
         }
-        let target = if linked || self.relative {
+        if linked || self.relative {
+            // Relative travel says nothing about absolute pickup after a
+            // master change, even if this packet reports zero movement.
+            self.caught_at = None;
+            self.absolute_next = false;
             // Keep the hardware range even if Sync extended the on-screen scale.
             // Apply travel to the current rate so a mouse move reanchors the fader.
             let delta = physical - previous.unwrap_or(physical);
             if delta.abs() < 1e-12 {
                 return Ok(());
             }
-            rate + delta
-        } else {
-            let tolerance = range / 63.;
-            let crossed = previous.is_some_and(|p| (p - rate) * (physical - rate) <= 0.);
-            let caught = self
-                .caught_at
-                .is_some_and(|old| (old - rate).abs() <= tolerance);
-            if !self.absolute_next && !caught && !crossed && (physical - rate).abs() > tolerance {
-                self.caught_at = None;
-                return Err("Move the fader through the displayed tempo to pick it up.");
-            }
-            physical
-        };
-        engine.set_rate(deck, target)?;
+            return engine.set_rate(deck, rate + delta);
+        }
+        let tolerance = range / 63.;
+        let crossed = previous.is_some_and(|p| (p - rate) * (physical - rate) <= 0.);
+        let caught = self
+            .caught_at
+            .is_some_and(|old| (old - rate).abs() <= tolerance);
+        if !self.absolute_next && !caught && !crossed && (physical - rate).abs() > tolerance {
+            self.caught_at = None;
+            return Err("Move the fader through the displayed tempo to pick it up.");
+        }
+        engine.set_rate(deck, physical)?;
         self.absolute_next = false;
         self.caught_at = Some(engine.decks[deck].rate);
         Ok(())

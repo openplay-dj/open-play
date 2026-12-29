@@ -1,4 +1,5 @@
 mod boundary;
+mod handoff;
 use super::{
     Studio,
     recovery::{fixture_wav, settle},

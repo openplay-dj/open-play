@@ -168,3 +168,51 @@ fn sync_bar_rejects_missing_phase_without_retiming() {
     assert!(!e.decks[1].synced);
     assert_eq!(e.master_deck, None);
 }
+
+// The device may ask for one buffer or split it exactly at the outgoing
+// master’s end. The continuing mix must follow the same clock in both cases.
+#[test]
+fn sync_master_end_inside_buffer_preserves_the_last_tempo_and_phase() {
+    fn render(parts: &[usize], warp_master: bool) -> Engine {
+        let mut e = loaded([120., 120., 120., 99.]);
+        let (index, marker) = if warp_master { (0, 23968.) } else { (1, 4000.) };
+        let grid = e.decks[index]
+            .grid
+            .as_ref()
+            .unwrap()
+            .warped([(marker, 150.)])
+            .unwrap();
+        e.decks[index].grid = Some(Arc::new(grid));
+        e.decks[0].position = 23936.;
+        e.decks[0].toggle();
+        for i in [1, 2] {
+            e.decks[i].position = 3936.;
+            e.sync(i).unwrap();
+            e.decks[i].toggle();
+        }
+        e.decks[3].toggle();
+        for &frames in parts {
+            e.render(&mut vec![[0.; 2]; frames], 8000);
+        }
+        assert!(e.decks[0].take_natural_end());
+        assert_eq!(e.master_deck, Some(1));
+        assert!(e.decks[2].synced && !e.decks[3].synced);
+        assert_eq!(e.decks[3].position, 256.);
+        e
+    }
+    for warp in [true, false] {
+        let single = render(&[256], warp);
+        let split = render(&[32, 32, 192], warp);
+        for i in [1, 2] {
+            let d = &single.decks[i];
+            let reference = &split.decks[i];
+            let bpm = d.grid.as_ref().unwrap().local_bpm(d.position) * d.rate;
+            eprintln!(
+                "warp_master={warp} deck={i} position={} split={} bpm={bpm}",
+                d.position, reference.position
+            );
+            assert!((d.position - reference.position).abs() < 1e-6);
+            assert!((bpm - if warp { 150. } else { 120. }).abs() < 1e-6);
+        }
+    }
+}

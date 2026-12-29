@@ -6,6 +6,7 @@ pub(super) fn control(
     columns: Rect,
     list: Option<List>,
     rows: &Rows,
+    end_seen: bool,
     suppress_start: bool,
 ) {
     let area = r(columns.right() - 194., columns.top(), 94., columns.height());
@@ -61,6 +62,11 @@ pub(super) fn control(
         return;
     }
     if !enabled {
+        return;
+    }
+    // A crossing after the snapshot is still queued for the next playing
+    // frame. Manual input and failures must be honored on this frame.
+    if !app.autoplay_due(end_seen) {
         return;
     }
     let ended = app.autoplay_ended();

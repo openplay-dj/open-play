@@ -49,7 +49,11 @@ impl Engine {
         let mut pre = [[0.; 2]; 256];
         let mut start = 0;
         while start < output.len() {
-            let size = self.bend_block_size(elapsed.len().min(output.len() - start), sample_rate);
+            let limit = self.bend_block_size(elapsed.len().min(output.len() - start), sample_rate);
+            // A partial clock means the master ends inside this block. Elect its
+            // successor before mixing another frame, including on the cue bus.
+            let count = self.beat_clock(&mut elapsed[..limit], sample_rate);
+            let size = if count == 0 { limit } else { count };
             let end = start + size;
             let chunk = &mut output[start..end];
             let phones_end = end.min(headphones.len());
@@ -61,7 +65,6 @@ impl Engine {
             } else {
                 &mut pre[..0]
             };
-            let count = self.beat_clock(&mut elapsed[..chunk.len()], sample_rate);
             for (index, deck) in self.decks.iter_mut().enumerate() {
                 if !deck.playing && !deck.scratch_only() && !deck.slice_preview() {
                     continue;

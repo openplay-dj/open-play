@@ -44,7 +44,13 @@ fn picker() -> rfd::FileDialog {
     )
 }
 
-pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect, drop_deck: Option<usize>) {
+pub(super) fn draw(
+    ui: &mut Ui,
+    app: &mut Studio,
+    area: Rect,
+    drop_deck: Option<usize>,
+    end_seen: bool,
+) {
     let x = area.left() + 14.;
     let y = area.top();
     let end = area.right();
@@ -105,6 +111,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect, drop_deck: Option<usiz
         columns,
         browse.list,
         &filtered,
+        end_seen,
         clearing_prepare || matches!(modal, Some(backup::Dialog::Backup)),
     );
     let list = Rect::from_min_max(columns.left_bottom(), area.right_bottom());

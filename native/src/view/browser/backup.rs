@@ -78,7 +78,7 @@ fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) -> Result<(), String> {
         app.mark_settings_dirty();
     }
     if ui.checkbox(&mut app.library.maintain_sync_on_load, "Maintain Sync on track load")
-        .on_hover_text("Keep a linked deck ready to join the group when you replace its track. Press Play to start.")
+        .on_hover_text("Keep Sync when replacing a linked track, including Autoplay. Manual loads wait for Play.")
         .changed() {
         app.mark_settings_dirty();
     }

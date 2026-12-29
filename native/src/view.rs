@@ -28,6 +28,7 @@ use std::{sync::Arc, time::Duration};
 
 struct Snapshot {
     decks: [Channel; 4],
+    end_seen: bool,
     crossfade: f32,
     cue_mix: f32,
     cue_level: f32,
@@ -164,7 +165,7 @@ fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     status::bar_status(ui, app, bar, s);
     monitor::controls(ui, app, bar, s);
     let area = Rect::from_min_max(bar.left_bottom() + vec2(0., 3.), rect.right_bottom());
-    timed!(library, browser::browser(ui, app, area, drop_deck));
+    timed!(library, browser::draw(ui, app, area, drop_deck, s.end_seen));
 }
 
 fn latch_requested(ctx: &Context) -> bool {
@@ -181,6 +182,7 @@ fn latch_requested(ctx: &Context) -> bool {
 impl Studio {
     fn snapshot(&self) -> Snapshot {
         self.audio.edit(|e| Snapshot {
+            end_seen: e.decks.iter().any(|d| d.has_natural_end()),
             decks: std::array::from_fn(|i| {
                 let d = &e.decks[i];
                 Channel {

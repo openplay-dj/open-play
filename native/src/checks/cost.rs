@@ -1,12 +1,16 @@
 // Muted replacement checks read these wall-clock attribution buckets.
 use std::{
     cell::Cell,
+    panic::Location,
+    sync::{Mutex, MutexGuard},
     time::{Duration, Instant},
 };
 
 #[derive(Clone, Copy, Default, Debug)]
 pub(crate) struct Cost {
     pub lock_wait: Duration,
+    pub locks: usize,
+    pub longest: Option<(Duration, &'static Location<'static>)>,
     pub load: Duration,
     pub lanes: Duration,
     pub decks: Duration,
@@ -22,6 +26,23 @@ pub(crate) fn measure<T>(bucket: fn(&mut Cost) -> &mut Duration, f: impl FnOnce(
     COST.set(value);
     result
 }
+// Attribute waits to the requesting UI operation without formatting or
+// storing a trace per frame. Only instrumented builds include this path.
+#[track_caller]
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    let now = Instant::now();
+    let guard = mutex.lock().unwrap();
+    let wait = now.elapsed();
+    let mut cost = COST.get();
+    cost.locks += 1;
+    cost.lock_wait += wait;
+    if cost.longest.is_none_or(|(prior, _)| wait > prior) {
+        cost.longest = Some((wait, Location::caller()));
+    }
+    COST.set(cost);
+    guard
+}
+
 pub(crate) fn take() -> Cost {
     COST.take()
 }

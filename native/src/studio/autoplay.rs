@@ -66,6 +66,10 @@ impl Studio {
         self.autoplay.next.iter().any(Option::is_some)
     }
 
+    pub fn autoplay_due(&self, end_seen: bool) -> bool {
+        end_seen || self.autoplay.claimed.contains(&true) || self.audio.failed()
+    }
+
     pub fn autoplay_ended(&mut self) -> [Option<usize>; 4] {
         if self.audio.failed() {
             self.set_autoplay(false);

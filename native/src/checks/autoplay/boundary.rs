@@ -127,3 +127,20 @@ fn clear_prepare_press_blocks_a_new_end_before_release() {
         assert!(app.autoplay_enabled());
     });
 }
+
+#[test]
+fn autoplay_waits_for_a_real_end_without_relocking_every_draw() {
+    with_tracks("idle-lock", |app, ctx| {
+        let locks = |app: &mut Studio| {
+            frame(app, ctx, vec![]);
+            crate::checks::cost::take();
+            frame(app, ctx, vec![]);
+            crate::checks::cost::take()
+        };
+        let enabled = locks(app);
+        app.set_autoplay(false);
+        let disabled = locks(app);
+        println!("Autoplay on {enabled:?}, off {disabled:?}");
+        assert_eq!(enabled.locks, disabled.locks);
+    });
+}

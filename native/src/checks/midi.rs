@@ -161,3 +161,50 @@ fn revealing_decks_rejects_midi_queued_while_hidden() {
     app.poll_midi();
     assert_eq!(rates(&app), [0.96; 4]);
 }
+
+#[test]
+fn midi_pickup_after_natural_end_and_unrelated_master() {
+    use std::sync::Arc;
+    let mut app = Studio::new(4, None, false).unwrap();
+    for (d, bpm) in [120., 100., 124.].into_iter().enumerate() {
+        let track = Arc::new(media::Track {
+            samples: vec![[0.; 2]; 80_000],
+            rate: 8000,
+            grid: grid::Grid::fixed(bpm, 0., 8000).map(Arc::new),
+            key: None,
+            tags: Default::default(),
+            overview: vec![],
+            detail: Default::default(),
+        });
+        app.loaded[d] = Some(format!("deck-{d}.wav").into());
+        app.audio.edit(|e| e.decks[d].load(track));
+    }
+    let (input, mut send) = simulated(Mapping::Hercules);
+    app.midi.select(Some(input));
+    let mut move_b = |app: &mut Studio, raw: u16| {
+        assert!(send(&[0xb2, 8, (raw >> 7) as u8]));
+        assert!(send(&[0xb2, 40, (raw & 127) as u8]));
+        app.poll_midi();
+    };
+    app.act(0, engine::Deck::toggle);
+    app.sync_deck(1).unwrap();
+    app.act(1, engine::Deck::toggle);
+    move_b(&mut app, 8192);
+    move_b(&mut app, 7168);
+    let shared = 1.21 / 1.2;
+    expect(&app, shared, 1.21);
+    app.audio.edit(|e| {
+        e.decks[0].seek(79_999. / 80_000.);
+        e.render(&mut [[0.; 2]; 2], 8000);
+        assert!(!e.decks[0].playing && e.decks[1].playing);
+        assert_eq!(e.master_deck, Some(1));
+    });
+    app.act(2, engine::Deck::toggle);
+    app.choose_master(2).unwrap();
+    expect(&app, shared, 1.21);
+    // B's physical position is +1%, but its linked rate was +21%.
+    // One new tick after losing Sync must not jump to the physical position.
+    move_b(&mut app, 7167);
+    expect(&app, shared, 1.21);
+    assert!(app.message.contains("pick it up"));
+}

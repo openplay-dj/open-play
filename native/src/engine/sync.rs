@@ -198,6 +198,13 @@ impl Engine {
             // Stop, load and invalidated grids retire the previous reference.
             let linked = self.decks.iter().any(|deck| deck.synced);
             let deck = &mut self.decks[old];
+            // A tempo marker may have fallen inside the master's final block.
+            // Transfer its last playable tempo, not the one at the block start.
+            if deck.natural_end
+                && let Some(grid) = &deck.grid
+            {
+                self.linked_bpm = Some(grid.local_bpm(deck.position.next_down()) * deck.rate);
+            }
             if linked
                 && !deck.reverse
                 && !deck.stopped
