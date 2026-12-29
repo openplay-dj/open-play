@@ -79,6 +79,7 @@ impl Studio {
         self.taps[d] = Default::default();
         self.midi.invalidate(d);
         self.midi.reset_bank(d);
+        self.manual[d] = Default::default();
         self.pitch[d].reset_display();
         self.pitch_cue[d] = 0;
         self.pitch_play.reset(d);

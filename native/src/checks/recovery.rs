@@ -81,10 +81,14 @@ fn moved_source_plays_to_end_and_restores_paused_with_cues() {
     click_label(&mut app, &ctx, "Undo last edit");
     assert!(app.library.rows[0].timing.markers.is_empty());
     click_label(&mut app, &ctx, "Add warp marker");
+    // Paused Out and Exit leave D at four seconds. The warp starts there.
+    assert_eq!(app.library.rows[0].timing.markers[0].seconds, 4.);
     assert!(app.audio.edit(|e| {
-        e.decks
-            .iter()
-            .all(|d| (d.grid.as_ref().unwrap().local_bpm(20000.) - 125.).abs() < 1e-6)
+        e.decks.iter().all(|d| {
+            let grid = d.grid.as_ref().unwrap();
+            (grid.local_bpm(20000.) - 120.).abs() < 1e-6
+                && (grid.local_bpm(36000.) - 125.).abs() < 1e-6
+        })
     }));
     fs::rename(&original, &moved).unwrap();
     let wrong = dir.join("different.wav");
@@ -122,7 +126,7 @@ fn moved_source_plays_to_end_and_restores_paused_with_cues() {
         )
     });
     assert!(!playing);
-    assert_eq!(positions, [80000., 0., 0., 16000.]);
+    assert_eq!(positions, [80000., 0., 0., 32000.]);
     assert_eq!(app.library.rows[0].timing.markers.len(), 1);
     app.pads = Some(2);
     click_label(&mut app, &ctx, "L8");

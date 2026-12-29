@@ -84,9 +84,12 @@ fn quantize_follows_local_grid_and_keeps_cue_playable() {
     assert_eq!(d.pending_loop_in(), Some(9600.));
     d.position = 9900.;
     assert!(d.loop_out().is_err());
+    d.toggle();
     d.position = 10820.;
     d.loop_out().unwrap();
     assert_eq!(d.loop_range(), Some((9600., 11200.)));
+    assert_eq!(d.position, 10820.);
+    d.pause();
     d.seek(0.999);
     assert_eq!(d.cue_position(), d.position);
     d.seek(0.15);

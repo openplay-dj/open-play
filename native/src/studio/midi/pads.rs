@@ -1,13 +1,10 @@
 use super::{Midi, Studio};
-use crate::engine::Deck;
 
 pub(super) struct Bank {
     pitch: Option<u8>,
     roll: Option<u8>,
     jump: f64,
-    slot: usize,
-    last: Option<[f64; 2]>,
-    edge: Option<bool>,
+    edge: Option<(bool, [f64; 2])>,
 }
 
 impl Default for Bank {
@@ -16,8 +13,6 @@ impl Default for Bank {
             pitch: None,
             roll: None,
             jump: 4.,
-            slot: 0,
-            last: None,
             edge: None,
         }
     }
@@ -42,8 +37,8 @@ impl Midi {
     pub(crate) fn retire_roll(&mut self, d: usize) {
         self.pads[d].roll = None;
     }
-    pub(super) fn editing_loop(&self, d: usize) -> bool {
-        self.pads[d].edge.is_some()
+    pub(in crate::studio) fn clear_loop_edit(&mut self, d: usize) {
+        self.pads[d].edge = None;
     }
 }
 
@@ -84,6 +79,21 @@ impl Studio {
         if bank != 0x60 {
             self.midi.pads[d].edge = None;
         }
+        if bank == 0x60
+            && pad < 2
+            && let Some(span) = self.current_span(d)
+        {
+            let edge = pad == 0;
+            let editing = &mut self.midi.pads[d].edge;
+            *editing = (*editing != Some((edge, span))).then_some((edge, span));
+            self.message = match *editing {
+                Some((true, _)) => "Turn jog to adjust Loop In.",
+                Some((false, _)) => "Turn jog to adjust Loop Out.",
+                None => "Loop edit off.",
+            }
+            .into();
+            return Ok(());
+        }
         match bank {
             0 | 8 | 0x40 | 0x48 => {
                 let triggered = if bank < 0x40 {
@@ -117,96 +127,35 @@ impl Studio {
                 self.rolls.retire_ui(d);
                 self.midi.pads[d].roll = Some(note);
             }
-            0x60 => self.manual_pad(d, pad)?,
+            0x60 => {
+                self.midi.clear_loop_edit(d);
+                self.manual_pad(d, pad)?;
+            }
             _ => return Err("Unknown pad.".into()),
         }
         Ok(())
     }
 
-    fn current_span(&self, d: usize) -> Option<[f64; 2]> {
-        self.audio.edit(|e| {
-            let deck = &e.decks[d];
-            let rate = f64::from(deck.track.as_ref()?.rate);
-            let (a, b) = deck.loop_range()?;
-            Some([a / rate, b / rate])
-        })
-    }
-
-    fn manual_pad(&mut self, d: usize, pad: usize) -> Result<(), String> {
-        let active = self.current_span(d);
-        let bank = &mut self.midi.pads[d];
-        let editing = bank.edge.take();
-        if let Some(span) = active {
-            bank.last = Some(span);
+    pub(super) fn editing_loop(&mut self, d: usize) -> bool {
+        let Some((_, span)) = self.midi.pads[d].edge else {
+            return false;
+        };
+        if self.current_span(d) == Some(span) {
+            return true;
         }
-        match pad {
-            0 | 1 if active.is_some() => {
-                let edge = pad == 0;
-                bank.edge = (editing != Some(edge)).then_some(edge);
-                self.message = match bank.edge {
-                    Some(true) => "Turn jog to adjust Loop In.",
-                    Some(false) => "Turn jog to adjust Loop Out.",
-                    None => "Loop edit off.",
-                }
-                .into();
-            }
-            0 => {
-                bank.last = None;
-                self.edit_loop(d, Deck::loop_in);
-            }
-            1 => self.edit_loop(d, Deck::loop_out),
-            2 if active.is_some() => self.edit_loop(d, Deck::toggle_loop),
-            2 | 3 => {
-                let [a, b] = bank.last.ok_or("Set a loop first.")?;
-                self.edit_loop(d, |deck| deck.recall_loop(a, b));
-            }
-            4 | 5 => {
-                bank.slot = if pad == 4 {
-                    bank.slot.saturating_sub(1)
-                } else {
-                    (bank.slot + 1).min(7)
-                };
-                let slot = bank.slot;
-                let row = self.timing_row(d).ok_or("Load a track first.")?;
-                let saved = self.library.rows[row].loops[slot];
-                if let Some([a, b]) = saved {
-                    self.midi.pads[d].last = saved;
-                    if active.is_some() {
-                        self.edit_loop(d, |deck| deck.recall_loop(a, b));
-                        if !self.message.is_empty() {
-                            return Ok(());
-                        }
-                    }
-                }
-                self.message = format!(
-                    "Loop slot {} · {}",
-                    slot + 1,
-                    if saved.is_some() { "saved" } else { "empty" }
-                );
-            }
-            6 => {
-                let slot = bank.slot;
-                let span = bank.last.ok_or("Set a loop before saving it.")?;
-                let row = self.timing_row(d).ok_or("Load a track first.")?;
-                self.library.edit_row(row).loops[slot] = Some(span);
-                self.mark_settings_dirty();
-                self.message = format!("Loop saved to slot {}", slot + 1);
-            }
-            _ => return Err("Unknown manual loop action.".into()),
-        }
-        Ok(())
+        self.midi.clear_loop_edit(d);
+        false
     }
 
     pub(super) fn turn_loop_edge(&mut self, d: usize, delta: i32) -> bool {
-        let Some(edge) = self.midi.pads[d].edge else {
+        if !self.editing_loop(d) {
+            return false;
+        }
+        let Some((edge, _)) = self.midi.pads[d].edge.take() else {
             return false;
         };
-        if self.current_span(d) != self.midi.pads[d].last {
-            self.midi.pads[d].edge = None;
-            return true;
-        }
-        self.edit_loop(d, |deck| deck.adjust_loop(edge, f64::from(delta) * 0.001));
-        self.midi.pads[d].last = self.current_span(d);
+        self.edit_loop(d, |deck| deck.jog_loop(edge, delta));
+        self.midi.pads[d].edge = self.current_span(d).map(|updated| (edge, updated));
         true
     }
 }

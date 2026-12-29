@@ -110,6 +110,15 @@ fn loops(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
                 app.edit_loop(d, crate::engine::Deck::loop_out);
             }
         }
+        if s.loop_in.is_none()
+            && (s.manual || (s.region.is_none() && app.can_reloop(d)))
+            && ui
+                .button("Reloop")
+                .on_hover_text("Return to Loop In without changing Play or Pause")
+                .clicked()
+        {
+            app.reloop(d);
+        }
         ui.small(status);
     });
     if s.region.is_some() && !s.slip_loop {

@@ -10,7 +10,7 @@ impl Studio {
                 .audio
                 .edit(|e| self.midi.mixer.channel(e, d, cc, raw))?,
             Action::Jog { delta, .. } if self.turn_loop_edge(d, delta) => (),
-            Action::Touch { .. } if self.midi.editing_loop(d) => (),
+            Action::Touch { .. } if self.editing_loop(d) => (),
             Action::Jog { surface, delta, at } => self.jog_motion(d, surface, delta, at)?,
             Action::Touch { fast, .. } => self.press_wheel(d, fast)?,
             Action::Vinyl => self.toggle_vinyl(d),

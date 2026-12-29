@@ -1,3 +1,4 @@
+mod manual;
 use super::*;
 use std::io::Write;
 

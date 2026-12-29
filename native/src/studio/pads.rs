@@ -1,7 +1,7 @@
 use super::Studio;
 
 impl Studio {
-    fn editable_pad_row(&self, d: usize, slot: usize) -> Result<usize, String> {
+    pub(super) fn editable_pad_row(&self, d: usize, slot: usize) -> Result<usize, String> {
         if d >= self.count || slot >= 8 || self.pending[d].is_some() || self.held[d] {
             return Err("Finish loading or release Cue before editing pads.".into());
         }
@@ -51,17 +51,23 @@ impl Studio {
             return Ok(());
         }
         self.library.edit_row(i).swap_pads(loops, a, b);
-        if !loops {
-            // Pitch Play follows the selected cue even on a hidden copy of the track.
-            for deck in 0..4 {
-                if self.timing_row(deck) == Some(i) {
-                    let slot = &mut self.pitch_cue[deck];
-                    if *slot == a {
-                        *slot = b;
-                    } else if *slot == b {
-                        *slot = a;
-                    }
-                }
+        // A selected pad follows its content on every copy of the track.
+        for deck in 0..4 {
+            if self.timing_row(deck) != Some(i) {
+                continue;
+            }
+            let slot = if loops {
+                let Some(slot) = self.manual[deck].slot.as_mut() else {
+                    continue;
+                };
+                slot
+            } else {
+                &mut self.pitch_cue[deck]
+            };
+            if *slot == a {
+                *slot = b;
+            } else if *slot == b {
+                *slot = a;
             }
         }
         self.mark_settings_dirty();

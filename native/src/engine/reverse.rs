@@ -38,6 +38,14 @@ impl Engine {
 
 impl Deck {
     pub(super) fn rewind_for_play(&mut self) {
+        if let Some(region) = self.region.filter(|r| r.beats.is_none()) {
+            if self.reverse && (self.position <= region.start || self.position > region.end) {
+                self.position = region.end;
+            } else if !self.reverse && self.position >= region.end {
+                self.position = region.start;
+            }
+            return;
+        }
         if self.reverse {
             if self.position <= 0. && self.region.is_none() {
                 self.position = self.frames();

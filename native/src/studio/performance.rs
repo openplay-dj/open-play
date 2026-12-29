@@ -96,60 +96,6 @@ impl Studio {
 }
 
 impl Studio {
-    pub fn edit_loop(
-        &mut self,
-        d: usize,
-        action: impl FnOnce(&mut super::Deck) -> Result<(), String>,
-    ) {
-        if self.pending[d].is_some() || self.held[d] {
-            self.message = "Finish loading or release Cue before changing the loop.".into();
-            return;
-        }
-        self.cancel_autoplay(d);
-        let result = self.audio.edit(|engine| {
-            action(&mut engine.decks[d])?;
-            engine.transport_changed();
-            Ok::<_, String>(())
-        });
-        self.message = result.err().unwrap_or_default();
-    }
-
-    pub fn saved_loop(&mut self, d: usize, pad: usize, clear: bool) {
-        self.cancel_autoplay(d);
-        let Some(i) = self.timing_row(d) else { return };
-        if self.pending[d].is_some() || self.held[d] {
-            self.message = "Finish loading or release Cue before changing the loop.".into();
-            return;
-        }
-        let row = self.library.edit_row(i);
-        if clear {
-            if let Err(message) = row.set_pad_label(true, pad, "", None) {
-                self.message = message;
-                return;
-            }
-            row.loops[pad] = None;
-        } else if let Some([start, end]) = row.loops[pad] {
-            self.edit_loop(d, |deck| deck.recall_loop(start, end));
-            return;
-        } else {
-            let range = self.audio.edit(|e| {
-                let deck = &e.decks[d];
-                let rate = deck.track.as_ref()?.rate as f64;
-                let (a, b) = deck.loop_range()?;
-                Some([a / rate, b / rate])
-            });
-            let Some(range) = range else {
-                self.message = "Set a loop before saving it.".into();
-                return;
-            };
-            row.loops[pad] = Some(range);
-        }
-        self.mark_settings_dirty();
-        self.message.clear();
-    }
-}
-
-impl Studio {
     pub fn set_instant_doubles(&mut self, enabled: bool) {
         self.library.instant_doubles = enabled;
         self.dirty = true;

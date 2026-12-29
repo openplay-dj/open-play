@@ -10,6 +10,7 @@ pub use folders::{CrateEdit, Destination};
 pub mod gain;
 mod install;
 mod loading;
+mod manual;
 pub mod midi;
 mod pads;
 mod performance;
@@ -61,6 +62,7 @@ pub struct Studio {
     staged_backup: Option<Library>,
     session_load: session::SessionLoad,
     pub midi: midi::Midi,
+    manual: [manual::Memory; 4],
     pub audio: Audio,
     pub audible: bool,
     pub cue_output: bool,
@@ -177,6 +179,7 @@ impl Studio {
             staged_backup: None,
             session_load: Default::default(),
             midi: Default::default(),
+            manual: Default::default(),
             audio,
             audible,
             cue_output,

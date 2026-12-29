@@ -41,7 +41,27 @@ impl Deck {
     pub fn loop_out(&mut self) -> Result<(), String> {
         let start = self.pending_in.ok_or("Set Loop In first.")?;
         let region = self.validate_region(start, self.mark_position(), self.loop_rate()?)?;
-        self.activate_manual(region, start)
+        self.set_manual_bounds(region)
+    }
+
+    pub fn enable_loop(&mut self, start_secs: f64, end_secs: f64) -> Result<(), String> {
+        let rate = self.loop_rate()?;
+        let region = self.validate_region(start_secs * rate, end_secs * rate, rate)?;
+        self.set_manual_bounds(region)
+    }
+
+    // Setting bounds does not retrigger. Forward playback can approach IN
+    // from before it, and an idle deck keeps its position until Play.
+    fn set_manual_bounds(&mut self, region: LoopRegion) -> Result<(), String> {
+        let target = if self.playing
+            && (self.position >= region.end && !self.reverse
+                || self.reverse && (self.position <= region.start || self.position > region.end))
+        {
+            region.start
+        } else {
+            self.position
+        };
+        self.activate_manual(region, target)
     }
 
     pub fn recall_loop(&mut self, start_secs: f64, end_secs: f64) -> Result<(), String> {
@@ -51,17 +71,41 @@ impl Deck {
     }
 
     pub fn adjust_loop(&mut self, start: bool, delta_secs: f64) -> Result<(), String> {
-        let (mut left, mut right) = self.loop_range().ok_or("Enable a loop first.")?;
+        let (left, right) = self.loop_range().ok_or("Enable a loop first.")?;
         let rate = self.loop_rate()?;
-        let edge = if start { &mut left } else { &mut right };
-        *edge += delta_secs * rate;
-        let region = self.validate_region(left, right, rate)?;
-        let target = if (region.start..region.end).contains(&self.position) {
-            self.position
+        let delta = delta_secs * rate;
+        let (a, b) = if start {
+            (left + delta, right)
         } else {
-            region.start
+            (left, right + delta)
         };
-        self.activate_manual(region, target)
+        let region = self.validate_region(a, b, rate)?;
+        if start
+            && self.playing
+            && !self.reverse
+            && self.position >= left
+            && self.position < region.start
+        {
+            return self.activate_manual(region, region.start);
+        }
+        self.set_manual_bounds(region)
+    }
+
+    pub fn jog_loop(&mut self, start: bool, ticks: i32) -> Result<(), String> {
+        let (left, right) = self.loop_range().ok_or("Enable a loop first.")?;
+        let rate = self.loop_rate()?;
+        let gap = (rate * 0.001).max(1.);
+        let delta = f64::from(ticks) * rate * 0.001;
+        let (a, b) = if start {
+            ((left + delta).clamp(0., (right - gap).max(0.)), right)
+        } else {
+            (
+                left,
+                (right + delta).clamp((left + gap).min(self.frames()), self.frames()),
+            )
+        };
+        let region = self.validate_region(a, b, rate)?;
+        self.set_manual_bounds(region)
     }
 
     fn validate_region(&self, start: f64, end: f64, rate: f64) -> Result<LoopRegion, &'static str> {
@@ -82,8 +126,14 @@ impl Deck {
     }
 
     fn activate_manual(&mut self, region: LoopRegion, target: f64) -> Result<(), String> {
-        let at_out = self.playing && self.position == region.end;
-        self.move_to(target)?;
+        let at_out = self.playing && !self.reverse && self.position == region.end;
+        if self.position != target {
+            self.move_to(target)?;
+        } else {
+            // No seek is needed, including a paused cursor at the file end.
+            self.natural_end = false;
+            self.pending_in = None;
+        }
         if at_out && let Some(track) = &self.track {
             // OUT is exclusive. The outgoing head must not play past it.
             self.fade = Some(Fade::from_out(&track.samples, region.end));
@@ -185,3 +235,6 @@ mod tests {
         assert!(!e.decks[0].manual_loop());
     }
 }
+
+#[cfg(test)]
+mod behavior;
