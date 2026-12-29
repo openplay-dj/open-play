@@ -124,6 +124,11 @@ impl Engine {
         if !self.decks[d].synced {
             // A new, unrelated group must not drag the old group to its tempo.
             self.decks.iter_mut().for_each(Deck::leave);
+        } else if let Some(previous) = self.master_deck
+            && self.reference(previous).is_some()
+        {
+            // Moving Master within the group changes roles, not membership.
+            self.decks[previous].synced = true;
         }
         self.decks[d].leave();
         self.master_deck = Some(d);

@@ -162,6 +162,7 @@ impl super::Engine {
         dest.stopped = src.stopped;
         dest.loop_beats = src.loop_beats;
         dest.region = src.region;
+        dest.pending_in = src.pending_in;
         dest.muted = true;
         dest.synced = src.synced || self.master_deck == Some(source);
         dest.armed = src.armed;

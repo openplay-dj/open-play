@@ -3,6 +3,7 @@ use crate::library::Crate;
 pub(super) enum Choice {
     Select(usize),
     Favorite,
+    Color(Option<[u8; 3]>),
     Move(usize),
     Remove,
 }
@@ -23,9 +24,14 @@ pub(super) fn pick(
         .show(|ui| {
             let opening = menu.clicked();
             let confirm = ui.id().with(("remove crate", current));
+            let color_id = ui.id().with(("crate color", current));
             if opening {
+                ui.data_mut(|d| d.remove::<Color32>(color_id));
                 ui.data_mut(|d| d.remove::<String>(confirm));
                 query.clear();
+            }
+            if color::picker(ui, color_id, &mut picked) {
+                return;
             }
             if let Some(name) = ui.data(|d| d.get_temp::<String>(confirm))
                 && crates.get(current).is_some_and(|c| c.name == name)
@@ -105,6 +111,7 @@ pub(super) fn pick(
                         [ui.available_width(), 24.],
                         Button::selectable(current == i, &label).truncate(),
                     );
+                    color::tag(ui, &row, c.color);
                     if row.on_hover_text(label).clicked() {
                         picked = Some(Choice::Select(i));
                         ui.close();
@@ -127,6 +134,9 @@ pub(super) fn pick(
                     }
                     ui.add(Label::new(format!("Selected · {}", c.name)).truncate());
                 });
+                if let Some(choice) = color::edit(ui, c.color, color_id) {
+                    picked = Some(choice);
+                }
                 ui.add_enabled_ui(!busy, |ui| {
                     ui.horizontal(|ui| {
                         for (title, offset) in [("Move up", -1), ("Move down", 1)] {

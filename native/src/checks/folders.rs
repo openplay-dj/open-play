@@ -184,6 +184,10 @@ fn same_track_library_double_prefers_pair_but_restore_keeps_independent_position
     assert!(!app.library.instant_doubles);
     app.audio.edit(|e| {
         e.decks[0].seek(0.1);
+        e.decks[2].seek(0.5);
+        e.decks[2].quantize = false;
+        e.decks[3].quantize = false;
+        e.decks[2].loop_in().unwrap();
         e.decks[2].seek(0.6);
     });
     let ctx = Context::default();
@@ -204,6 +208,14 @@ fn same_track_library_double_prefers_pair_but_restore_keeps_independent_position
             && std::sync::Arc::ptr_eq(c.track.as_ref().unwrap(), d.track.as_ref().unwrap())
     });
     assert!(linked);
+    app.pads = Some(3);
+    recovery::click_label(&mut app, &ctx, "Out");
+    let loops = app.audio.edit(|e| {
+        let c = &e.decks[2];
+        let d = &e.decks[3];
+        (c.pending_loop_in(), c.loop_range(), d.loop_range())
+    });
+    app.pads = None;
     // C's paired deck D has the wrong row. Prefer a matching source over any other track.
     app.load_from_library(1, 2);
     assert_eq!(app.loaded[2], Some(other.clone()));
@@ -226,6 +238,7 @@ fn same_track_library_double_prefers_pair_but_restore_keeps_independent_position
     );
     drop(app);
     fs::remove_dir_all(root).unwrap();
+    assert_eq!(loops, (Some(40000.), None, Some((40000., 48000.))));
 }
 
 #[test]

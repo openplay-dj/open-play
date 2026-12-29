@@ -54,21 +54,7 @@ fn shift_click(app: &mut Studio, ctx: &Context, pos: Pos2) {
 #[test]
 #[ignore = "requires four local OPEN_PLAY_TEST_TRACKS with compatible grids"]
 fn local_needle_lock_and_phase_recovery() {
-    let tracks = std::env::split_paths(&std::env::var_os("OPEN_PLAY_TEST_TRACKS").unwrap())
-        .collect::<Vec<_>>();
-    assert_eq!(tracks.len(), 4);
-    let mut app = Studio::new(4, None, false).unwrap();
-    assert!(!app.audible);
-    app.import(tracks, true);
-    let deadline = Instant::now() + Duration::from_secs(120);
-    while app.busy() {
-        app.tick();
-        assert!(Instant::now() < deadline);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    assert!(app.library.rows.iter().all(|r| !r.overview.is_empty()));
-    let ctx = Context::default();
-    view::style(&ctx);
+    let (mut app, ctx) = local_decks();
     recovery::click_label(&mut app, &ctx, "Library ▾");
     recovery::click_label(&mut app, &ctx, "Protect playing decks from seeks");
     assert!(app.library.protect_seek);
@@ -76,23 +62,7 @@ fn local_needle_lock_and_phase_recovery() {
     let at = |app: &Studio| app.audio.edit(|e| e.decks[3].fraction());
     click(&mut app, &ctx, 1078., 502.);
     assert!((0.49..0.51).contains(&at(&app)), "Paused seek {}", at(&app));
-    app.audio.edit(|e| {
-        for (i, d) in e.decks.iter_mut().enumerate() {
-            d.seek(0.28 + i as f64 * 0.08);
-        }
-    });
-    for (x, y) in [
-        (101., 391.),
-        (897., 391.),
-        (101., 579.),
-        (897., 579.),
-        (1324., 265.),
-        (521., 455.),
-        (1324., 455.),
-    ] {
-        click(&mut app, &ctx, x, y);
-    }
-    assert_group(&app);
+    start_linked(&mut app, &ctx);
     click(&mut app, &ctx, 900., 502.);
     assert!(app.message.contains("protected") && at(&app) > 0.51);
     // Aim a quarter beat late. Compute the pixel from the current real grids
@@ -127,5 +97,101 @@ fn local_needle_lock_and_phase_recovery() {
     assert!(manual[3].abs() > 0.01 && (manual[3] - later[3]).abs() < 0.0001);
     shift_click(&mut app, &ctx, tempo);
     assert_group(&app);
+    app.stop_all();
+}
+
+fn local_decks() -> (Studio, Context) {
+    let tracks = std::env::split_paths(&std::env::var_os("OPEN_PLAY_TEST_TRACKS").unwrap())
+        .collect::<Vec<_>>();
+    assert!(tracks.len() >= 4);
+    let mut app = Studio::new(4, None, false).unwrap();
+    assert!(!app.audible);
+    app.import(tracks[..4].to_vec(), true);
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while app.busy() {
+        app.tick();
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(app.library.rows.iter().all(|r| !r.overview.is_empty()));
+    let ctx = Context::default();
+    view::style(&ctx);
+    (app, ctx)
+}
+
+fn start_linked(app: &mut Studio, ctx: &Context) {
+    app.audio.edit(|e| {
+        for (i, d) in e.decks.iter_mut().enumerate() {
+            d.seek(0.28 + i as f64 * 0.08);
+        }
+    });
+    for (x, y) in [
+        (101., 391.),
+        (897., 391.),
+        (101., 579.),
+        (897., 579.),
+        (1324., 265.),
+        (521., 455.),
+        (1324., 455.),
+    ] {
+        click(app, ctx, x, y);
+    }
+    assert_group(app);
+}
+
+#[test]
+#[ignore = "requires five local OPEN_PLAY_TEST_TRACKS with the first four sync-compatible"]
+fn local_handoff_during_cold_replacement() {
+    let (mut app, ctx) = local_decks();
+    let next = std::env::split_paths(&std::env::var_os("OPEN_PLAY_TEST_TRACKS").unwrap())
+        .nth(4)
+        .unwrap();
+    frame(&mut app, &ctx, vec![]);
+    start_linked(&mut app, &ctx);
+    let status = |app: &Studio| {
+        app.audio.edit(|e| {
+            let bpm = e
+                .decks
+                .each_ref()
+                .map(|d| d.grid.as_ref().map(|g| g.local_bpm(d.position) * d.rate));
+            (e.master_deck, bpm, e.decks.each_ref().map(|d| d.position))
+        })
+    };
+    let initial = status(&app);
+    click(&mut app, &ctx, 1266., 455.); // D takes Master
+    assert_eq!(status(&app).0, Some(3));
+    click(&mut app, &ctx, 1193., 562.); // D tempo +
+    let (_, linked, start) = status(&app);
+    let tempo = linked[3].unwrap();
+    assert!(tempo > initial.1[0].unwrap());
+    assert!(linked.iter().all(|v| (v.unwrap() - tempo).abs() < 1e-6));
+    click(&mut app, &ctx, 897., 579.); // Pause D
+    assert_eq!(status(&app).0, Some(0));
+    app.import(vec![next.clone()], false);
+    app.load_from_library(app.library.index(&next).unwrap(), 3);
+    assert!(app.pending[3].is_some());
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let mut frames = 0;
+    while app.busy() {
+        frame(&mut app, &ctx, vec![]);
+        let (master, rates, _) = status(&app);
+        assert_eq!(master, Some(0));
+        assert!(rates[..3].iter().all(|v| (v.unwrap() - tempo).abs() < 1e-6));
+        assert!(Instant::now() < deadline);
+        frames += 1;
+        std::thread::sleep(Duration::from_millis(8));
+    }
+    assert_eq!(app.loaded[3], Some(next));
+    assert!(app.library.rows.iter().all(|r| !r.overview.is_empty()));
+    app.audio.edit(|e| {
+        assert!(!e.decks[3].playing && !e.decks[3].synced);
+        for (i, d) in e.decks[..3].iter().enumerate() {
+            assert!(d.playing && d.position > start[i]);
+        }
+    });
+    println!(
+        "Master A → D → A, {:.3} → {tempo:.3} BPM, {frames} frames during cold replacement",
+        initial.1[0].unwrap()
+    );
     app.stop_all();
 }

@@ -112,3 +112,53 @@ fn crate_favorites_open_the_same_crate_without_moving_it() {
     assert!(!library::Library::open(Some(file)).unwrap().crates()[last].favorite);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn crate_color_tag_tracks_the_crate_through_move_and_reopen() {
+    let dir = std::env::temp_dir().join(format!("openplay-crate-color-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let file = dir.join("state.json");
+    let mut app = Studio::new(4, Some(file.clone()), false).unwrap();
+    app.library.create_crate("Opening").unwrap();
+    app.library.create_crate("Closing").unwrap();
+    let row = app.library.add(dir.join("intro.wav"));
+    app.library.toggle_member(0, row).unwrap();
+    let ctx = Context::default();
+    view::style(&ctx);
+    let hit = |app: &mut Studio, label: &str| click_label(app, &ctx, label);
+    hit(&mut app, "Opening");
+    hit(&mut app, "▾");
+    hit(&mut app, "Custom…");
+    hit(&mut app, "Cancel");
+    assert_eq!(app.library.crates()[0].color, None);
+    hit(&mut app, "▾");
+    hit(&mut app, "Custom…");
+    hit(&mut app, "Apply color");
+    assert!(app.library.crates()[0].color.is_some());
+    hit(&mut app, "▾");
+    hit(&mut app, "D");
+    let tag = app.library.crates()[0].color.unwrap();
+    let [red, green, blue] = tag;
+    let swatch = egui::Color32::from_rgb(red, green, blue);
+    assert!(frame(&mut app, &ctx, vec![]).shapes.iter().any(|s| {
+        matches!(&s.shape, egui::Shape::Rect(r) if r.fill == swatch && r.rect.width() == 3.)
+    }));
+    hit(&mut app, "▾");
+    hit(&mut app, "Move down");
+    drop(app);
+    let mut resumed = Studio::new(4, Some(file.clone()), false).unwrap();
+    assert_eq!(resumed.library.crates()[1].color, Some(tag));
+    assert_eq!(resumed.library.crates()[0].color, None);
+    hit(&mut resumed, "▾");
+    hit(&mut resumed, "Opening · 1");
+    hit(&mut resumed, "▾");
+    hit(&mut resumed, "Clear");
+    assert_eq!(resumed.library.crates()[1].tracks, [row]);
+    assert!(resumed.loaded.iter().all(Option::is_none));
+    drop(resumed);
+    assert_eq!(
+        library::Library::open(Some(file)).unwrap().crates()[1].color,
+        None
+    );
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -1,6 +1,7 @@
 use super::*;
 
 mod chooser;
+mod color;
 pub(super) mod containing;
 mod order;
 
@@ -128,6 +129,7 @@ impl Browse {
                     .min_size(rect.size())
                     .fill(if self.open { BLUE } else { CTRL }),
             );
+            color::tag(ui, &response, c.color);
             dropped = drag::crate_target(ui, &response);
             if response
                 .on_hover_text(format!(
@@ -147,7 +149,7 @@ impl Browse {
                 INK,
                 CTRL,
             )
-            .on_hover_text("Choose, favorite, move or remove a crate");
+            .on_hover_text("Choose, favorite, color, move or remove a crate");
             if let Some(choice) = chooser::pick(
                 &menu,
                 crates,
@@ -160,6 +162,13 @@ impl Browse {
                     chooser::Choice::Select(i) => {
                         self.target = i;
                         self.open = true;
+                        return;
+                    }
+                    chooser::Choice::Color(rgb) => {
+                        match app.library.set_crate_color(self.target, rgb) {
+                            Ok(()) => app.mark_settings_dirty(),
+                            Err(reason) => app.message = reason,
+                        }
                         return;
                     }
                     chooser::Choice::Favorite => {

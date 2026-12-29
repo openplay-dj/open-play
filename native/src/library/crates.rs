@@ -10,6 +10,8 @@ pub struct Crate {
     pub tracks: Vec<usize>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub favorite: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<[u8; 3]>,
 }
 
 fn check_name(name: &str) -> Result<(), String> {
@@ -71,6 +73,7 @@ impl Library {
             name,
             tracks: Vec::new(),
             favorite: false,
+            color: None,
         });
         Ok(index)
     }
@@ -122,6 +125,11 @@ impl Library {
     pub fn toggle_crate_favorite(&mut self, index: usize) -> Result<(), String> {
         let target = self.crates.get_mut(index).ok_or("Missing crate.")?;
         target.favorite = !target.favorite;
+        Ok(())
+    }
+
+    pub fn set_crate_color(&mut self, index: usize, color: Option<[u8; 3]>) -> Result<(), String> {
+        self.crates.get_mut(index).ok_or("Missing crate.")?.color = color;
         Ok(())
     }
 
