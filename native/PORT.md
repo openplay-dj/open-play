@@ -10,8 +10,8 @@ Each row is a port boundary. The linked modules are starting points. Unlisted ac
 
 | Existing behavior and source | Rust entry point | Next parity check |
 | --- | --- | --- |
-| [Tempo](../prototype/deck-tempo.js), [tap](../prototype/deck-tap-tempo.js), [pitch slider](../prototype/tempo-slider.js) | [Tempo strip](src/view/tempo.rs) | Port the range selector and Tap. Keep Sync rate, slider position and reset consistent on A–D. |
-| [Loop pads](../prototype/loop-pads.js), [manual loops](../prototype/manual-loops.js), [hold/release](../prototype/holds.js) | [Performance](src/view/performance.rs), [loop engine](src/engine/loops.rs) | Compare roll release and quantization against the original advancing track clock. |
+| [Tempo](../prototype/deck-tempo.js), [tap](../prototype/deck-tap-tempo.js), [pitch slider](../prototype/tempo-slider.js) | [Tempo strip](src/view/tempo.rs) | Range, linked rate changes and Tap are available. Check controller pickup and the 30–300 BPM editor boundary. |
+| [Loop pads](../prototype/loop-pads.js), [manual loops](../prototype/manual-loops.js), [hold/release](../prototype/holds.js) | [Performance](src/view/performance.rs), [loop engine](src/engine/loops.rs) | Muted roll release crossed a warp and prior loop. Compare quantization and physical hold ownership. |
 | [Transport](../prototype/playback-intents.js), [Instant Double](../prototype/instant-double.js) | [Deck controls](src/view/decks.rs), [engine](src/engine/performance.rs) | Preserve the paired source, temporary cue ownership and channel controls. Add automatic same-file doubles, repeat and reverse. |
 | [Beat grid](../prototype/beatgrid.js), [Sync](../prototype/sync.js), [Smart Sync](../prototype/smart-sync.js) | [Grid](src/grid.rs), [transport](src/engine/sync.rs) | Compare paused starts, master changes and marker crossings. Keep heard alignment and pops separate from clock measurements. |
 | [Key lock](../prototype/keylock.js), [key shift](../prototype/deck-key-shift.js), [scratch](../prototype/deck-scratch.js) | [Render](src/engine/render.rs) | Preserve pitch with tempo changes, then verify scratch release and position. Current resampling changes pitch. |
@@ -26,3 +26,7 @@ Each row is a port boundary. The linked modules are starting points. Unlisted ac
 The original destination button first chooses the paired deck, then the first other loaded deck. Gain, trim, EQ and routing belong to the destination. Rust shares the already decoded audio and copies transport within one mixer edit. A copied follower keeps its manual phase offset. [Muted regression](src/checks/doubles.rs) covers C to D across a loop and master tempo change with the source file removed.
 
 The Rust destination starts muted as a deliberate safety difference. Automatic same-file loading, sampler destinations, key-lock, pitch shift, reverse and repeat parity remain open.
+
+## Tempo and roll comparison
+
+[The four-deck control check](src/checks/tempo_controls.rs) uses controlled beat grids to isolate the controls. It can run with generated WAVs or four paths via `OPEN_PLAY_TEST_TRACKS`. It reads rendered fader positions, exercises Tap and a saved grid lock, and holds and resizes a roll before releasing outside and losing focus. [The engine comparison](src/engine/roll.rs) compares the advancing timeline and output samples against a parallel unrolled transport. These checks leave detector accuracy, audible seams and device behavior open.

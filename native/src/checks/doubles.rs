@@ -21,7 +21,7 @@ fn instant_double_after_source_disappears_keeps_nudged_phase_without_adding_outp
     );
     app.audio.edit(|e| {
         e.decks[0].toggle();
-        e.set_rate(0, 1.03);
+        e.set_rate(0, 1.03).unwrap();
         e.sync(2).unwrap();
         e.decks[2].toggle();
         e.transport_changed();
@@ -60,7 +60,7 @@ fn instant_double_after_source_disappears_keeps_nudged_phase_without_adding_outp
         assert_eq!(d.route, engine::Route::Thru);
         assert_eq!(d.loop_range(), c.loop_range());
         assert_eq!((d.gain, d.trim_db, d.eq[0]), (0.8, 0., -6.));
-        e.set_rate(0, 1.09);
+        e.set_rate(0, 1.09).unwrap();
         let mut out = vec![[0.; 2]; 24576];
         e.render(&mut out, 8000);
         assert!(out.iter().all(|frame| *frame == [0.; 2]));

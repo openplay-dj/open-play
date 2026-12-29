@@ -33,6 +33,8 @@ pub struct Row {
     #[serde(skip)]
     pub previous_timing: Option<crate::studio::timing::Timing>,
     #[serde(default)]
+    pub grid_locked: bool,
+    #[serde(default)]
     pub timing: crate::studio::timing::Timing,
 }
 
@@ -119,6 +121,7 @@ impl Library {
             previous_timing: None,
             key: None,
             tags: Default::default(),
+            grid_locked: false,
             timing: Default::default(),
         }));
         index

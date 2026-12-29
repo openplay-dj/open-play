@@ -2,6 +2,7 @@ mod loading;
 mod performance;
 mod persistence;
 pub mod session;
+mod tap;
 pub mod timing;
 use crate::{
     audio::Audio,
@@ -37,6 +38,9 @@ pub struct Studio {
     pub count: usize,
     pub library: Library,
     pub loaded: [Option<PathBuf>; 4],
+    taps: [tap::TapTempo; 4],
+    pub rolls: crate::view::roll::Holds,
+    pub pitch: [crate::view::tempo::PitchRange; 4],
     pub deck_epoch: [u64; 4],
     pub pending: [Option<usize>; 4],
     pub held: [bool; 4],
@@ -93,6 +97,9 @@ impl Studio {
             count,
             library,
             loaded: Default::default(),
+            taps: Default::default(),
+            rolls: Default::default(),
+            pitch: Default::default(),
             deck_epoch: [0; 4],
             pending: [None; 4],
             held: [false; 4],

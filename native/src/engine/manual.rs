@@ -10,6 +10,9 @@ impl Deck {
     }
 
     fn loop_rate(&self) -> Result<f64, &'static str> {
+        if self.rolling() {
+            return Err("Release roll first.");
+        }
         if self.audition {
             return Err("Release cue preview before looping.");
         }

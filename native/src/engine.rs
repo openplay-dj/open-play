@@ -3,6 +3,7 @@ mod manual;
 mod mixer;
 mod performance;
 mod render;
+mod roll;
 mod sync;
 #[cfg(test)]
 mod tests;
@@ -55,6 +56,7 @@ pub struct Deck {
     pub sync_loss: Option<&'static str>,
     pub loop_beats: u8,
     region: Option<LoopRegion>,
+    roll: roll::Roll,
     pending_in: Option<f64>,
     armed: bool,
     stopped: bool,
@@ -82,6 +84,7 @@ impl Default for Deck {
             sync_loss: None,
             loop_beats: 4,
             region: None,
+            roll: Default::default(),
             pending_in: None,
             armed: false,
             stopped: true,
@@ -134,6 +137,7 @@ impl Deck {
 
     pub fn pause(&mut self) {
         self.playing = false;
+        self.roll = Default::default();
         self.fade = None;
         self.armed = self.synced;
         self.bend = 0.;
@@ -154,6 +158,7 @@ impl Deck {
         if !fraction.is_finite() {
             return;
         }
+        self.roll = Default::default();
         self.fade = None;
         self.region = None;
         self.position = fraction.clamp(0., 1.) * self.frames();
@@ -168,6 +173,7 @@ impl Deck {
         if self.audition || self.frames() == 0. {
             return;
         }
+        self.roll = Default::default();
         self.region = None;
         self.pending_in = None;
         if self.playing || self.position >= self.frames() {

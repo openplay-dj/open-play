@@ -58,6 +58,9 @@ impl Studio {
     }
 
     pub(super) fn advance_deck(&mut self, d: usize) {
+        self.audio.edit(|e| e.decks[d].end_roll());
+        self.taps[d] = Default::default();
+        self.pitch[d].reset_display();
         self.deck_epoch[d] = self.deck_epoch[d].wrapping_add(1);
         if self.editor.is_some_and(|(idx, _)| idx == d) {
             self.editor = None;

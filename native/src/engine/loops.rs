@@ -32,6 +32,9 @@ impl Deck {
     }
 
     pub fn toggle_loop(&mut self) -> Result<(), String> {
+        if self.rolling() {
+            return Err("Release roll first.".into());
+        }
         if self.region.is_some() {
             self.region = None;
         } else {
@@ -42,6 +45,9 @@ impl Deck {
     }
 
     pub fn set_loop_beats(&mut self, beats: u8) -> Result<(), String> {
+        if self.rolling() {
+            return Err("Release roll first.".into());
+        }
         if !matches!(beats, 1 | 2 | 4 | 8 | 16 | 32) {
             return Err("Choose a loop of 1, 2, 4, 8, 16 or 32 beats.".into());
         }

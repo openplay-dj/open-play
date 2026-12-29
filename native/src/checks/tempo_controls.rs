@@ -1,0 +1,185 @@
+use super::*;
+use std::fs;
+
+fn label(output: &egui::FullOutput, name: &str) -> Pos2 {
+    output
+        .shapes
+        .iter()
+        .rev()
+        .find_map(|item| match &item.shape {
+            egui::Shape::Text(t) if t.galley.text() == name => {
+                Some(t.pos + t.galley.rect.center().to_vec2())
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("Missing {name}"))
+}
+
+fn cap(output: &egui::FullOutput) -> Pos2 {
+    output
+        .shapes
+        .iter()
+        .find_map(|item| match &item.shape {
+            egui::Shape::Rect(r)
+                if r.rect.size() == vec2(23., 9.)
+                    && r.rect.center().x > 1320.
+                    && r.rect.center().y < 450. =>
+            {
+                Some(r.rect.center())
+            }
+            _ => None,
+        })
+        .expect("B tempo cap")
+}
+
+fn tap_at(app: &mut Studio, ctx: &Context, pos: Pos2, time: f64) {
+    for pressed in [true, false] {
+        let input = RawInput {
+            time: Some(if pressed { time - 0.01 } else { time }),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360., 900.))),
+            events: vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| app.draw(ctx));
+    }
+}
+
+#[test]
+fn pitch_tap_and_held_roll_on_four_decks() {
+    let dir = std::env::temp_dir().join(format!("openplay-tempo-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let library = dir.join("state.json");
+    let mut app = Studio::new(4, Some(library.clone()), false).unwrap();
+    let paths = if let Some(paths) = std::env::var_os("OPEN_PLAY_TEST_TRACKS") {
+        std::env::split_paths(&paths).take(4).collect()
+    } else {
+        (0..4)
+            .map(|i| {
+                let path = dir.join(format!("{i}.wav"));
+                fs::write(&path, recovery::fixture_wav()).unwrap();
+                path
+            })
+            .collect()
+    };
+    app.import(paths, true);
+    let start = Instant::now();
+    while app.busy() {
+        app.tick();
+        assert!(start.elapsed() < Duration::from_secs(120));
+        std::thread::sleep(Duration::from_millis(4));
+    }
+    assert_eq!(app.library.rows.len(), 4);
+    // Controlled grid inputs isolate UI and transport from detector accuracy.
+    for (d, bpm) in [132., 120., 110., 128.].into_iter().enumerate() {
+        app.change_grid(
+            d,
+            studio::timing::Timing {
+                fixed: Some(bpm),
+                ..Default::default()
+            },
+        );
+    }
+    let ctx = Context::default();
+    view::style(&ctx);
+    let draw = |app: &mut Studio| frame(app, &ctx, vec![]);
+    let rest = cap(&draw(&mut app));
+    click(&mut app, &ctx, 101., 391.);
+    click(&mut app, &ctx, 1324., 265.);
+    let synced = draw(&mut app);
+    let at = cap(&synced);
+    assert!(at.y > rest.y + 10.);
+    let dial = label(&synced, "+10.0%");
+    assert!(
+        app.audio
+            .edit(|e| e.decks[1].synced && !e.decks[1].playing && e.decks[0].rate == 1.)
+    );
+    for _ in 0..2 {
+        click(&mut app, &ctx, dial.x, dial.y);
+        draw(&mut app);
+    }
+    let wide = cap(&draw(&mut app));
+    assert!(wide.y > rest.y && wide.y < at.y);
+    assert!(
+        app.audio
+            .edit(|e| e.decks[1].synced && (e.decks[1].rate - 1.1).abs() < 1e-8)
+    );
+    eprintln!("B cap center={} synced={} widened={}", rest.y, at.y, wide.y);
+    // Release Sync, tap 120 audible BPM at +10%, then lock the grid.
+    click(&mut app, &ctx, 1324., 265.);
+    click(&mut app, &ctx, 1204., 265.);
+    draw(&mut app);
+    let tap = label(&draw(&mut app), "Tap BPM");
+    frame(&mut app, &ctx, vec![Event::PointerMoved(tap)]);
+    let tap = label(&draw(&mut app), "Tap BPM");
+    tap_at(&mut app, &ctx, tap, 4.);
+    tap_at(&mut app, &ctx, tap, 4.5);
+    assert_eq!(
+        app.library.rows[1].timing.fixed,
+        Some(109.09),
+        "{}",
+        app.message
+    );
+    recovery::click_label(&mut app, &ctx, "Lock beat grid");
+    assert!(app.library.rows[1].grid_locked);
+    app.undo_grid(1);
+    assert_eq!(app.library.rows[1].timing.fixed, Some(109.09));
+    app.editor = None;
+    for i in 1..4 {
+        app.audio.edit(|e| e.sync(i).unwrap());
+        app.act(i, engine::Deck::toggle);
+    }
+    app.pads = Some(3);
+    draw(&mut app);
+    draw(&mut app);
+    let pads = draw(&mut app);
+    let initial = label(&pads, "1/2");
+    let pads = frame(&mut app, &ctx, vec![Event::PointerMoved(initial)]);
+    let half = label(&pads, "1/2");
+    let quarter = label(&pads, "1/4");
+    pointer(&mut app, &ctx, half.x, half.y, true);
+    let render = |app: &Studio| {
+        app.audio.edit(|e| {
+            e.render(&mut vec![[0.; 2]; 13571], 48000);
+            assert!(e.decks.iter().all(|d| d.playing));
+            assert_eq!(e.master_deck, Some(0));
+            assert!(e.decks[1..].iter().all(|d| d.synced));
+            e.decks[3].roll_beats()
+        })
+    };
+    assert_eq!(render(&app), Some(0.5), "{}", app.message);
+    frame(&mut app, &ctx, vec![Event::PointerMoved(quarter)]);
+    assert_eq!(render(&app), Some(0.25), "roll resize {}", app.message);
+    pointer(&mut app, &ctx, 8., 8., false);
+    assert_eq!(render(&app), None);
+    let latest = label(&draw(&mut app), "1/2");
+    frame(&mut app, &ctx, vec![Event::PointerMoved(latest)]);
+    pointer(&mut app, &ctx, latest.x, latest.y, true);
+    assert_eq!(
+        render(&app),
+        Some(0.5),
+        "pad {half:?} now {latest:?} {}",
+        app.message
+    );
+    let _ = ctx.run(
+        RawInput {
+            focused: false,
+            ..Default::default()
+        },
+        |ctx| app.draw(ctx),
+    );
+    assert_eq!(render(&app), None);
+    app.stop_all();
+    drop(app);
+    let saved = library::Library::open(Some(library)).unwrap();
+    assert_eq!(saved.rows[1].timing.fixed, Some(109.09));
+    assert!(saved.rows[1].grid_locked);
+    fs::remove_dir_all(dir).unwrap();
+}

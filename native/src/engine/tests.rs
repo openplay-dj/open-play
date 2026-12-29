@@ -111,7 +111,7 @@ fn four_decks_follow_d_and_relaunch_without_pressing_sync_again() {
     }
     e.decks[0].pause();
     e.decks[0].seek(0.5);
-    e.set_rate(3, 1.03);
+    e.set_rate(3, 1.03).unwrap();
     e.render(&mut [[0.; 2]; 3017], 48_000);
     e.decks[0].toggle();
     e.render(&mut [[0.; 2]; 544], 48_000);
@@ -121,7 +121,8 @@ fn four_decks_follow_d_and_relaunch_without_pressing_sync_again() {
     e.transport_changed();
     assert_eq!(e.master_deck, Some(0));
     assert!(e.decks[1].synced && e.decks[2].synced);
-    e.set_rate(1, 0.95);
+    e.unsync(1);
+    e.set_rate(1, 0.95).unwrap();
     assert!(!e.decks[1].synced && e.decks[2].synced);
     e.decks[2].load(track(24_000, 120., |_| [0.; 2]));
     assert!(!e.decks[2].synced && !e.decks[2].playing);
@@ -196,7 +197,7 @@ fn nudging_keeps_offset_until_explicit_realign_and_grid_updates_relock() {
     close(beat(&e.decks[0]), beat(&e.decks[1]));
     close(e.decks[1].rate, 123. / 120.);
     e.unsync(1);
-    e.set_rate(0, 0.90);
+    e.set_rate(0, 0.90).unwrap();
     close(e.decks[1].rate, 123. / 120.);
 }
 
@@ -204,7 +205,7 @@ fn nudging_keeps_offset_until_explicit_realign_and_grid_updates_relock() {
 fn refuses_missing_clock_or_impossible_tempo_without_mutating_transport() {
     let mut e = Engine::default();
     e.decks[0].load(track(8000, 120., |_| [0.; 2]));
-    e.decks[1].load(track(8000, 90., |_| [0.; 2]));
+    e.decks[1].load(track(8000, 29., |_| [0.; 2]));
     assert!(e.sync(1).is_err());
     assert!(e.select_master(0).is_err());
     e.decks[0].toggle();
@@ -219,8 +220,8 @@ fn refuses_missing_clock_or_impossible_tempo_without_mutating_transport() {
     assert!(!e.decks[1].synced && e.decks[1].playing);
     assert_eq!(e.decks[1].position, 873.);
     assert_eq!(e.decks[1].rate, 1.);
-    e.set_rate(0, 2.);
-    assert_eq!(e.decks[0].rate, 1.16);
+    e.set_rate(0, 5.).unwrap();
+    assert_eq!(e.decks[0].rate, 4.);
     e.decks[0].stop();
     e.transport_changed();
     assert_eq!(e.master_deck, None);

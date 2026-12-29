@@ -9,6 +9,7 @@ mod ownership;
 mod preparation;
 mod recovery;
 mod replacement;
+mod tempo_controls;
 use super::*;
 use egui::{Context, Event, Pos2, RawInput, Rect, pos2, vec2};
 use std::time::{Duration, Instant};

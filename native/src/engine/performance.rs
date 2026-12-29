@@ -24,6 +24,9 @@ impl Deck {
     }
 
     pub(super) fn move_to(&mut self, target: f64) -> Result<(), String> {
+        if self.rolling() {
+            return Err("Release roll first.".into());
+        }
         if self.audition {
             return Err("Release the cue preview first.".into());
         }

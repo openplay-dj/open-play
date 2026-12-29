@@ -64,6 +64,17 @@ pub fn button(
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 pub fn fader(ui: &mut Ui, rect: Rect, name: &str, v: &mut f32, reset: f32, color: Color32) -> bool {
+    stepped_fader(ui, rect, name, v, reset, color, 0.01)
+}
+pub fn stepped_fader(
+    ui: &mut Ui,
+    rect: Rect,
+    name: &str,
+    v: &mut f32,
+    reset: f32,
+    color: Color32,
+    step_size: f32,
+) -> bool {
     let vertical = rect.height() > rect.width();
     let resp = ui.interact(rect, ui.id().with(name), Sense::click_and_drag());
     let c = rect.center();
@@ -79,7 +90,12 @@ pub fn fader(ui: &mut Ui, rect: Rect, name: &str, v: &mut f32, reset: f32, color
         )
     };
     let old = *v;
-    if resp.double_clicked() {
+    let reset_requested = ui.input(|i| {
+        (i.modifiers.command || i.modifiers.ctrl)
+            && (resp.interact_pointer_pos().is_some()
+                || (resp.has_focus() && i.key_pressed(Key::Home)))
+    });
+    if resp.double_clicked() || reset_requested {
         *v = reset;
     } else if let Some(p) = resp.interact_pointer_pos() {
         *v = ((p - a).dot(b - a) / (b - a).length_sq()).clamp(0., 1.);
@@ -89,7 +105,9 @@ pub fn fader(ui: &mut Ui, rect: Rect, name: &str, v: &mut f32, reset: f32, color
             (i.key_pressed(Key::ArrowRight) || i.key_pressed(Key::ArrowUp)) as i8
                 - (i.key_pressed(Key::ArrowLeft) || i.key_pressed(Key::ArrowDown)) as i8
         });
-        *v = (*v + step as f32 * 0.01).clamp(0., 1.);
+        if step != 0 && !reset_requested {
+            *v = (*v + step as f32 * step_size).clamp(0., 1.);
+        }
     }
     let h = a + (b - a) * *v;
     let p = ui.painter();

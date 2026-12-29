@@ -105,6 +105,10 @@ impl Studio {
             self.message = "Reload the relinked track before editing its grid.".into();
             return false;
         };
+        if self.library.rows[i].grid_locked {
+            self.message = "Unlock this beat grid before editing.".into();
+            return false;
+        }
         if !timing.valid() {
             self.message = "Check BPM, anchor or grid offset.".into();
             return false;
@@ -137,6 +141,7 @@ impl Studio {
         self.audio.edit(|e| {
             for (idx, grid) in grids.into_iter().enumerate() {
                 if affected[idx] {
+                    e.decks[idx].end_roll();
                     e.decks[idx].grid = grid;
                 }
             }

@@ -1,6 +1,7 @@
 use super::{Deck, Engine, Fade};
 
-const LIMITS: std::ops::RangeInclusive<f64> = 0.84..=1.16;
+mod tempo;
+pub(super) use tempo::{RANGE_ERROR, bounded_rate};
 
 #[derive(Clone, Copy)]
 struct Reference {
@@ -58,10 +59,7 @@ impl Deck {
                 return Err("No matching beat in this track.");
             }
         }
-        let rate = master.bpm / grid.local_bpm(target);
-        if !LIMITS.contains(&rate) {
-            return Err("Sync exceeds the ±16% tempo range.");
-        }
+        let rate = bounded_rate(master.bpm / grid.local_bpm(target)).ok_or(RANGE_ERROR)?;
         if (target - self.position).abs() > 1e-5 {
             if !self.armed {
                 if self.fade.is_some() {
@@ -69,6 +67,7 @@ impl Deck {
                 }
                 self.fade = Some(Fade::new(self.position, self.rate * (1. + self.bend)));
             }
+            self.end_roll();
             self.position = target;
         }
         self.rate = rate;
@@ -130,14 +129,6 @@ impl Engine {
         }
     }
 
-    pub fn set_rate(&mut self, d: usize, rate: f64) {
-        if let Some(deck) = self.decks.get_mut(d).filter(|_| rate.is_finite()) {
-            deck.leave();
-            deck.rate = rate.clamp(*LIMITS.start(), *LIMITS.end());
-            self.transport_changed();
-        }
-    }
-
     pub fn grid_changed(&mut self, d: usize) {
         self.decks.iter_mut().for_each(Deck::refresh_loop);
         let master_changed = self.master_deck == Some(d);
@@ -192,7 +183,7 @@ mod tests {
 
     #[test]
     fn tempo_marker_keeps_phase_or_reports_release() {
-        for bpm in [125., 150.] {
+        for bpm in [125., 150., 300.] {
             let mut e = Engine::default();
             for d in &mut e.decks[..2] {
                 d.load(track(8000, 120., |_| [0.1; 2]));
@@ -200,21 +191,28 @@ mod tests {
             }
             let b = &mut e.decks[1];
             b.grid = Some(Arc::new(
-                b.grid.as_ref().unwrap().warped([(4000., bpm)]).unwrap(),
+                b.grid
+                    .as_ref()
+                    .unwrap()
+                    .warped([(if bpm == 300. { 2000. } else { 4000. }, bpm)])
+                    .unwrap(),
             ));
+            if bpm == 300. {
+                e.set_rate(0, 0.5).unwrap();
+            }
             e.sync(1).unwrap();
             e.render(&mut vec![[0.; 2]; 5000], 8000);
             assert_eq!(e.master_deck, Some(0));
-            assert_eq!(e.decks[0].position, 5000.);
+            assert_eq!(e.decks[0].position, if bpm == 300. { 2500. } else { 5000. });
             let b = &mut e.decks[1];
             assert!(b.playing);
-            if bpm == 125. {
+            if bpm != 300. {
                 assert!(b.synced && b.sync_loss.is_none());
-                assert!((b.rate - 0.96).abs() < 1e-6);
-                assert!((b.position - 4960.).abs() < 1e-6);
+                assert!((b.rate - 120. / bpm).abs() < 1e-6);
+                assert!((b.position - (4000. + 1000. * 120. / bpm)).abs() < 1e-6);
             } else {
-                assert!(!b.synced && b.sync_loss.unwrap().contains("16%"));
-                assert!((0.84..=1.16).contains(&b.rate));
+                assert!(!b.synced && b.sync_loss == Some(super::RANGE_ERROR));
+                assert!(super::bounded_rate(b.rate).is_some());
                 b.stop();
                 assert!(b.sync_loss.is_none());
             }

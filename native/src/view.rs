@@ -5,8 +5,9 @@ mod header;
 mod mixer;
 mod performance;
 mod phase;
+pub(crate) mod roll;
 mod status;
-mod tempo;
+pub(crate) mod tempo;
 mod timing;
 
 use crate::{media::Track, studio::Studio};
@@ -208,6 +209,7 @@ impl Studio {
                 self.finish_cues(true);
             }
         }
+        roll::release_stale(ctx, self);
         let s = self.snapshot();
         CentralPanel::default()
             .frame(Frame::NONE.fill(Color32::BLACK))

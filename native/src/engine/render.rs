@@ -29,7 +29,7 @@ impl Fade {
     }
 }
 
-fn read(samples: &[[f32; 2]], pos: f64) -> [f32; 2] {
+pub(super) fn read(samples: &[[f32; 2]], pos: f64) -> [f32; 2] {
     let i = pos as usize;
     let Some(a) = samples.get(i) else {
         return [0.; 2];
@@ -179,7 +179,10 @@ impl Deck {
                     self.fade = None;
                 }
             }
-            self.mixer.mix(input, frame, poles, peak);
+            let audible =
+                self.roll
+                    .sample(input, &track.samples, self.grid.as_deref(), sample_rate);
+            self.mixer.mix(audible, frame, poles, peak);
             let mut next =
                 self.position + self.rate * bend * track.rate as f64 / sample_rate as f64;
             if let Some(region) = self.region {
@@ -198,13 +201,13 @@ impl Deck {
                 }
                 let rate = distance / (scale * bend);
                 // Allow round-off when differencing absolute source frame numbers.
-                if (0.84 - 1e-6..=1.16 + 1e-6).contains(&rate) {
-                    self.rate = rate.clamp(0.84, 1.16);
+                if let Some(rate) = super::sync::bounded_rate(rate) {
+                    self.rate = rate;
                     next = target;
                 } else {
                     self.synced = false;
                     self.armed = false;
-                    self.sync_loss = Some("Sync exceeds the ±16% tempo range.");
+                    self.sync_loss = Some(super::sync::RANGE_ERROR);
                     follower = None;
                 }
             }
@@ -212,6 +215,9 @@ impl Deck {
                 // One millisecond from the last rendered stereo frame. Do not
                 // play beyond OUT or consume any extra frames from the loop.
                 self.fade = Some(Fade::seam(input));
+            }
+            if let Some(grid) = self.grid.as_deref() {
+                self.roll.advance(grid, self.position, next, self.region);
             }
             self.position = next;
         }

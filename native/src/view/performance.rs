@@ -36,6 +36,8 @@ pub(super) fn panel(ctx: &Context, app: &mut Studio, s: &Snapshot) {
             ui.separator();
             loops(ui, app, d, &s.decks[d]);
             ui.separator();
+            roll::pads(ui, app, d);
+            ui.separator();
             ui.label("Beat jump");
             ui.horizontal(|ui| {
                 for beats in [-16, -4, -1, 1, 4, 16] {
@@ -68,6 +70,7 @@ pub(super) fn panel(ctx: &Context, app: &mut Studio, s: &Snapshot) {
         });
     if !open {
         app.pads = None;
+        roll::release_stale(ctx, app);
     }
 }
 
