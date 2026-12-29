@@ -8,33 +8,138 @@ pub(in crate::view::browser) fn menu(
     list: Option<setlist::List>,
 ) -> Option<Action> {
     let mut picked = None;
-    title.context_menu(|ui| {
-        if ui.button("Track details…").clicked() {
-            details::open(ui, app, row);
-            ui.close();
-        }
-        picked = setlist::menu(ui, app, row, list).map(Action::List);
-        ui.separator();
-        ui.label("Show in crate");
-        ui.separator();
-        let mut found = false;
-        ScrollArea::vertical().max_height(220.).show(ui, |ui| {
-            let crates = app.library.crates();
-            for (i, _) in
-                crate::library::Crate::ordered_by(crates, None, true, app.library.crate_sort)
-            {
-                let c = &crates[i];
-                if c.contains_track(row, &app.library.rows[row]) {
-                    found = true;
-                    if ui.button(&c.name).clicked() {
-                        picked = Some(Action::Open(i, row));
-                        ui.close();
+    Popup::context_menu(title)
+        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            let picker = ui.id().with(("add to crate", row));
+            if title.secondary_clicked() {
+                ui.data_mut(|d| d.remove::<bool>(picker));
+            }
+            if ui.data(|d| d.get_temp::<bool>(picker)).unwrap_or_default() {
+                ui.set_width(260.);
+                ui.add(
+                    Label::new(format!(
+                        "Add {} to crate",
+                        table::track_name(&app.library.rows[row])
+                    ))
+                    .truncate(),
+                );
+                if let Some(target) = destinations(ui, app, row) {
+                    picked = Some(Action::AddToCrate(target, row));
+                    ui.close();
+                }
+                if ui.button("Back").clicked() {
+                    ui.data_mut(|d| d.remove::<bool>(picker));
+                }
+                return;
+            }
+            if ui.button("Track details…").clicked() {
+                details::open(ui, app, row);
+                ui.close();
+            }
+            picked = setlist::menu(ui, app, row, list).map(Action::List);
+            ui.separator();
+            if ui.button("Add to crate…").clicked() {
+                reset_destinations(ui, row);
+                ui.data_mut(|d| d.insert_temp(picker, true));
+                ui.ctx().request_repaint();
+                return;
+            }
+            ui.label("Show in crate");
+            ui.separator();
+            let mut found = false;
+            ScrollArea::vertical().max_height(220.).show(ui, |ui| {
+                let crates = app.library.crates();
+                for (i, _) in
+                    crate::library::Crate::ordered_by(crates, None, true, app.library.crate_sort)
+                {
+                    let c = &crates[i];
+                    if c.contains_track(row, &app.library.rows[row]) {
+                        found = true;
+                        if ui.button(&c.name).clicked() {
+                            picked = Some(Action::Open(i, row));
+                            ui.close();
+                        }
                     }
                 }
+            });
+            if !found {
+                ui.weak("This track isn’t in a crate.");
             }
         });
-        if !found {
-            ui.weak("This track isn’t in a crate.");
+    picked
+}
+
+pub(in crate::view::browser) fn reset_destinations(ui: &Ui, row: usize) {
+    ui.data_mut(|d| d.remove::<String>(ui.id().with(("destinations", row))));
+}
+
+pub(in crate::view::browser) fn destinations(
+    ui: &mut Ui,
+    app: &Studio,
+    row: usize,
+) -> Option<usize> {
+    let id = ui.id().with(("destinations", row));
+    let stored = ui.data(|d| d.get_temp::<String>(id));
+    let opening = stored.is_none();
+    let mut query = stored.unwrap_or_default();
+    let field = ui.add(
+        TextEdit::singleline(&mut query)
+            .id(id.with("filter"))
+            .hint_text("Find crates")
+            .char_limit(64)
+            .desired_width(f32::INFINITY),
+    );
+    if opening {
+        field.request_focus();
+    }
+    let key = query.trim().to_lowercase();
+    ui.data_mut(|d| d.insert_temp(id, query));
+    let crates = app.library.crates();
+    let choices: Vec<_> =
+        crate::library::Crate::ordered_by(crates, None, true, app.library.crate_sort)
+            .into_iter()
+            .filter(|&(i, _)| {
+                crates[i].smart.is_none()
+                    && (key.is_empty() || crates[i].name.to_lowercase().contains(&key))
+            })
+            .collect();
+    if choices.is_empty() {
+        ui.weak(if key.is_empty() {
+            "Create a manual crate with + Crate."
+        } else {
+            "No matching manual crates."
+        });
+        return None;
+    }
+    let mut list = ScrollArea::vertical().id_salt(id).max_height(220.);
+    if opening || field.changed() {
+        list = list.vertical_scroll_offset(0.);
+    }
+    let mut picked = None;
+    list.show_rows(ui, 24., choices.len(), |ui, range| {
+        for pos in range {
+            let (i, depth) = choices[pos];
+            let c = &crates[i];
+            let member = c.tracks.contains(&row);
+            ui.push_id(i, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add_space(depth.min(6) as f32 * 12.);
+                    let dest = ui
+                        .add_enabled(
+                            !member,
+                            Button::selectable(member, &c.name)
+                                .min_size(vec2(ui.available_width(), 24.))
+                                .truncate(),
+                        )
+                        .on_disabled_hover_text("Already in this crate")
+                        .on_hover_text(&c.name);
+                    color::tag(ui, &dest, c.color);
+                    if !member && (dest.clicked() || drag::track_target(ui, &dest) == Some(row)) {
+                        picked = Some(i);
+                    }
+                });
+            });
         }
     });
     picked

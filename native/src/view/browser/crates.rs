@@ -7,17 +7,34 @@ mod manual;
 mod order;
 use manual::Draft;
 pub(super) mod smart;
-mod tree;
+pub(super) mod tree;
 
 #[derive(Default, Clone)]
 pub(super) struct Browse {
     pub target: usize,
+    drop_on_name: bool,
     pub open: bool,
     pub list: Option<setlist::List>,
     draft: Option<Draft>,
     find: String,
     pub reveal: Option<usize>,
     pub editing_smart: bool,
+}
+
+pub(super) fn add_track(app: &mut Studio, target: usize, row: usize) {
+    if let Some(c) = app.library.crates().get(target)
+        && c.tracks.contains(&row)
+    {
+        app.message = format!("Already in {}", c.name);
+        return;
+    }
+    match app.library.append_tracks(target, vec![row]) {
+        Ok(message) => {
+            app.message = message;
+            app.mark_dirty();
+        }
+        Err(error) => app.message = error,
+    }
 }
 
 impl Browse {
@@ -80,6 +97,13 @@ impl Browse {
                     c.tracks.len()
                 )
             };
+            if let Some(p) = drag::drop_position(ui)
+                && response.rect.contains(p)
+                && ui.is_enabled()
+                && ui.ctx().layer_id_at(p) == Some(ui.layer_id())
+            {
+                self.drop_on_name = true;
+            }
             if response.on_hover_text(hint).clicked() {
                 self.open = true;
             }
@@ -91,7 +115,11 @@ impl Browse {
                 INK,
                 CTRL,
             )
-            .on_hover_text("Choose, sort, nest, favorite, color, move or remove a crate");
+            .on_hover_text("Choose or manage crates. Drag a track here to choose where to add it.");
+            if let Some((target, row)) = drag::crate_picker(ui, &menu, app) {
+                add_track(app, target, row);
+                return;
+            }
             if let Some(choice) = chooser::pick(
                 &menu,
                 crates,
@@ -204,18 +232,8 @@ impl Browse {
                 error: String::new(),
             });
         }
-        if let (Some(row), Some(c)) = (dropped, current) {
-            if c.tracks.contains(&row) {
-                app.message = format!("Already in {}", c.name);
-            } else {
-                match app.library.append_tracks(self.target, vec![row]) {
-                    Ok(message) => {
-                        app.message = message;
-                        app.mark_dirty();
-                    }
-                    Err(error) => app.message = error,
-                }
-            }
+        if let Some(row) = dropped {
+            add_track(app, self.target, row);
         }
         if can_order {
             order::order(ui, app, self.target, r(end - 234., y, 58., 28.));
@@ -226,6 +244,7 @@ impl Browse {
 pub(super) fn toolbar(ui: &mut Ui, app: &mut Studio, area: Rect) -> Browse {
     let id = ui.id().with("crate browser");
     let mut state = ui.data(|d| d.get_temp::<Browse>(id)).unwrap_or_default();
+    state.drop_on_name = false;
     if state.draft.is_some() {
         state.edit(ui, app, area);
     } else {
@@ -258,6 +277,7 @@ pub(super) fn dropped(ui: &mut Ui, app: &mut Studio, area: Rect, browse: &Browse
                     Destination::Library
                 }
             }
+            Some(_) if browse.drop_on_name => Destination::Existing(browse.target),
             _ => Destination::NewCrates,
         };
         app.import_drop(drops, destination);

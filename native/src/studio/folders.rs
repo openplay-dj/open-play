@@ -72,6 +72,18 @@ fn collect(
     epoch: u64,
     tx: mpsc::SyncSender<Result<Batch, String>>,
 ) {
+    // Flush each run of loose tracks before the next folder or playlist.
+    // Registration then appends batches in drop order, keeping the first occurrence.
+    let flush = |files: &mut Vec<PathBuf>| {
+        if files.is_empty() {
+            return Ok(());
+        }
+        let mut batch = Batch::files(std::mem::take(files).into_iter(), epoch);
+        if let Destination::Existing(_) = dest {
+            batch.dest = dest;
+        }
+        tx.send(Ok(batch))
+    };
     let mut files = Vec::new();
     for path in paths {
         if path.to_str().is_none() {
@@ -85,15 +97,19 @@ fn collect(
             }
             continue;
         }
-        if !path.is_dir() {
-            if playlist::is_playlist(&path) {
-                if tx.send(playlist::read_batch(&path, epoch)).is_err() {
-                    return;
-                }
-                continue;
-            }
+        let directory = path.is_dir();
+        if !directory && !playlist::is_playlist(&path) {
             if scan::supported(&path) {
                 files.push(path);
+            }
+            continue;
+        }
+        if flush(&mut files).is_err() {
+            return;
+        }
+        if !directory {
+            if tx.send(playlist::read_batch(&path, dest, epoch)).is_err() {
+                return;
             }
             continue;
         }
@@ -117,13 +133,7 @@ fn collect(
             return;
         }
     }
-    if !files.is_empty() {
-        let mut batch = Batch::files(files.into_iter(), epoch);
-        if let Destination::Existing(_) = dest {
-            batch.dest = dest;
-        }
-        let _ = tx.send(Ok(batch));
-    }
+    let _ = flush(&mut files);
 }
 
 #[derive(Clone, Copy)]

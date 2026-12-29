@@ -5,6 +5,7 @@ pub(super) enum Action {
     Load(usize, usize),
     Relink(usize),
     Toggle(usize),
+    AddToCrate(usize, usize),
     Open(usize, usize),
     List(setlist::Edit),
 }

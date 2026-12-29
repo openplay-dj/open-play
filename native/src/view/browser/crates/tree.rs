@@ -85,6 +85,13 @@ pub(super) fn options(
 
 struct DragCrate(usize);
 
+pub(in crate::view::browser) fn favorites(crates: &[Crate]) -> impl Iterator<Item = usize> {
+    crates
+        .iter()
+        .enumerate()
+        .filter_map(|(i, c)| c.favorite.then_some(i))
+}
+
 pub(super) fn list(
     ui: &mut Ui,
     crates: &[Crate],
@@ -98,15 +105,10 @@ pub(super) fn list(
     let mut rows = Crate::ordered_by(crates, None, !key.is_empty(), sort);
     rows.retain(|&(i, _)| matches(&crates[i]));
     let mut parents = vec![false; crates.len()];
-    let mut shortcuts = vec![];
-    for (i, c) in crates.iter().enumerate() {
-        if let Some(p) = c.parent {
-            parents[p] = true;
-        }
-        if c.favorite && matches(c) {
-            shortcuts.push(i);
-        }
+    for p in crates.iter().filter_map(|c| c.parent) {
+        parents[p] = true;
     }
+    let shortcuts: Vec<_> = favorites(crates).filter(|&i| matches(&crates[i])).collect();
     if enter && rows.len() == 1 {
         ui.close();
         return Some(Choice::Select(rows[0].0));

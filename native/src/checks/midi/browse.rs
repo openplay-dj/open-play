@@ -78,3 +78,57 @@ fn midi_browse_filtered_order_prepare_and_guarded_load() {
     assert!(app.library.rows.iter().all(|row| !row.overview.is_empty()));
     assert!(!app.audible);
 }
+
+#[test]
+fn midi_browse_favorites_include_folded_children_once_and_load() {
+    let dir = Folder(
+        std::env::temp_dir().join(format!("openplay-browse-favorite-{}", std::process::id())),
+    );
+    fs::create_dir(&dir.0).unwrap();
+    let path = dir.0.join("favorite.wav");
+    fs::write(&path, recovery::fixture_wav()).unwrap();
+    let mut app = Studio::new(4, None, false).unwrap();
+    app.import(vec![path.clone()], false);
+    recovery::settle(&mut app);
+    let lib = &mut app.library;
+    let parent = lib.create_crate("Set").unwrap();
+    let hidden = lib.create_crate("Opener").unwrap();
+    let visible = lib.create_crate("Pinned").unwrap();
+    lib.create_crate("Closer").unwrap();
+    lib.set_parent(hidden, Some(parent)).unwrap();
+    lib.toggle_fold(parent).unwrap();
+    lib.toggle_subcrates(parent).unwrap();
+    lib.toggle_crate_favorite(hidden).unwrap();
+    lib.toggle_crate_favorite(visible).unwrap();
+    lib.append_tracks(hidden, vec![lib.index(&path).unwrap()])
+        .unwrap();
+
+    let ctx = Context::default();
+    view::style(&ctx);
+    frame(&mut app, &ctx, vec![]);
+    let (input, mut send) = simulated(Mapping::HerculesMixer);
+    app.midi.select(Some(input));
+    let mut packet = |app: &mut Studio, packets: &[[u8; 3]]| {
+        for bytes in packets {
+            assert!(send(bytes));
+            if bytes[0] >> 4 == 9 {
+                assert!(send(&[bytes[0], bytes[1], 0]));
+            }
+        }
+        frame(app, &ctx, vec![]);
+        recovery::settle(app);
+    };
+    let focus = [0x90, 0, 127];
+    let next = [0xb0, 1, 1];
+    let load_b = [0x92, 13, 127];
+    packet(&mut app, &[focus, next, focus, next, load_b]);
+    assert_eq!(app.loaded[1].as_ref(), Some(&path));
+    assert!(app.library.crates()[parent].collapsed);
+    packet(&mut app, &[focus]);
+    for name in ["Pinned", "Set", "Closer"] {
+        packet(&mut app, &[next]);
+        assert_eq!(app.message, format!("Browse crates · {name}"));
+    }
+    assert!(app.audio.edit(|e| e.decks.iter().all(|d| !d.playing)));
+    assert!(!app.audible);
+}

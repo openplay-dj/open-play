@@ -50,9 +50,11 @@ pub(in crate::view) fn deck(ui: &mut Ui, app: &mut Studio, d: usize, area: Rect,
     if !DragAndDrop::has_payload_of_type::<TrackRow>(ui.ctx()) {
         return;
     }
-    if !ui.input(|i| i.focused && i.pointer.hover_pos().is_some_and(|p| area.contains(p)))
-        || ui.ctx().layer_id_at(area.center()) != Some(ui.layer_id())
-    {
+    // A crate destination can cover part of a deck. Never load through it.
+    let Some(point) = ui.input(|i| i.pointer.hover_pos().filter(|_| i.focused)) else {
+        return;
+    };
+    if !area.contains(point) || ui.ctx().layer_id_at(point) != Some(ui.layer_id()) {
         return;
     }
     let idle = !ch.playing && app.pending[d].is_none() && !app.held[d];
@@ -79,4 +81,36 @@ pub(in crate::view) fn deck(ui: &mut Ui, app: &mut Studio, d: usize, area: Rect,
             );
         }
     }
+}
+
+// Only keep this chooser visible for the drag that reached the arrow.
+pub(super) fn crate_picker(ui: &Ui, menu: &Response, app: &Studio) -> Option<(usize, usize)> {
+    let key = menu.id.with("drop onto another crate");
+    let Some(payload) = DragAndDrop::payload::<TrackRow>(ui.ctx()) else {
+        ui.data_mut(|d| d.remove::<usize>(key));
+        return None;
+    };
+    if !ui.input(|i| i.focused) || !ui.is_enabled() || payload.0 >= app.library.rows.len() {
+        return None;
+    }
+    let row = payload.0;
+    let opening = ui.data(|d| d.get_temp::<usize>(key)) != Some(row);
+    if opening {
+        menu.dnd_hover_payload::<TrackRow>()?;
+        ui.data_mut(|d| d.insert_temp(key, row));
+    }
+    Popup::from_response(menu)
+        .id(key)
+        .open(true)
+        .width(260.)
+        .gap(0.)
+        .show(|ui| {
+            if opening {
+                crates::containing::reset_destinations(ui, row);
+            }
+            ui.strong("Add to crate");
+            crates::containing::destinations(ui, app, row)
+        })?
+        .inner
+        .map(|target| (target, row))
 }

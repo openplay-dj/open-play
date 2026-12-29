@@ -180,6 +180,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     );
     match action {
         Some(Action::List(edit)) => edit.apply(app),
+        Some(Action::AddToCrate(target, i)) => crates::add_track(app, target, i),
         Some(Action::Open(target, i)) => crates::containing::open(ui, target, i),
         Some(Action::Claim(d)) => app.cancel_autoplay(d),
         Some(Action::Load(i, d)) => app.load_from_library(i, d),

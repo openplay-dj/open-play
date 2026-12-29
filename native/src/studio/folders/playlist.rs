@@ -6,11 +6,14 @@ pub(super) fn is_playlist(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("m3u") || ext.eq_ignore_ascii_case("m3u8"))
 }
 
-pub(super) fn read_batch(path: &Path, epoch: u64) -> Result<Batch, String> {
+pub(super) fn read_batch(path: &Path, dest: Destination, epoch: u64) -> Result<Batch, String> {
     let paths = playlist::read(path)?;
     Ok(Batch {
         name: title(path),
-        dest: Destination::NewCrates,
+        dest: match dest {
+            Destination::Existing(_) => dest,
+            Destination::Library | Destination::NewCrates => Destination::NewCrates,
+        },
         ..Batch::files(paths.into_iter(), epoch)
     })
 }

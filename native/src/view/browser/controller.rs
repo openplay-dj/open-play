@@ -30,22 +30,27 @@ fn blocked(ui: &Ui, app: &Studio, browse: &crates::Browse, editing: bool) -> boo
 
 fn step_crate(app: &mut Studio, browse: &mut crates::Browse, delta: i32) {
     let crates = app.library.crates();
-    let order = Crate::ordered_by(crates, None, false, app.library.crate_sort);
+    // Favorite shortcuts come first, even when their parent is folded.
+    let tree = Crate::ordered_by(crates, None, false, app.library.crate_sort);
+    let order: Vec<_> = crates::tree::favorites(crates)
+        .chain(
+            tree.into_iter()
+                .filter_map(|(i, _)| (!crates[i].favorite).then_some(i)),
+        )
+        .collect();
     let at = if browse.open {
         order
             .iter()
-            .position(|&(i, _)| i == browse.target)
+            .position(|&i| i == browse.target)
             .map_or(0, |i| i + 1)
     } else {
         0
     };
-    // All tracks precedes the visible crate tree. Favorite shortcuts don't
-    // create duplicate stops for the same crate.
     let next = at.saturating_add_signed(delta as isize).min(order.len());
     browse.open = next != 0;
     browse.list = None;
     if browse.open {
-        browse.target = order[next - 1].0;
+        browse.target = order[next - 1];
         app.message = format!("Browse crates · {}", crates[browse.target].name);
     } else {
         app.message = "Browse crates · All tracks".into();

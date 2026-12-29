@@ -138,3 +138,160 @@ fn playlist_drag_orders_and_prepares_while_filtered_then_reopens() {
         }
     }
 }
+
+#[test]
+fn crate_mixed_drop_exports_and_reopens_in_encounter_order() {
+    let root = std::env::temp_dir().join(format!("openplay-mixed-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let dir = Scratch(root);
+    let state = dir.0.join("library.json");
+    let folder = dir.0.join("set");
+    fs::create_dir(&folder).unwrap();
+    let playlist = dir.0.join("external.m3u8");
+    let out = dir.0.join("result.m3u8");
+    let expected = [
+        "seed.wav",
+        "intro.wav",
+        "lost.wav",
+        "bridge.wav",
+        "set/2.wav",
+        "set/10.wav",
+        "outro.wav",
+    ]
+    .map(|p| dir.0.join(p));
+    let bytes = recovery::fixture_wav();
+    for (i, p) in expected.iter().enumerate() {
+        if i != 2 {
+            fs::write(p, &bytes).unwrap();
+        }
+    }
+    fs::write(
+        &playlist,
+        "#EXTM3U\nlost.wav\nintro.wav\nbridge.wav\nseed.wav\n",
+    )
+    .unwrap();
+    let mut app = Studio::new(4, Some(state.clone()), false).unwrap();
+    app.import(vec![expected[0].clone(); 4], true);
+    recovery::settle(&mut app);
+    let set = app.library.create_crate("Mix").unwrap();
+    let ctx = Context::default();
+    view::style(&ctx);
+    let drop_paths = |app: &mut Studio, pos: Pos2, paths: Vec<PathBuf>| {
+        let _ = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360., 900.))),
+                events: vec![Event::PointerMoved(pos)],
+                dropped_files: paths
+                    .into_iter()
+                    .map(|path| egui::DroppedFile {
+                        path: Some(path),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            },
+            |ctx| app.draw(ctx),
+        );
+        recovery::settle(app);
+    };
+    let name = text_position(&mut app, &ctx, "Mix");
+    drop_paths(&mut app, name, vec![expected[0].clone()]);
+    assert_eq!(app.library.crates()[set].tracks, [0]);
+    hit(&mut app, &ctx, "Mix");
+    let title = text_position(&mut app, &ctx, "seed");
+    app.act(0, engine::Deck::toggle);
+    drop_paths(
+        &mut app,
+        title,
+        vec![
+            expected[1].clone(),
+            playlist,
+            folder,
+            expected[6].clone(),
+            expected[4].clone(),
+        ],
+    );
+    assert_eq!(app.library.crates().len(), 1);
+    assert_eq!(app.library.crates()[set].tracks, [0, 1, 2, 3, 4, 5, 6]);
+    assert!(app.loaded.iter().all(|p| p.as_ref() == Some(&expected[0])));
+    assert!(!app.audible && app.audio.edit(|e| e.decks[0].playing));
+    app.export_playlist(set, out.clone()).unwrap();
+    recovery::settle(&mut app);
+    assert_eq!(library::playlist::read(&out).unwrap(), expected);
+    drop(app);
+    let saved = library::Library::open(Some(state)).unwrap();
+    assert_eq!(saved.crates()[set].tracks, [0, 1, 2, 3, 4, 5, 6]);
+    for (i, path) in expected.iter().enumerate() {
+        assert_eq!(&saved.rows[i].path, path);
+        if i != 2 {
+            assert_eq!(fs::read(path).unwrap(), bytes);
+            assert!(!saved.rows[i].overview.is_empty());
+        }
+    }
+}
+
+#[test]
+fn crate_copy_from_open_set_by_menu_and_drag_keeps_current_selection() {
+    let root = std::env::temp_dir().join(format!("openplay-add-crate-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let dir = Scratch(root);
+    let state = dir.0.join("library.json");
+    let mut app = Studio::new(4, Some(state.clone()), false).unwrap();
+    let track = app.library.add(dir.0.join("night.wav"));
+    for name in ["Source", "Warmup", "Encore"] {
+        app.library.create_crate(name).unwrap();
+    }
+    for i in 0..10 {
+        app.library.create_crate(&format!("Other {i}")).unwrap();
+    }
+    app.library.toggle_member(0, track).unwrap();
+    app.search = "night".into();
+    let ctx = Context::default();
+    view::style(&ctx);
+    hit(&mut app, &ctx, "Source");
+    let from = text_position(&mut app, &ctx, "night");
+    for pressed in [true, false] {
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                Event::PointerMoved(from),
+                Event::PointerButton {
+                    pos: from,
+                    button: egui::PointerButton::Secondary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+    recovery::click_label(&mut app, &ctx, "Add to crate…");
+    frame(&mut app, &ctx, vec![]);
+    frame(&mut app, &ctx, vec![Event::Text("warm".into())]);
+    recovery::click_label(&mut app, &ctx, "Warmup");
+    assert_eq!(app.library.crates()[1].tracks, [track]);
+    let arrow = text_position(&mut app, &ctx, "▾");
+    let from = text_position(&mut app, &ctx, "night");
+    pointer(&mut app, &ctx, from.x, from.y, true);
+    for at in [from + vec2(12., 0.), arrow, arrow] {
+        frame(&mut app, &ctx, vec![Event::PointerMoved(at)]);
+    }
+    let to = text_position(&mut app, &ctx, "Encore");
+    // The tall chooser opens over the bottom right deck. It owns this release.
+    assert!(
+        to.x > 792. && to.y < arrow.y - 60.,
+        "{to:?}, arrow {arrow:?}"
+    );
+    frame(&mut app, &ctx, vec![Event::PointerMoved(to)]);
+    pointer(&mut app, &ctx, to.x, to.y, false);
+    assert!(app.pending.iter().all(Option::is_none));
+    assert_eq!(app.library.crates()[2].tracks, [track]);
+    assert_eq!(app.search, "night");
+    text_position(&mut app, &ctx, "Source");
+    text_position(&mut app, &ctx, "Remove");
+    assert!(app.loaded.iter().all(Option::is_none));
+    drop(app);
+    let saved = library::Library::open(Some(state)).unwrap();
+    assert!(saved.crates()[..3].iter().all(|c| c.tracks == [track]));
+    assert_eq!(saved.rows.len(), 1);
+}
