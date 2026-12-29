@@ -1,72 +1,10 @@
+use super::preset::{Action, Mapping, extra_cc, note};
 use midir::{MidiInput, MidiInputConnection};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
 use std::time::{Duration, Instant};
-
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
-pub enum Mapping {
-    #[default]
-    Hercules,
-    HerculesTransport,
-    PitchBend,
-}
-
-impl Mapping {
-    pub fn decks(self) -> usize {
-        match self {
-            Self::Hercules | Self::HerculesTransport => 2,
-            Self::PitchBend => 4,
-        }
-    }
-}
-
-pub(super) enum Action {
-    Position(f64, bool),
-    Sync,
-    Off,
-    Play,
-    Cue(bool),
-    HeadphoneCue,
-    AutoLoopFour,
-    LoopHalf,
-    LoopDouble,
-    LoopIn,
-    LoopOut,
-    TapTempo(Instant),
-    Quantize,
-    Slip,
-    Range,
-    Previous,
-    Stutter,
-}
-
-// The preset uses channels 2/3 for A/B and 5/6 for their shifted controls.
-// Keep the original tempo-only selection immune to transport notes.
-fn note(mapping: Mapping, shifted: bool, number: u8, when: Instant) -> Option<Action> {
-    use Action::*;
-    Some(match (shifted, number) {
-        (false, 5) => Sync,
-        (true, 5) => Off,
-        _ if mapping != Mapping::HerculesTransport => return None,
-        (false, 1) => Slip,
-        (false, 2) => Quantize,
-        (false, 3) => AutoLoopFour,
-        (false, 6) => Cue(true),
-        (false, 7) => Play,
-        (false, 9) => LoopIn,
-        (false, 10) => LoopOut,
-        (false, 12) => HeadphoneCue,
-        (true, 2) => Range,
-        (true, 6) => Previous,
-        (true, 7) => Stutter,
-        (true, 9) => LoopHalf,
-        (true, 10) => LoopDouble,
-        (true, 12) => TapTempo(when),
-        _ => return None,
-    })
-}
 
 type Packet = (Instant, [u8; 3]);
 pub(super) const CAPACITY: usize = 256;
@@ -82,14 +20,16 @@ impl Sender {
             return false;
         };
         let when = Instant::now();
+        let ch = status & 15;
         let wanted = match self.mapping {
             Mapping::PitchBend => matches!(status, 0xe0..=0xe3),
-            Mapping::Hercules | Mapping::HerculesTransport => match status & 15 {
-                ch @ (1 | 2 | 4 | 5) => match status >> 4 {
-                    8 | 9 => note(self.mapping, ch >= 4, n, when).is_some(),
-                    11 => matches!(n, 8 | 40),
-                    _ => false,
-                },
+            _ => match status >> 4 {
+                8 | 9 => note(self.mapping, ch, n, when).is_some(),
+                11 => {
+                    matches!((ch, n), (1 | 2 | 4 | 5, 8 | 40))
+                        || self.mapping == Mapping::HerculesMixer
+                            && extra_cc(ch, n, value).is_some()
+                }
                 _ => false,
             },
         };
@@ -111,12 +51,12 @@ pub struct Input {
     overflow: Arc<AtomicBool>,
     // MSB and LSB must belong to the same input, channel and deck generation.
     halves: [[Option<(Instant, u8)>; 2]; 4],
-    pressed: [[Option<Instant>; 13]; 4],
+    pressed: [[Option<Instant>; 14]; 6],
     pub(super) since: [Instant; 4],
 }
 
 fn client() -> Result<MidiInput, String> {
-    MidiInput::new("Open Play tempo").map_err(|e| e.to_string())
+    MidiInput::new("Open Play controls").map_err(|e| e.to_string())
 }
 
 pub fn sources() -> Result<Vec<(String, String)>, String> {
@@ -165,7 +105,7 @@ impl Input {
         input._connection = Some(
             c.connect(
                 &port,
-                "Tempo",
+                "Controls",
                 move |_, data, _| {
                     if sender.send(data) {
                         ctx.request_repaint();
@@ -184,22 +124,24 @@ impl Input {
             {
                 return Err("MIDI disconnected after input delay. Reconnect to resume.");
             }
-            let ch = usize::from(status & 15);
-            let d = match (self.mapping, status >> 4, ch) {
-                (Mapping::PitchBend, 14, 0..=3) => ch,
-                (Mapping::Hercules | Mapping::HerculesTransport, 8 | 9 | 11, 1 | 4) => 0,
-                (Mapping::Hercules | Mapping::HerculesTransport, 8 | 9 | 11, 2 | 5) => 1,
-                _ => continue,
+            let ch = status & 15;
+            // Only validated packets from Sender enter this queue. Global
+            // controls on channels 1 and 4 have no deck generation.
+            let (d, since) = match (self.mapping, ch) {
+                (Mapping::PitchBend, _) => (usize::from(ch), Some(self.since[usize::from(ch)])),
+                (_, 1 | 4) => (0, Some(self.since[0])),
+                (_, 2 | 5) => (1, Some(self.since[1])),
+                _ => (0, None),
             };
-            let bank = d + 2 * usize::from(ch >= 4);
+            let stale = |t| since.is_some_and(|epoch| t <= epoch);
             let action = match status >> 4 {
                 8 | 9 => {
-                    let Some(action) = note(self.mapping, ch >= 4, n, when) else {
+                    let Some(action) = note(self.mapping, ch, n, when) else {
                         continue;
                     };
                     // A Stop or load invalidates actions, not the physical
                     // button. Wait for its release even if the press was stale.
-                    let Some(held) = self.pressed[bank].get_mut(usize::from(n)) else {
+                    let Some(held) = self.pressed[usize::from(ch)].get_mut(usize::from(n)) else {
                         continue;
                     };
                     if status >> 4 == 9 && v != 0 {
@@ -207,21 +149,28 @@ impl Input {
                             continue;
                         }
                         *held = Some(when);
-                        if when <= self.since[d] {
+                        if stale(when) {
                             continue;
                         }
                         action
                     } else {
                         let Some(start) = held.take() else { continue };
-                        if start <= self.since[d] || !matches!(action, Action::Cue(_)) {
+                        if stale(start) || !matches!(action, Action::Cue(_)) {
                             continue;
                         }
                         Action::Cue(false)
                     }
                 }
-                _ if when <= self.since[d] => continue,
+                _ if stale(when) => continue,
                 14 => Action::Position(bipolar(v, n), false),
+                11 if !matches!(n, 8 | 40) => {
+                    let Some(extra) = extra_cc(ch, n, v) else {
+                        continue;
+                    };
+                    extra
+                }
                 11 => {
+                    let bank = d + 2 * usize::from(ch >= 4);
                     let pair = &mut self.halves[bank];
                     let side = usize::from(n == 40);
                     pair[side] = Some((when, v));

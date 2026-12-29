@@ -22,11 +22,22 @@ impl Picker {
         );
         ui.radio_value(
             &mut self.mapping,
+            Mapping::HerculesMixer,
+            "Hercules Inpulse 300 MK2 · Decks, mixer and library",
+        );
+        ui.radio_value(
+            &mut self.mapping,
             Mapping::PitchBend,
             "Pitch bend · channels 1–4 → A–D",
         );
-        if self.mapping == Mapping::HerculesTransport {
+        if matches!(
+            self.mapping,
+            Mapping::HerculesTransport | Mapping::HerculesMixer
+        ) {
             ui.label("Enables Play, Cue, loops and shifted controls on A/B. Play can start audio.");
+        }
+        if self.mapping == Mapping::HerculesMixer {
+            ui.label("Move each control through its displayed position to take over. Load replaces a paused deck.");
         }
         if ui.button("Scan MIDI inputs").clicked() {
             self.sources.clear();
@@ -63,6 +74,7 @@ impl Picker {
         };
         ui.label(format!("Selected input · {}", input.name));
         ui.label(match input.mapping {
+            Mapping::HerculesMixer => "Decks A/B, mixer and library active. Play can start audio.",
             Mapping::HerculesTransport => "Deck controls active on A/B, including Play and Cue.",
             Mapping::Hercules => "Tempo and Sync only on A/B.",
             Mapping::PitchBend => "Pitch bend on channels 1–4.",

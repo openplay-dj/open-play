@@ -135,6 +135,69 @@ impl Query {
     }
 }
 
+struct View {
+    id: Id,
+    stored: Option<Results>,
+    scope: Option<usize>,
+    manual: bool,
+    sort: Option<(Column, bool)>,
+}
+impl View {
+    fn current(ui: &Ui, app: &Studio, browse: &crates::Browse) -> Self {
+        let scope = browse.open.then_some(browse.target);
+        let id = ui.id().with("library results");
+        let stored = ui.data(|data| data.get_temp::<Results>(id));
+        let global_sort = id.with("all tracks sort");
+        let manual = scope
+            .and_then(|i| app.library.crates().get(i))
+            .is_some_and(|c| c.smart.is_none());
+        let sort = if browse.list.is_some() {
+            ui.data(|d| d.get_temp::<ListResults>(ui.id().with("setlist results")))
+                .and_then(|prev| prev.query.sort)
+        } else if manual {
+            stored
+                .as_ref()
+                .filter(|last| last.query.scope == scope)
+                .and_then(|last| last.query.sort)
+        } else {
+            ui.data(|d| d.get_temp::<(Column, bool)>(global_sort))
+        };
+
+        Self {
+            id,
+            stored,
+            scope,
+            manual,
+            sort: sort.filter(|&(col, _)| app.library.columns.contains(col)),
+        }
+    }
+
+    fn rows(self, ui: &Ui, app: &Studio, browse: &crates::Browse) -> Rows {
+        let query = Query {
+            generation: app.generation,
+            scope: self.scope,
+            search: app.search.trim().to_lowercase(),
+            sort: self.sort,
+        };
+        if let Some(list) = browse.list {
+            return query.entries(ui, &app.library, list);
+        }
+        if let Some(last) = &self.stored
+            && last.query == query
+        {
+            return last.rows.clone();
+        }
+        let updated = query.resolve(&app.library, self.stored, app.changed_row);
+        let rows = updated.rows.clone();
+        ui.data_mut(|data| data.insert_temp(self.id, updated));
+        rows
+    }
+}
+
+pub(super) fn visible(ui: &Ui, app: &Studio, browse: &crates::Browse) -> Rows {
+    View::current(ui, app, browse).rows(ui, app, browse)
+}
+
 pub(super) fn header(
     ui: &mut Ui,
     rect: Rect,
@@ -142,29 +205,12 @@ pub(super) fn header(
     browse: &crates::Browse,
     layout: &columns::Layout,
 ) -> Rows {
-    let scope = browse.open.then_some(browse.target);
-    let id = ui.id().with("library results");
-    let stored = ui.data(|data| data.get_temp::<Results>(id));
-    let global_sort = id.with("all tracks sort");
-    let manual = scope
-        .and_then(|i| app.library.crates().get(i))
-        .is_some_and(|c| c.smart.is_none());
-    let mut sort = if browse.list.is_some() {
-        ui.data(|d| d.get_temp::<ListResults>(ui.id().with("setlist results")))
-            .and_then(|prev| prev.query.sort)
-    } else if manual {
-        stored
-            .as_ref()
-            .filter(|last| last.query.scope == scope)
-            .and_then(|last| last.query.sort)
-    } else {
-        ui.data(|d| d.get_temp::<(Column, bool)>(global_sort))
-    };
+    let mut view = View::current(ui, app, browse);
+    let mut sort = view.sort;
     let end = rect.right();
     let x = rect.left() + 14.;
     let y = rect.center().y;
 
-    sort = sort.filter(|&(col, _)| app.library.columns.contains(col));
     if !layout.compact {
         text(ui, pos2(x, y), Align2::LEFT_CENTER, "PREVIEW", 11., SUB);
     }
@@ -209,7 +255,7 @@ pub(super) fn header(
     for (col, bounds) in std::iter::once((Column::Track, track)).chain(layout.cells()) {
         let name = col.heading();
         let cell = bounds.translate(vec2(-4., 0.));
-        let response = ui.interact(cell, id.with(col), Sense::click());
+        let response = ui.interact(cell, view.id.with(col), Sense::click());
         response.widget_info(|| {
             WidgetInfo::labeled(WidgetType::Button, true, format!("Sort by {name}"))
         });
@@ -234,58 +280,15 @@ pub(super) fn header(
             sort.filter(|&(c, _)| c == col).map(|(_, desc)| desc),
         );
     }
-    if !manual && browse.list.is_none() {
+    if !view.manual && browse.list.is_none() {
+        let global_sort = view.id.with("all tracks sort");
         ui.data_mut(|d| match sort {
             Some(sort) => d.insert_temp(global_sort, sort),
             None => d.remove::<(Column, bool)>(global_sort),
         });
     }
-    let query = Query {
-        generation: app.generation,
-        scope,
-        search: app.search.trim().to_lowercase(),
-        sort,
-    };
-    if let Some(list) = browse.list {
-        return query.entries(ui, &app.library, list);
-    }
-    if let Some(last) = &stored
-        && last.query == query
-    {
-        return last.rows.clone();
-    }
-    let updated = query.resolve(&app.library, stored, app.changed_row);
-    let rows = updated.rows.clone();
-    ui.data_mut(|data| data.insert_temp(id, updated));
-    rows
-}
-
-pub(super) fn search(ui: &mut Ui, query: &mut String, end: f32, y: f32) -> Response {
-    let field = ui.put(
-        r(end - 264., y + 10., 217., 26.),
-        TextEdit::singleline(query)
-            .id_salt("library search")
-            .hint_text("Search tracks or type:flac")
-            .desired_width(205.),
-    )
-    .on_hover_text(
-        "Cmd/Ctrl+F · Search tags, notes, key or filename. Combine filters like type:mp3 genre:house year:1997 added:2026-10.",
-    );
-    if !query.is_empty()
-        && button(
-            ui,
-            r(end - 42., y + 10., 26., 26.),
-            "clear search",
-            "×",
-            INK,
-            CTRL,
-        )
-        .on_hover_text("Clear search")
-        .clicked()
-    {
-        query.clear();
-    }
-    field
+    view.sort = sort;
+    view.rows(ui, app, browse)
 }
 
 #[cfg(test)]

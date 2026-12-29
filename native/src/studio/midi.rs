@@ -1,19 +1,26 @@
 mod fader;
 mod input;
+mod mixer;
 mod presence;
+mod preset;
 mod transport;
 
 use super::Studio;
 use eframe::egui::Context;
 use fader::Fader;
-use input::{Action, Input};
-pub use input::{Mapping, sources};
+use input::Input;
+pub use input::sources;
+use preset::Action;
+pub use preset::{BrowseAction, Mapping};
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 #[derive(Default)]
 pub struct Midi {
     input: Option<Input>,
     faders: [Fader; 4],
+    mixer: mixer::Mixer,
+    browse: VecDeque<BrowseAction>,
     watch: Option<(presence::Presence, Instant)>,
 }
 
@@ -43,6 +50,15 @@ impl Midi {
         Ok(())
     }
 
+    pub(crate) fn take_browse(&mut self) -> Option<BrowseAction> {
+        self.browse.pop_front()
+    }
+
+    pub(super) fn mixer_settings(&mut self, settings: crate::engine::MixerSettings) {
+        self.mixer
+            .reset_disabled(settings.filters, settings.disabled);
+    }
+
     pub fn relative(&self, deck: usize) -> bool {
         self.faders[deck].relative
     }
@@ -56,6 +72,7 @@ impl Midi {
     pub(super) fn reset(&mut self, deck: usize) {
         self.invalidate(deck);
         self.faders[deck] = Fader::default();
+        self.mixer.reset_deck(deck);
     }
 
     pub(super) fn reload_rate(&self, deck: usize, range: f64) -> Option<f64> {
@@ -117,6 +134,9 @@ impl Studio {
     }
 
     pub(crate) fn poll_midi(&mut self) {
+        // A hidden library must never replay browse/load on a later frame.
+        self.midi.browse.clear();
+        let mut loading = [false; 4];
         for _ in 0..input::CAPACITY {
             let Some(input) = self.midi.input.as_mut() else {
                 return;
@@ -134,16 +154,37 @@ impl Studio {
                 self.release_from(super::CueSource::Midi, Some(d));
                 continue;
             }
-            if self.staged_backup.is_some()
-                || d >= self.count
-                || self.pending[d].is_some()
-                || self.loaded[d].is_none()
+            if self.staged_backup.is_some() {
+                continue;
+            }
+            if let Action::Browse(command) = action {
+                if let BrowseAction::Load(dest) = command {
+                    if self.pending[dest].is_some() || loading[dest] {
+                        continue;
+                    }
+                    // Library selection is resolved later in this frame. Don't
+                    // let a follow-up Play start the track being replaced.
+                    loading[dest] = true;
+                }
+                self.midi.browse.push_back(command);
+                continue;
+            }
+            if !matches!(action, Action::Crossfade(_) | Action::Channel(..))
+                && (d >= self.count
+                    || loading[d]
+                    || self.pending[d].is_some()
+                    || self.loaded[d].is_none())
             {
                 continue;
             }
+            let label = if matches!(action, Action::Crossfade(_)) {
+                "Mixer"
+            } else {
+                ["A", "B", "C", "D"][d]
+            };
             let result = self.controller_action(d, action);
             if let Err(reason) = result {
-                self.message = format!("MIDI {} · {reason}", (b'A' + d as u8) as char);
+                self.message = format!("MIDI {label} · {reason}");
             } else if self.message.starts_with("MIDI ") {
                 self.message.clear();
             }

@@ -18,6 +18,11 @@ fn auto_four(deck: &mut Deck) -> Result<(), String> {
 impl Studio {
     pub(super) fn controller_action(&mut self, d: usize, action: Action) -> Result<(), String> {
         match action {
+            Action::Browse(_) => unreachable!("queued before deck dispatch"),
+            Action::Crossfade(raw) => self.audio.edit(|e| self.midi.mixer.crossfade(e, raw))?,
+            Action::Channel(cc, raw) => self
+                .audio
+                .edit(|e| self.midi.mixer.channel(e, d, cc, raw))?,
             Action::Play => self.act_from(d, Deck::toggle, CueSource::Midi),
             Action::Cue(true) if !self.held[d] => self.act_from(d, Deck::cue_down, CueSource::Midi),
             Action::Cue(_) => (),

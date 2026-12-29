@@ -121,6 +121,7 @@ pub fn title(path: &Path) -> String {
 impl Studio {
     pub fn mixer_settings(&mut self, settings: crate::engine::MixerSettings) {
         if settings.valid() && settings != self.library.mixer {
+            self.midi.mixer_settings(settings);
             self.audio.edit(|e| e.apply_mixer(settings));
             self.library.mixer = settings;
             self.dirty = true;

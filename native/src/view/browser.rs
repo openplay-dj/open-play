@@ -9,6 +9,7 @@ mod analysis;
 mod autoplay;
 mod backup;
 mod columns;
+mod controller;
 mod crates;
 mod details;
 pub(super) mod drag;
@@ -69,11 +70,12 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     if !editing {
         crates::dropped(ui, app, area, &browse);
     }
-    let search = table::search(ui, &mut app.search, end, y);
+    let search = search(ui, &mut app.search, end, y);
     let columns = r(area.left(), y + 46., area.width(), 24.);
     ui.painter().rect_filled(columns, 0., PANEL);
     let layout = columns::Layout::choose(ui, columns, &app.library.columns);
     setlist::tabs(ui, columns, app, &mut browse, layout.tabs);
+    controller::dispatch(ui, app, &mut browse, editing || search.has_focus());
     let filtered = table::header(ui, columns, app, &browse, &layout);
     if let Some(backup::Dialog::Analysis(opener)) = modal {
         analysis::dialog(ui, app, opener, &filtered);
@@ -192,4 +194,32 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
         }
         None => {}
     }
+}
+
+fn search(ui: &mut Ui, query: &mut String, end: f32, y: f32) -> Response {
+    let field = ui.put(
+        r(end - 264., y + 10., 217., 26.),
+        TextEdit::singleline(query)
+            .id_salt("library search")
+            .hint_text("Search tracks or type:flac")
+            .desired_width(205.),
+    )
+    .on_hover_text(
+        "Cmd/Ctrl+F · Search tags, notes, key or filename. Combine filters like type:mp3 genre:house year:1997 added:2026-10.",
+    );
+    if !query.is_empty()
+        && button(
+            ui,
+            r(end - 42., y + 10., 26., 26.),
+            "clear search",
+            "×",
+            INK,
+            CTRL,
+        )
+        .on_hover_text("Clear search")
+        .clicked()
+    {
+        query.clear();
+    }
+    field
 }

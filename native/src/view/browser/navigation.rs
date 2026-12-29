@@ -34,6 +34,13 @@ pub(super) fn selected(ui: &Ui, list: Option<List>, track: usize, slot: usize) -
     })
 }
 
+pub(super) fn position(ui: &Ui, rows: &Rows, list: Option<List>) -> Option<usize> {
+    let current = ui.data(|d| d.get_temp::<usize>(row::selection_id()));
+    current.and_then(|id| {
+        (0..rows.len()).find(|&i| rows.row(i) == id && selected(ui, list, id, rows.slot(i)))
+    })
+}
+
 enum Command {
     Search,
     Move(isize),
@@ -112,10 +119,7 @@ pub(super) fn keys(
     if rows.is_empty() && !matches!(key, Command::Search) {
         return None;
     }
-    let current = ui.data(|d| d.get_temp::<usize>(row::selection_id()));
-    let at = current.and_then(|id| {
-        (0..rows.len()).find(|&i| rows.row(i) == id && selected(ui, browse.list, id, rows.slot(i)))
-    });
+    let at = position(ui, rows, browse.list);
     match key {
         Command::Search => {
             search.request_focus();

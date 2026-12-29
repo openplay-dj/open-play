@@ -1,0 +1,109 @@
+use std::time::Instant;
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub enum Mapping {
+    #[default]
+    Hercules,
+    HerculesTransport,
+    HerculesMixer,
+    PitchBend,
+}
+
+impl Mapping {
+    pub fn decks(self) -> usize {
+        match self {
+            Self::Hercules | Self::HerculesTransport | Self::HerculesMixer => 2,
+            Self::PitchBend => 4,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BrowseAction {
+    Step(i32),
+    Focus,
+    PrepareAdd,
+    PrepareOpen,
+    Load(usize),
+}
+
+pub(super) enum Action {
+    Browse(BrowseAction),
+    Crossfade(u8),
+    Channel(u8, u8),
+    Position(f64, bool),
+    Sync,
+    Off,
+    Play,
+    Cue(bool),
+    HeadphoneCue,
+    AutoLoopFour,
+    LoopHalf,
+    LoopDouble,
+    LoopIn,
+    LoopOut,
+    TapTempo(Instant),
+    Quantize,
+    Slip,
+    Range,
+    Previous,
+    Stutter,
+}
+
+// The preset uses channels 2/3 for A/B and 5/6 for their shifted controls.
+// Keep the original tempo-only selection immune to transport notes.
+pub(super) fn note(mapping: Mapping, ch: u8, number: u8, when: Instant) -> Option<Action> {
+    use Action::*;
+    if mapping == Mapping::HerculesMixer {
+        match (ch, number) {
+            (0, 0) => return Some(Browse(BrowseAction::Focus)),
+            (0, 3) => return Some(Browse(BrowseAction::PrepareAdd)),
+            (3, 3) => return Some(Browse(BrowseAction::PrepareOpen)),
+            (1 | 2, 13) => return Some(Browse(BrowseAction::Load(usize::from(ch - 1)))),
+            _ => {}
+        }
+    }
+    if !matches!(ch, 1 | 2 | 4 | 5) {
+        return None;
+    }
+    Some(match (ch >= 4, number) {
+        (false, 5) => Sync,
+        (true, 5) => Off,
+        _ if mapping == Mapping::Hercules => return None,
+        (false, 1) => Slip,
+        (false, 2) => Quantize,
+        (false, 3) => AutoLoopFour,
+        (false, 6) => Cue(true),
+        (false, 7) => Play,
+        (false, 9) => LoopIn,
+        (false, 10) => LoopOut,
+        (false, 12) => HeadphoneCue,
+        (true, 2) => Range,
+        (true, 6) => Previous,
+        (true, 7) => Stutter,
+        (true, 9) => LoopHalf,
+        (true, 10) => LoopDouble,
+        (true, 12) => TapTempo(when),
+        _ => return None,
+    })
+}
+
+pub(super) fn extra_cc(ch: u8, n: u8, v: u8) -> Option<Action> {
+    match (ch, n) {
+        (0, 0) => Some(Action::Crossfade(v)),
+        (1 | 2, 0..=5) => Some(Action::Channel(n, v)),
+        (0 | 3, 1) if v != 0 => {
+            let step = if v < 64 {
+                i32::from(v)
+            } else {
+                i32::from(v) - 128
+            };
+            Some(Action::Browse(BrowseAction::Step(if ch == 3 {
+                10 * step
+            } else {
+                step
+            })))
+        }
+        _ => None,
+    }
+}
