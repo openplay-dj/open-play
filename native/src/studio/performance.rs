@@ -78,3 +78,51 @@ impl Studio {
         self.message.clear();
     }
 }
+
+impl Studio {
+    pub fn edit_loop(
+        &mut self,
+        d: usize,
+        action: impl FnOnce(&mut super::Deck) -> Result<(), String>,
+    ) {
+        if self.pending[d].is_some() || self.held[d] {
+            self.message = "Finish loading or release Cue before changing the loop.".into();
+            return;
+        }
+        let result = self.audio.edit(|engine| {
+            action(&mut engine.decks[d])?;
+            engine.transport_changed();
+            Ok::<_, String>(())
+        });
+        self.message = result.err().unwrap_or_default();
+    }
+
+    pub fn saved_loop(&mut self, d: usize, pad: usize, clear: bool) {
+        let Some(i) = self.timing_row(d) else { return };
+        if self.pending[d].is_some() || self.held[d] {
+            self.message = "Finish loading or release Cue before changing the loop.".into();
+            return;
+        }
+        let slot = &mut self.library.rows[i].loops[pad];
+        if clear {
+            *slot = None;
+        } else if let Some([start, end]) = *slot {
+            self.edit_loop(d, |deck| deck.recall_loop(start, end));
+            return;
+        } else {
+            let range = self.audio.edit(|e| {
+                let deck = &e.decks[d];
+                let rate = deck.track.as_ref()?.rate as f64;
+                let (a, b) = deck.loop_range()?;
+                Some([a / rate, b / rate])
+            });
+            let Some(range) = range else {
+                self.message = "Set a loop before saving it.".into();
+                return;
+            };
+            *slot = Some(range);
+        }
+        self.mark_dirty();
+        self.message.clear();
+    }
+}

@@ -1,13 +1,13 @@
 use super::{Deck, Grid};
 
 #[derive(Copy, Clone)]
-pub(super) struct BeatLoop {
+pub(super) struct LoopRegion {
     pub start: f64,
     pub end: f64,
-    pub beats: f64,
+    pub beats: Option<f64>,
 }
 
-impl BeatLoop {
+impl LoopRegion {
     // Wrap fractional overshoot as well as exact boundary hits.
     pub fn wrap(self, frame: f64) -> f64 {
         if frame >= self.end {
@@ -17,10 +17,12 @@ impl BeatLoop {
         }
     }
 
-    pub fn align(self, grid: &Grid, beat: f64) -> f64 {
+    pub fn align(self, grid: &Grid, beat: f64) -> Option<f64> {
         let first = grid.beat_at(self.start);
-        grid.frame_at(first + (beat - first).rem_euclid(self.beats))
-            .clamp(self.start, self.end.next_down())
+        Some(
+            grid.frame_at(first + (beat - first).rem_euclid(self.beats?))
+                .clamp(self.start, self.end.next_down()),
+        )
     }
 }
 
@@ -34,6 +36,7 @@ impl Deck {
             self.region = None;
         } else {
             self.region = Some(self.loop_at(self.loop_beats)?);
+            self.pending_in = None;
         }
         Ok(())
     }
@@ -50,12 +53,12 @@ impl Deck {
     }
 
     pub(super) fn refresh_loop(&mut self) {
-        if self.region.is_some() {
+        if self.region.is_some() && !self.manual_loop() {
             self.region = self.loop_at(self.loop_beats).ok();
         }
     }
 
-    fn loop_at(&self, beats: u8) -> Result<BeatLoop, &'static str> {
+    fn loop_at(&self, beats: u8) -> Result<LoopRegion, &'static str> {
         let grid = self.grid.as_ref().ok_or("Set a beatgrid before looping.")?;
         if self.audition {
             return Err("Release cue preview before looping.");
@@ -74,7 +77,11 @@ impl Deck {
         if end - start < 1. || end > self.frames() || end <= self.position {
             return Err("Choose a shorter loop or move earlier in the track.");
         }
-        Ok(BeatLoop { start, end, beats })
+        Ok(LoopRegion {
+            start,
+            end,
+            beats: Some(beats),
+        })
     }
 }
 

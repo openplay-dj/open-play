@@ -32,6 +32,13 @@ pub fn ticks(p: &Painter, rect: Rect, s: &Channel, t: &Track, zoom: f64) {
             (if strong { 2. } else { 1. }, INK),
         );
     }
+    for frame in grid.marker_frames() {
+        if (start..=start + span).contains(&frame) {
+            let x = rect.left() + ((frame - start) / span) as f32 * rect.width();
+            p.vline(x, rect.y_range(), (2., GOLD));
+            p.circle_filled(pos2(x, rect.top() + 5.), 4., GOLD);
+        }
+    }
     p.vline(rect.center().x, rect.y_range(), (2., Color32::WHITE));
 }
 
@@ -68,7 +75,9 @@ pub fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, body: Rect
         });
         app.message = result.err().unwrap_or_default();
     }
-    let label = if !s.synced {
+    let label = if s.sync_loss.is_some() {
+        "Off !"
+    } else if !s.synced {
         "Sync"
     } else if s.playing {
         "Synced"
@@ -80,10 +89,12 @@ pub fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, body: Rect
         r(x - 51., y, 51., 26.),
         "sync",
         label,
-        INK,
+        if s.sync_loss.is_some() { GOLD } else { INK },
         if s.synced { BLUE } else { CTRL },
     )
-    .on_hover_text(if s.synced {
+    .on_hover_text(if let Some(reason) = s.sync_loss {
+        reason
+    } else if s.synced {
         "Release Sync at the current tempo"
     } else {
         "Match the playing master on launch or now"
@@ -116,7 +127,8 @@ pub fn editor(ctx: &Context, app: &mut Studio, s: &Snapshot) {
         app.message = "Reload the relinked track to edit its grid.".into();
         return;
     };
-    let timing = app.library.rows[i].timing;
+    let timing = &app.library.rows[i].timing;
+    let mut undo = false;
     let mut open = true;
     let mut change = None;
     Window::new(format!("Beat grid  ·  {}", NAMES[d]))
@@ -140,12 +152,15 @@ pub fn editor(ctx: &Context, app: &mut Studio, s: &Snapshot) {
             ui.separator();
             if let Some(grid) = &deck.grid {
                 ui.label(format!(
-                    "{}   ·   offset {:+.1} ms",
-                    if timing.fixed.is_some() {
+                    "{}   ·   {:.2} BPM here   ·   {:+.1} ms",
+                    if !timing.markers.is_empty() {
+                        "Warped"
+                    } else if timing.fixed.is_some() {
                         "Fixed tempo"
                     } else {
                         "Analyzed grid"
                     },
+                    grid.local_bpm(deck.position),
                     timing.shift * 1000.
                 ));
                 ui.horizontal(|ui| {
@@ -158,7 +173,7 @@ pub fn editor(ctx: &Context, app: &mut Studio, s: &Snapshot) {
                         if ui.button(label).clicked() {
                             change = Some(Timing {
                                 shift: timing.shift + ms / 1000.,
-                                ..timing
+                                ..timing.clone()
                             });
                         }
                     }
@@ -167,33 +182,105 @@ pub fn editor(ctx: &Context, app: &mut Studio, s: &Snapshot) {
                     let nearest = grid.frame_at(grid.beat_at(deck.position).round());
                     change = Some(Timing {
                         shift: timing.shift + at - nearest / rate,
-                        ..timing
+                        ..timing.clone()
                     });
                 }
             }
             ui.horizontal(|ui| {
+                let caption = ui.label("New BPM");
                 ui.add(
                     DragValue::new(&mut bpm)
                         .range(30.0..=300.)
                         .fixed_decimals(2)
                         .speed(0.01)
                         .suffix(" BPM"),
-                );
+                )
+                .labelled_by(caption.id);
                 if ui.button("Set fixed grid here").clicked() {
                     change = Some(Timing {
                         fixed: Some(bpm),
                         anchor: at,
-                        shift: 0.,
+                        ..Default::default()
                     });
                 }
             });
-            if ui.button("Restore analysis").clicked() {
-                change = Some(Timing::default());
+            ui.separator();
+            if let Some(grid) = &deck.grid {
+                let nearest = grid.frame_at(grid.beat_at(deck.position).round());
+                let target = nearest / rate;
+                ui.horizontal(|ui| {
+                    let can_add = nearest < t.samples.len() as f64 && timing.can_insert(target);
+                    if ui
+                        .add_enabled(can_add, Button::new("Add warp marker"))
+                        .on_hover_text(
+                            "Use source tempo from the nearest beat until the next marker",
+                        )
+                        .clicked()
+                    {
+                        change = timing.with_marker(target, bpm);
+                    }
+                    ui.label(format!("Nearest beat   {target:.3} s"));
+                });
             }
+            if !timing.markers.is_empty() {
+                ui.small("Each marker sets the tempo until the next one.");
+                let row_height = ui.spacing().interact_size.y;
+                ScrollArea::vertical().max_height(116.).show_rows(
+                    ui,
+                    row_height,
+                    timing.markers.len(),
+                    |ui, rows| {
+                        for index in rows {
+                            let marker = &timing.markers[index];
+                            ui.horizontal(|ui| {
+                                ui.label(format!(
+                                    "{:.3} s   ·   {:.2} BPM",
+                                    marker.seconds + timing.shift,
+                                    marker.bpm
+                                ));
+                                if ui
+                                    .button("Set BPM")
+                                    .on_hover_text("Apply the source tempo above to this marker")
+                                    .clicked()
+                                {
+                                    let mut next = timing.clone();
+                                    next.markers[index].bpm = bpm;
+                                    change = Some(next);
+                                }
+                                if ui.button("Remove").clicked() {
+                                    let mut next = timing.clone();
+                                    next.markers.remove(index);
+                                    change = Some(next);
+                                }
+                            });
+                        }
+                    },
+                );
+                if ui.button("Clear warp markers").clicked() {
+                    change = Some(Timing {
+                        markers: vec![],
+                        ..timing.clone()
+                    });
+                }
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                undo = ui
+                    .add_enabled(
+                        app.library.rows[i].previous_timing.is_some(),
+                        Button::new("Undo last edit"),
+                    )
+                    .clicked();
+                if ui.button("Restore analysis").clicked() {
+                    change = Some(Timing::default());
+                }
+            });
             ui.small("Affects all decks loaded with this file.");
         });
     app.editor = open.then_some((d, bpm));
-    if let Some(edit) = change {
+    if undo {
+        app.undo_grid(d);
+    } else if let Some(edit) = change {
         app.change_grid(d, edit);
     }
 }

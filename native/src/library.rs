@@ -27,6 +27,10 @@ pub struct Row {
     #[serde(default)]
     pub cues: [Option<f64>; 8],
     #[serde(default)]
+    pub loops: [Option<[f64; 2]>; 8],
+    #[serde(skip)]
+    pub previous_timing: Option<crate::studio::timing::Timing>,
+    #[serde(default)]
     pub timing: crate::studio::timing::Timing,
 }
 
@@ -71,6 +75,9 @@ impl Library {
                             || row.seconds < 0.0
                             || !row.timing.valid()
                             || row.cues.iter().flatten().any(|v| !v.is_finite() || *v < 0.)
+                            || row.loops.iter().flatten().any(|[a, b]| {
+                                !a.is_finite() || !b.is_finite() || *a < 0. || b - a < 0.001 - 1e-10
+                            })
                             || row.bpm.is_some_and(|v| !(1.0..=999.).contains(&v))
                         {
                             return Err(format!("Invalid library row {}", index + 1));
@@ -105,11 +112,32 @@ impl Library {
             seconds: 0.0,
             bpm: None,
             cues: [None; 8],
+            loops: [None; 8],
+            previous_timing: None,
             key: None,
             tags: Default::default(),
             timing: Default::default(),
         });
         index
+    }
+
+    pub fn check_source(
+        &self,
+        index: usize,
+        overview: &[[f32; 3]],
+        seconds: f64,
+    ) -> Result<(), String> {
+        let row = self.rows.get(index).ok_or("Missing library row")?;
+        // Older rows can be missing analysis. A preview is a guard against obvious
+        // mismatches, not proof that two sources are byte-for-byte identical.
+        if (row.seconds > 0. && (row.seconds - seconds).abs() > 0.001)
+            || (!row.overview.is_empty() && !preview::matches(&row.overview, overview))
+        {
+            return Err(
+                "Different audio. Locate the original or import this file separately.".into(),
+            );
+        }
+        Ok(())
     }
 
     pub fn relink(&mut self, index: usize, path: PathBuf) -> Result<(), String> {
@@ -139,21 +167,7 @@ impl Library {
         } else {
             0.0
         };
-        let count = BINS.min(overview.len());
-        row.overview = (0..count)
-            .map(|i| {
-                let chunk = &overview[i * overview.len() / count..(i + 1) * overview.len() / count];
-                let mut energy = [0.0; 3];
-                for bin in chunk {
-                    for (total, value) in energy.iter_mut().zip(bin) {
-                        if value.is_finite() {
-                            *total += value.clamp(0.0, 1.0).powi(2);
-                        }
-                    }
-                }
-                energy.map(|sum| (sum / chunk.len() as f32).sqrt())
-            })
-            .collect();
+        row.overview = preview::compact(overview);
     }
 
     pub fn save(&self) -> Result<(), String> {
@@ -188,82 +202,4 @@ impl Library {
 mod preview;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn snapshot_shares_previews_and_index_until_edited() -> Result<(), String> {
-        let mut lib = Library::open(None)?;
-        let row = lib.add("original.wav".into());
-        lib.set_preview(row, &[[0.5; 3]; BINS], 2.);
-        let snapshot = lib.clone();
-        let old = &snapshot.rows[row].path;
-        assert_eq!(lib.add(old.clone()), row);
-        assert!(Arc::ptr_eq(&lib.by_path, &snapshot.by_path));
-        assert!(Arc::ptr_eq(
-            &lib.rows[row].overview,
-            &snapshot.rows[row].overview
-        ));
-        lib.relink(row, "moved.wav".into())?;
-        assert_eq!(lib.index(old), None);
-        assert_eq!(snapshot.index(old), Some(row));
-        assert!(lib.rows[row].overview.is_empty());
-        assert_eq!(snapshot.rows[row].overview[0], [0.5; 3]);
-        Ok(())
-    }
-
-    #[test]
-    fn preserves_rows_across_moves_and_restarts() {
-        let root = std::env::temp_dir().join(format!("open-play-library-{}", std::process::id()));
-        fs::create_dir(&root).unwrap();
-        let file = root.join("state/library.json");
-        let old = root.join("original.wav");
-        let moved = root.join("moved.wav");
-        let other = root.join("other.wav");
-        let mut library = Library::open(Some(file.clone())).unwrap();
-        let first = library.add(old.clone());
-        assert_eq!(library.add(old.clone()), first);
-        assert_eq!(library.add(other.clone()), 1);
-        let set = library.create_crate("Warm up").unwrap();
-        library.toggle_member(set, first).unwrap();
-        library.rename_crate(set, "Opening").unwrap();
-        library.set_preview(first, &[[1.0; 3]], 1.0);
-        library.save().unwrap();
-        assert!(library.relink(first, other).is_err());
-        assert_eq!(library.rows[first].path, old);
-        library.relink(first, moved.clone()).unwrap();
-        assert!(library.rows[first].overview.is_empty());
-        assert_eq!(library.rows[first].seconds, 0.0);
-        let mut bins = vec![[0.0; 3]; BINS * 2];
-        bins[0][0] = 1.0;
-        bins.last_mut().unwrap()[2] = 1.0;
-        library.set_preview(first, &bins, 45.5);
-        library.save().unwrap();
-
-        let mut reopened = Library::open(Some(file.clone())).unwrap();
-        assert_eq!(reopened.add(moved), first);
-        assert_eq!(reopened.add(old), 2);
-        assert_eq!(reopened.crates()[set].name, "Opening");
-        assert_eq!(reopened.crates()[set].tracks, [first]);
-        let row = &reopened.rows[first];
-        assert_eq!(row.seconds, 45.5);
-        assert_eq!(row.overview.len(), BINS);
-        assert!((row.overview[0][0] - std::f32::consts::FRAC_1_SQRT_2).abs() < 0.002);
-        assert_eq!(row.overview[BINS - 1][2], row.overview[0][0]);
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::ffi::OsStrExt;
-            let prior = fs::read(&file).unwrap();
-            reopened.add(root.join(std::ffi::OsStr::from_bytes(b"\xff.wav")));
-            assert!(reopened.save().is_err());
-            assert_eq!(fs::read(&file).unwrap(), prior);
-            library.save().unwrap();
-        }
-
-        fs::write(&file, b"broken").unwrap();
-        assert!(Library::open(Some(file.clone())).is_err());
-        assert_eq!(fs::read(&file).unwrap(), b"broken");
-        fs::remove_dir_all(root).unwrap();
-    }
-}
+mod tests;

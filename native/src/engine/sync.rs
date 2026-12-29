@@ -11,7 +11,11 @@ struct Reference {
 impl Deck {
     fn reference(&self) -> Option<Reference> {
         let grid = self.grid.as_ref()?;
-        if !self.playing || self.audition || !(0.0..self.frames()).contains(&self.position) {
+        if !self.playing
+            || self.audition
+            || self.manual_loop()
+            || !(0.0..self.frames()).contains(&self.position)
+        {
             return None;
         }
         let beat = grid.beat_at(self.position);
@@ -19,13 +23,17 @@ impl Deck {
         (beat.is_finite() && bpm.is_finite() && bpm > 0.).then_some(Reference { beat, bpm })
     }
 
-    fn leave(&mut self) {
+    pub(super) fn leave(&mut self) {
+        self.sync_loss = None;
         self.synced = false;
         self.armed = false;
     }
 
     // Validate both the destination and its local tempo before touching the transport.
     fn follow(&mut self, master: Reference, align: bool) -> Result<(), &'static str> {
+        if self.manual_loop() {
+            return Err("Exit the manual loop before syncing.");
+        }
         let grid = self
             .grid
             .as_ref()
@@ -39,7 +47,8 @@ impl Deck {
             let nearest = master.beat + (beat - master.beat).round();
             target = self
                 .region
-                .map_or_else(|| grid.frame_at(nearest), |r| r.align(grid, nearest));
+                .and_then(|r| r.align(grid, nearest))
+                .unwrap_or_else(|| grid.frame_at(nearest));
             if target < 0. {
                 target = grid.frame_at(nearest + 1.);
             } else if target >= self.frames() {
@@ -63,6 +72,7 @@ impl Deck {
             self.position = target;
         }
         self.rate = rate;
+        self.sync_loss = None;
         self.synced = true;
         self.armed = !self.playing || self.audition;
         Ok(())
@@ -144,7 +154,7 @@ impl Engine {
             // Stop, load and invalidated grids retire the previous reference.
             let linked = self.decks.iter().any(|deck| deck.synced);
             let deck = &mut self.decks[old];
-            if linked && !deck.stopped && deck.grid.is_some() {
+            if linked && !deck.stopped && deck.grid.is_some() && !deck.manual_loop() {
                 deck.synced = true;
                 deck.armed = true;
             }
@@ -165,8 +175,48 @@ impl Engine {
             return;
         };
         for (i, deck) in self.decks.iter_mut().enumerate() {
-            if deck.synced && deck.follow(master, deck.armed || realign(i)).is_err() {
+            if deck.synced
+                && let Err(reason) = deck.follow(master, deck.armed || realign(i))
+            {
                 deck.leave();
+                deck.sync_loss = Some(reason);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::engine::{Engine, tests::track};
+    use std::sync::Arc;
+
+    #[test]
+    fn tempo_marker_keeps_phase_or_reports_release() {
+        for bpm in [125., 150.] {
+            let mut e = Engine::default();
+            for d in &mut e.decks[..2] {
+                d.load(track(8000, 120., |_| [0.1; 2]));
+                d.toggle();
+            }
+            let b = &mut e.decks[1];
+            b.grid = Some(Arc::new(
+                b.grid.as_ref().unwrap().warped([(4000., bpm)]).unwrap(),
+            ));
+            e.sync(1).unwrap();
+            e.render(&mut vec![[0.; 2]; 5000], 8000);
+            assert_eq!(e.master_deck, Some(0));
+            assert_eq!(e.decks[0].position, 5000.);
+            let b = &mut e.decks[1];
+            assert!(b.playing);
+            if bpm == 125. {
+                assert!(b.synced && b.sync_loss.is_none());
+                assert!((b.rate - 0.96).abs() < 1e-6);
+                assert!((b.position - 4960.).abs() < 1e-6);
+            } else {
+                assert!(!b.synced && b.sync_loss.unwrap().contains("16%"));
+                assert!((0.84..=1.16).contains(&b.rate));
+                b.stop();
+                assert!(b.sync_loss.is_none());
             }
         }
     }

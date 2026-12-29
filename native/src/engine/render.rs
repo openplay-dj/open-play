@@ -8,6 +8,17 @@ pub(super) struct Fade {
 }
 
 impl Fade {
+    fn seam(input: [f32; 2]) -> Self {
+        Self {
+            held: Some(input),
+            ..Self::new(0., 0.)
+        }
+    }
+
+    pub(super) fn from_out(samples: &[[f32; 2]], end: f64) -> Self {
+        Self::seam(read(samples, end.ceil() - 1.))
+    }
+
     pub(super) fn new(position: f64, rate: f64) -> Self {
         Self {
             position,
@@ -103,7 +114,7 @@ impl Engine {
             // A momentary jog moves only the deck being nudged.
             let end = pos + step;
             let (next, wrapped) = match master.region {
-                Some(r) if end >= r.end => (grid.beat_at(r.wrap(end)), r.beats),
+                Some(r) if end >= r.end => (grid.beat_at(r.wrap(end)), r.beats.unwrap_or_default()),
                 _ => (grid.beat_at(end), 0.),
             };
             total += next + wrapped - previous;
@@ -177,9 +188,11 @@ impl Deck {
             if let (Some((grid, start)), Some(elapsed)) = (&mut follower, beats.get(i)) {
                 let mut target = grid.frame_at(*start + elapsed * bend);
                 let mut distance = target - self.position;
-                if let Some(region) = self.region.filter(|r| target >= r.end) {
+                if let Some(region) = self.region.filter(|r| target >= r.end)
+                    && let Some(beats) = region.beats
+                {
                     // Carry fractional beat overshoot into the first grid segment.
-                    *start -= region.beats;
+                    *start -= beats;
                     target = grid.frame_at(*start + elapsed * bend).max(region.start);
                     distance = (region.end - self.position) + (target - region.start);
                 }
@@ -190,16 +203,15 @@ impl Deck {
                     next = target;
                 } else {
                     self.synced = false;
+                    self.armed = false;
+                    self.sync_loss = Some("Sync exceeds the ±16% tempo range.");
                     follower = None;
                 }
             }
             if next < self.position && self.region.is_some() {
                 // One millisecond from the last rendered stereo frame. Do not
                 // play beyond OUT or consume any extra frames from the loop.
-                self.fade = Some(Fade {
-                    held: Some(input),
-                    ..Fade::new(0., 0.)
-                });
+                self.fade = Some(Fade::seam(input));
             }
             self.position = next;
         }

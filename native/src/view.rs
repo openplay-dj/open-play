@@ -4,6 +4,7 @@ mod decks;
 mod header;
 mod mixer;
 mod performance;
+mod phase;
 mod status;
 mod tempo;
 mod timing;
@@ -23,7 +24,10 @@ struct Snapshot {
 struct Channel {
     grid: Option<Arc<crate::grid::Grid>>,
     synced: bool,
+    sync_loss: Option<&'static str>,
     loop_beats: u8,
+    manual: bool,
+    loop_in: Option<f64>,
     region: Option<(f64, f64)>,
     leader: bool,
     track: Option<Arc<Track>>,
@@ -50,47 +54,60 @@ pub fn style(ctx: &Context) {
     ctx.set_visuals(v);
 }
 
+macro_rules! timed {
+    ($bucket:ident, $draw:expr) => {{
+        #[cfg(test)]
+        {
+            crate::checks::cost::measure(|c| &mut c.$bucket, || $draw)
+        }
+        #[cfg(not(test))]
+        {
+            $draw
+        }
+    }};
+}
+
 fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     let (x, y, w, h) = (rect.left(), rect.top(), rect.width(), rect.height());
     let lanes_h = (h * 0.235).clamp(150., 300.);
     let lane_h = lanes_h / app.count as f32;
-    let mut draw_lanes = || {
+    timed!(lanes, {
         for d in 0..app.count {
-            decks::lane(
-                ui,
-                r(x, y + d as f32 * lane_h, w, lane_h - 1.),
-                d,
-                &s.decks[d],
-                app.zoom,
-                &mut app.lanes[d],
-            );
+            let mut lane = r(x, y + d as f32 * lane_h, w, lane_h - 1.);
+            if app.phase && s.decks.iter().any(|ch| ch.track.is_some()) {
+                phase::draw(ui, s, d, lane.with_min_x(lane.right() - 180.));
+                lane.max.x -= 180.;
+            }
+            decks::lane(ui, lane, d, &s.decks[d], app.zoom, &mut app.lanes[d]);
         }
-    };
-    #[cfg(test)]
-    crate::checks::cost::measure(|c| &mut c.lanes, &mut draw_lanes);
-    #[cfg(not(test))]
-    draw_lanes();
+    });
     let deck_y = y + lanes_h + 3.;
     let board_h = (h * 0.44).clamp(if app.count == 4 { 282. } else { 246. }, 392.);
     let middle = if app.count == 4 { 224. } else { 134. };
     let side = (w - middle) / 2. - 4.;
     let row_h = board_h / (app.count / 2) as f32;
-    for d in 0..app.count {
-        let area = r(
-            if d % 2 == 0 { x } else { x + w - side },
-            deck_y + (d / 2) as f32 * row_h,
-            side,
-            row_h - 3.,
-        );
-        ui.push_id(("deck", d), |ui| {
-            decks::panel(ui, app, d, &s.decks[d], area)
-        });
-    }
-    mixer::mixer(
-        ui,
-        app,
-        r(rect.center().x - middle / 2., deck_y, middle, board_h - 3.),
-        s,
+    timed!(
+        decks,
+        for d in 0..app.count {
+            let area = r(
+                if d % 2 == 0 { x } else { x + w - side },
+                deck_y + (d / 2) as f32 * row_h,
+                side,
+                row_h - 3.,
+            );
+            ui.push_id(("deck", d), |ui| {
+                decks::panel(ui, app, d, &s.decks[d], area)
+            });
+        }
+    );
+    timed!(
+        mixer,
+        mixer::mixer(
+            ui,
+            app,
+            r(rect.center().x - middle / 2., deck_y, middle, board_h - 3.),
+            s,
+        )
     );
     let bar = r(x, deck_y + board_h, w, 36.);
     ui.painter().rect_filled(bar, 0., PANEL);
@@ -123,10 +140,13 @@ fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
         INK,
     );
     status::bar_status(ui, app, bar, s);
-    browser::browser(
-        ui,
-        app,
-        Rect::from_min_max(bar.left_bottom() + vec2(0., 3.), rect.right_bottom()),
+    timed!(
+        library,
+        browser::browser(
+            ui,
+            app,
+            Rect::from_min_max(bar.left_bottom() + vec2(0., 3.), rect.right_bottom()),
+        )
     );
 }
 
@@ -138,7 +158,10 @@ impl Studio {
                 Channel {
                     grid: d.grid.clone(),
                     synced: d.synced,
+                    sync_loss: d.sync_loss,
                     loop_beats: d.loop_beats,
+                    manual: d.manual_loop(),
+                    loop_in: d.pending_loop_in(),
                     region: d.loop_range(),
                     leader: e.master_deck == Some(i),
                     track: d.track.clone(),
@@ -162,10 +185,7 @@ impl Studio {
         })
     }
     pub fn draw(&mut self, ctx: &Context) {
-        #[cfg(test)]
-        crate::checks::cost::measure(|c| &mut c.load, || self.tick());
-        #[cfg(not(test))]
-        self.tick();
+        timed!(load, self.tick());
         let drops = browser::dropped(ctx);
         if !drops.is_empty() {
             self.import(drops, false);

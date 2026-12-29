@@ -39,6 +39,36 @@ fn muted_four_deck_replacement() {
     }
     assert!(app.audio.edit(|e| e.decks.iter().all(|d| d.playing)));
     click(&mut app, &ctx, 897., 579.);
+    // The optional phase display reads this group without changing it.
+    click(&mut app, &ctx, 451., 22.);
+    assert!(app.phase);
+    let output = frame(&mut app, &ctx, vec![]);
+    let labels = output
+        .shapes
+        .iter()
+        .filter_map(|item| match &item.shape {
+            eframe::egui::Shape::Text(t) => Some(t.galley.text()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert!(labels.contains(&"Paused"));
+    assert!(
+        labels
+            .iter()
+            .any(|l| l.starts_with("Master  ") || *l == "Weak grid")
+    );
+    let offsets = labels
+        .iter()
+        .filter(|l| l.starts_with("0 ms") || **l == "Weak grid" || **l == "Weak master grid")
+        .count();
+    assert!(offsets >= 2);
+    println!(
+        "Phase strip: {offsets} aligned or explicitly uncertain, {} estimates at 0 ms",
+        labels.iter().filter(|l| l.starts_with("0 ms")).count()
+    );
+    click(&mut app, &ctx, 451., 22.);
+    assert!(!app.phase);
+    frame(&mut app, &ctx, vec![]);
     // Weak handles leave disposal of D's old PCM inside the measured path.
     let original = app.audio.edit(|e| {
         e.decks
@@ -83,6 +113,7 @@ fn muted_four_deck_replacement() {
     let mut previous = start;
     while app.busy() {
         super::cost::take();
+        let cpu = super::cost::cpu_time();
         let now = Instant::now();
         let output = frame(&mut app, &ctx, vec![]);
         let ui = now.elapsed();
@@ -91,7 +122,10 @@ fn muted_four_deck_replacement() {
         times.push(total);
         if total > worst {
             worst = total;
-            stages = (super::cost::take(), ui, total - ui);
+            let used = cpu
+                .zip(super::cost::cpu_time())
+                .map(|(start, end)| end.saturating_sub(start));
+            stages = (super::cost::take(), ui, total - ui, used);
         }
         assert!(!mesh.is_empty());
         assert!(
@@ -127,7 +161,7 @@ fn muted_four_deck_replacement() {
             .edit(|e| e.decks[3].track.is_some() && e.decks[3].position == 0.)
     );
     println!(
-        "Slowest frame wall times (lock wait can overlap load), UI total, tessellation: {stages:?}"
+        "Slowest frame wall times (lock wait can overlap load), UI total, tessellation, thread CPU: {stages:?}"
     );
     times.sort_unstable();
     let n = times.len();

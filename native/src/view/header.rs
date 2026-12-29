@@ -59,6 +59,20 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     {
         app.restore_session();
     }
+    if app.loaded.iter().any(Option::is_some)
+        && button(
+            ui,
+            r(x + 393., y + 8., 92., 28.),
+            "phase",
+            "Grid phase",
+            INK,
+            if app.phase { BLUE } else { CTRL },
+        )
+        .on_hover_text("Show beat offset and tempo differences against Master")
+        .clicked()
+    {
+        app.phase = !app.phase;
+    }
     let state = if app.audio.failed() {
         "Output lost"
     } else if !app.audible {

@@ -11,6 +11,23 @@ fn settle(app: &mut Studio) {
     assert!(app.save_error.is_none());
 }
 
+fn click_label(app: &mut Studio, ctx: &Context, label: &str) {
+    frame(app, ctx, vec![]);
+    let output = frame(app, ctx, vec![]);
+    let pos = output
+        .shapes
+        .iter()
+        .rev()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(t) if t.galley.text() == label => {
+                Some(t.pos + t.galley.rect.center().to_vec2())
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("No {label} button"));
+    click(app, ctx, pos.x, pos.y);
+}
+
 #[test]
 fn moved_source_plays_to_end_and_restores_paused_with_cues() {
     let dir = std::env::temp_dir().join(format!("openplay-recovery-{}", std::process::id()));
@@ -43,7 +60,38 @@ fn moved_source_plays_to_end_and_restores_paused_with_cues() {
     app.jump(3, 4);
     app.hotcue(3, 0, false);
     assert_eq!(app.library.rows[0].cues[0], Some(2.));
+    let ctx = Context::default();
+    app.pads = Some(3);
+    click_label(&mut app, &ctx, "In");
+    app.audio.edit(|e| e.decks[3].seek(0.4));
+    click_label(&mut app, &ctx, "Out");
+    click_label(&mut app, &ctx, "8");
+    assert_eq!(app.library.rows[0].loops[7], Some([2., 4.]));
+    click_label(&mut app, &ctx, "Exit loop");
+    assert!(app.audio.edit(|e| e.decks[3].loop_range().is_none()));
+    app.pads = None;
+    app.editor = Some((3, 125.));
+    click_label(&mut app, &ctx, "Add warp marker");
+    assert_eq!(app.library.rows[0].timing.markers.len(), 1);
+    click_label(&mut app, &ctx, "Undo last edit");
+    assert!(app.library.rows[0].timing.markers.is_empty());
+    click_label(&mut app, &ctx, "Add warp marker");
+    assert!(app.audio.edit(|e| {
+        e.decks
+            .iter()
+            .all(|d| (d.grid.as_ref().unwrap().local_bpm(20000.) - 125.).abs() < 1e-6)
+    }));
     fs::rename(&original, &moved).unwrap();
+    let wrong = dir.join("different.wav");
+    let mut silent = bytes.clone();
+    silent[44..].fill(0);
+    fs::write(&wrong, silent).unwrap();
+    app.relink(0, wrong.clone());
+    settle(&mut app);
+    assert!(app.message.contains("Different audio"), "{}", app.message);
+    assert_eq!(app.library.rows[0].path, original);
+    assert!(app.loaded.iter().all(|p| p.as_ref() == Some(&original)));
+    fs::remove_file(wrong).unwrap();
     let (peak, stopped) = app.audio.edit(|e| {
         e.decks[0].toggle();
         e.render(&mut vec![[0.; 2]; 80_001], 8000);
@@ -70,6 +118,19 @@ fn moved_source_plays_to_end_and_restores_paused_with_cues() {
     });
     assert!(!playing);
     assert_eq!(positions, [80000., 0., 0., 16000.]);
+    assert_eq!(app.library.rows[0].timing.markers.len(), 1);
+    app.pads = Some(2);
+    click_label(&mut app, &ctx, "8");
+    assert!(
+        app.audio
+            .edit(|e| !e.decks[2].playing && e.decks[2].loop_range() == Some((16000., 32000.)))
+    );
+    app.request(0, 2);
+    app.saved_loop(2, 7, true);
+    assert!(app.library.rows[0].loops[7].is_some());
+    settle(&mut app);
+    app.saved_loop(2, 7, true);
+    assert!(app.library.rows[0].loops[7].is_none());
     app.hotcue(1, 0, false);
     assert!(
         app.audio

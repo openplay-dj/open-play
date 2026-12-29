@@ -2,7 +2,7 @@ use super::{Deserialize, Library, Serialize};
 use std::collections::HashSet;
 
 /// Library rows are append-only. Relinking changes the path in place, so a
-/// crate retains its track references and the order the DJ added them in.
+/// crate retains its track references and the order the DJ chose.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Crate {
@@ -78,6 +78,15 @@ impl Library {
         Ok(())
     }
 
+    pub fn move_crate_track(&mut self, index: usize, from: usize, to: usize) -> Result<(), String> {
+        let tracks = &mut self.crates.get_mut(index).ok_or("Missing crate")?.tracks;
+        if from >= tracks.len() || to >= tracks.len() || from.abs_diff(to) != 1 {
+            return Err("Choose an adjacent track in this crate.".into());
+        }
+        tracks.swap(from, to);
+        Ok(())
+    }
+
     pub fn toggle_member(&mut self, index: usize, row: usize) -> Result<(), String> {
         if row >= self.rows.len() {
             return Err("Missing library row".into());
@@ -111,6 +120,30 @@ mod tests {
         assert!(lib.crates()[first].tracks.is_empty());
         assert_eq!(lib.crates()[second].tracks, [row]);
         assert_eq!(lib.add("a.wav".into()), row);
+    }
+
+    #[test]
+    fn manual_order_survives_reopen_without_reordering_other_crates_or_rows() {
+        let path =
+            std::env::temp_dir().join(format!("open-play-order-{}.json", std::process::id()));
+        assert!(!path.exists());
+        let mut lib = Library::open(Some(path.clone())).unwrap();
+        let a = lib.create_crate("A").unwrap();
+        let b = lib.create_crate("B").unwrap();
+        for name in ["one", "two", "three"] {
+            let row = lib.add(name.into());
+            lib.toggle_member(a, row).unwrap();
+            lib.toggle_member(b, row).unwrap();
+        }
+        lib.move_crate_track(a, 2, 1).unwrap();
+        lib.move_crate_track(a, 0, 1).unwrap();
+        assert!(lib.move_crate_track(a, 2, 3).is_err());
+        lib.save().unwrap();
+        let mut reopened = Library::open(Some(path.clone())).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(reopened.crates()[a].tracks, [2, 0, 1]);
+        assert_eq!(reopened.crates()[b].tracks, [0, 1, 2]);
+        assert_eq!(reopened.add("three".into()), 2);
     }
 
     #[test]

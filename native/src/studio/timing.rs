@@ -2,32 +2,82 @@ use super::{Arc, Studio, Track};
 use crate::grid::Grid;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Copy, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Marker {
+    // Source seconds before the global offset is applied.
+    pub seconds: f64,
+    pub bpm: f64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Timing {
     pub fixed: Option<f64>,
     pub anchor: f64,
     pub shift: f64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<Marker>,
 }
 
+const MAX_MARKERS: usize = 2048;
+const MIN_SPACING: f64 = 0.02;
+
 impl Timing {
-    pub fn valid(self) -> bool {
+    pub fn valid(&self) -> bool {
         self.fixed.is_none_or(|v| (30.0..=300.).contains(&v))
             && (0.0..=86400.).contains(&self.anchor)
             && self.shift.abs() <= 60.
+            && self.markers.len() <= MAX_MARKERS
+            && self.markers.iter().all(|m| {
+                (0.0..=86400.).contains(&(m.seconds + self.shift)) && (30.0..=300.).contains(&m.bpm)
+            })
+            && self
+                .markers
+                .windows(2)
+                .all(|m| m[1].seconds - m[0].seconds >= MIN_SPACING)
     }
-    pub fn apply(self, track: &Track) -> Option<Arc<Grid>> {
+    pub fn can_insert(&self, at: f64) -> bool {
+        let seconds = at - self.shift;
+        let index = self.markers.partition_point(|m| m.seconds < seconds);
+        (0.0..=86400.).contains(&at)
+            && self.markers.len() < MAX_MARKERS
+            && (index == 0 || seconds - self.markers[index - 1].seconds >= MIN_SPACING)
+            && self
+                .markers
+                .get(index)
+                .is_none_or(|m| m.seconds - seconds >= MIN_SPACING)
+    }
+
+    pub fn with_marker(&self, at: f64, bpm: f64) -> Option<Self> {
+        let seconds = at - self.shift;
+        let index = self.markers.partition_point(|m| m.seconds < seconds);
+        let mut next = self.clone();
+        next.markers.insert(index, Marker { seconds, bpm });
+        next.valid().then_some(next)
+    }
+
+    pub fn apply(&self, track: &Track) -> Option<Arc<Grid>> {
         let rate = track.rate as f64;
         let base = if let Some(bpm) = self.fixed {
             Arc::new(Grid::fixed(bpm, self.anchor * rate, track.rate)?)
         } else {
             track.grid.clone()?
         };
-        Some(if self.shift == 0. {
-            base
-        } else {
-            Arc::new(base.shifted(self.shift * rate))
-        })
+        if self.shift == 0. && self.markers.is_empty() {
+            return Some(base);
+        }
+        let shifted = base.shifted(self.shift * rate);
+        if self.markers.is_empty() {
+            return Some(Arc::new(shifted));
+        }
+        // A relinked file may be shorter. Do not extend markers past its audio.
+        let markers = self
+            .markers
+            .iter()
+            .map(|m| ((m.seconds + self.shift) * rate, m.bpm))
+            .take_while(|&(frame, _)| frame < track.samples.len() as f64);
+        shifted.warped(markers).map(Arc::new)
     }
 }
 
@@ -37,14 +87,30 @@ impl Studio {
         self.library.index(path)
     }
 
+    pub fn undo_grid(&mut self, d: usize) {
+        if let Some(i) = self.timing_row(d)
+            && let Some(previous) = self.library.rows[i].previous_timing.clone()
+            && self.update_grid(d, previous)
+        {
+            self.library.rows[i].previous_timing = None;
+        }
+    }
+
     pub fn change_grid(&mut self, d: usize, timing: Timing) {
+        self.update_grid(d, timing);
+    }
+
+    fn update_grid(&mut self, d: usize, timing: Timing) -> bool {
         let Some(i) = self.timing_row(d) else {
             self.message = "Reload the relinked track before editing its grid.".into();
-            return;
+            return false;
         };
         if !timing.valid() {
             self.message = "Check BPM, anchor or grid offset.".into();
-            return;
+            return false;
+        }
+        if self.library.rows[i].timing == timing {
+            return false;
         }
         let tracks = self
             .audio
@@ -56,6 +122,18 @@ impl Studio {
                 .filter(|_| affected[idx])
                 .and_then(|track| timing.apply(track))
         });
+        if let Some(last) = timing.markers.last()
+            && (0..4).any(|idx| {
+                affected[idx]
+                    && (grids[idx].is_none()
+                        || tracks[idx].as_ref().is_none_or(|t| {
+                            (last.seconds + timing.shift) * t.rate as f64 >= t.samples.len() as f64
+                        }))
+            })
+        {
+            self.message = "Keep warp markers inside every loaded copy of this track.".into();
+            return false;
+        }
         self.audio.edit(|e| {
             for (idx, grid) in grids.into_iter().enumerate() {
                 if affected[idx] {
@@ -73,8 +151,54 @@ impl Studio {
                 }
             }
         });
-        self.library.rows[i].timing = timing;
+        let row = &mut self.library.rows[i];
+        row.previous_timing = Some(std::mem::replace(&mut row.timing, timing));
+        self.message.clear();
         self.mark_dirty();
         self.save();
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_grid_and_shifted_markers_round_trip() -> Result<(), String> {
+        let old = r#"{"fixed":120.0,"anchor":0.0,"shift":0.01}"#;
+        let timing: Timing = serde_json::from_str(old).map_err(|e| e.to_string())?;
+        assert!(timing.valid() && timing.markers.is_empty());
+        let mut edit = timing
+            .with_marker(12.01, 136.)
+            .and_then(|t| t.with_marker(4.01, 110.))
+            .ok_or("markers rejected")?;
+        assert!(edit.with_marker(4.015, 122.).is_none());
+        assert!(edit.with_marker(2., f64::NAN).is_none());
+        edit.shift += 0.01;
+        let bytes = serde_json::to_vec(&edit).map_err(|e| e.to_string())?;
+        let saved: Timing = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        assert_eq!(saved, edit);
+        assert_eq!(saved.markers[0].seconds + saved.shift, 4.02);
+        assert_eq!(saved.markers[1].bpm, 136.);
+        let track = Track {
+            samples: vec![[0.; 2]; 14 * 8000],
+            rate: 8000,
+            overview: vec![],
+            grid: None,
+            detail: Default::default(),
+            tags: Default::default(),
+            key: None,
+        };
+        let grid = saved.apply(&track).ok_or("missing grid")?;
+        for (sec, expected) in [(4.019, 120.), (4.021, 110.), (12.019, 110.), (12.021, 136.)] {
+            assert!((grid.local_bpm(sec * 8000.) - expected).abs() < 1e-8);
+        }
+        let mut removed = saved;
+        removed.markers.remove(0);
+        let grid = removed.apply(&track).ok_or("missing grid after removal")?;
+        assert_eq!(grid.local_bpm(5. * 8000.), 120.);
+        assert!((grid.local_bpm(13. * 8000.) - 136.).abs() < 1e-8);
+        Ok(())
     }
 }

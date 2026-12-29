@@ -2,8 +2,10 @@ use crate::media::Track;
 use eframe::egui::{Color32, Mesh, Painter, Rect, Shape, Stroke, pos2};
 
 mod cache;
+mod overview;
 mod scroll;
 pub use cache::Detail;
+pub use overview::{overview, preview};
 pub use scroll::Scroll;
 
 const BASS: Color32 = Color32::from_rgb(243, 68, 69);
@@ -20,7 +22,11 @@ fn background(p: &Painter, rect: Rect) -> Option<Painter> {
     Some(p)
 }
 
-fn columns(p: &Painter, rect: Rect, count: usize, mut read: impl FnMut(usize) -> (f32, [f32; 3])) {
+fn columns(p: &Painter, rect: Rect, count: usize, read: impl FnMut(usize) -> (f32, [f32; 3])) {
+    p.add(column_shape(rect, count, read));
+}
+
+fn column_shape(rect: Rect, count: usize, mut read: impl FnMut(usize) -> (f32, [f32; 3])) -> Shape {
     let mut mesh = Mesh::default();
     mesh.reserve_vertices(count * 12);
     mesh.reserve_triangles(count * 6);
@@ -44,59 +50,14 @@ fn columns(p: &Painter, rect: Rect, count: usize, mut read: impl FnMut(usize) ->
             }
         }
     }
-    if !mesh.vertices.is_empty() {
-        p.add(Shape::mesh(mesh));
+    if mesh.vertices.is_empty() {
+        Shape::Noop
+    } else {
+        Shape::mesh(mesh)
     }
 }
 
 fn playhead(p: &Painter, rect: Rect, x: f32) {
     p.vline(x, rect.y_range(), (3., Color32::BLACK));
     p.vline(x, rect.y_range(), (1.5, Color32::WHITE));
-}
-
-pub fn overview(
-    p: &Painter,
-    rect: Rect,
-    bins: &[[f32; 3]],
-    position: Option<f64>,
-    cue: Option<f64>,
-) {
-    let Some(p) = background(p, rect) else { return };
-    if !bins.is_empty() {
-        let count = (rect.width().ceil() as usize).clamp(1, bins.len());
-        let energy = |b: &[f32; 3]| b.iter().map(|v| v.powi(4)).sum::<f32>();
-        let reference = bins.iter().map(energy).fold(0.04, f32::max).sqrt();
-        columns(&p, rect, count, |i| {
-            let slice = &bins[i * bins.len() / count..(i + 1) * bins.len() / count];
-            // Undo the stored sqrt(RMS) compression before combining bins.
-            let mut bands = [0.; 3];
-            let mut peak = 0.0_f32;
-            for bin in slice {
-                peak = peak.max(energy(bin));
-                for j in 0..3 {
-                    bands[j] += bin[j].powi(4);
-                }
-            }
-            let rms = (bands.iter().sum::<f32>() / slice.len() as f32).sqrt();
-            let level = ((0.8 * rms + 0.2 * peak.sqrt()) / reference).min(1.);
-            // Expand the small level differences in heavily limited tracks.
-            let height = 0.84 * (0.18 * level + 0.82 * level.powf(2.4));
-            (height, bands.map(f32::sqrt))
-        });
-    }
-    let x = |fraction: f64| rect.left() + rect.width() * fraction.clamp(0., 1.) as f32;
-    if let Some(cue) = cue {
-        let x = x(cue);
-        let y = rect.top();
-        let size = (rect.height() * 0.25).min(6.);
-        p.vline(x, rect.y_range(), (1., CUE));
-        p.add(Shape::convex_polygon(
-            vec![pos2(x - size, y), pos2(x + size, y), pos2(x, y + size)],
-            CUE,
-            Stroke::NONE,
-        ));
-    }
-    if let Some(position) = position {
-        playhead(&p, rect, x(position));
-    }
 }

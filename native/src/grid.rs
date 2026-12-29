@@ -19,6 +19,7 @@ pub struct Grid {
     pub confidence: f64,
     rate: u32,
     anchors: Vec<Anchor>,
+    manual: usize,
 }
 
 fn bounded(value: f64) -> f64 {
@@ -38,6 +39,7 @@ impl Grid {
             bpm,
             confidence: 1.,
             rate,
+            manual: 0,
             anchors: vec![Anchor {
                 beat: 0.,
                 frame: anchor_frame,
@@ -53,6 +55,46 @@ impl Grid {
             a.frame += delta;
         }
         next
+    }
+
+    /// Replace the analyzed tail with source-time tempo sections. Keep beat
+    /// coordinates continuous, including fractional beats at subsequent edits.
+    pub fn warped(&self, markers: impl IntoIterator<Item = (f64, f64)>) -> Option<Self> {
+        let mut grid = self.clone();
+        for (frame, bpm) in markers {
+            if frame != bounded(frame) || frame < 0. || !(30.0..=300.).contains(&bpm) {
+                return None;
+            }
+            if grid.manual == 0 {
+                let keep = grid.anchors.partition_point(|a| a.frame < frame);
+                if keep == 0 {
+                    let period = grid.anchors[0].period;
+                    let beat = grid.beat_at(frame);
+                    grid.anchors[0] = Anchor {
+                        beat: beat - 1.,
+                        frame: frame - period,
+                        period,
+                    };
+                }
+                grid.anchors.truncate(keep.max(1));
+            } else if frame - grid.anchors.last()?.frame < 0.01 * self.rate as f64 {
+                return None;
+            }
+            let beat = grid.beat_at(frame);
+            grid.anchors.push(Anchor {
+                beat,
+                frame,
+                period: 60. * self.rate as f64 / bpm,
+            });
+            grid.manual += 1;
+        }
+        Some(grid)
+    }
+
+    pub fn marker_frames(&self) -> impl Iterator<Item = f64> + '_ {
+        self.anchors[self.anchors.len() - self.manual..]
+            .iter()
+            .map(|a| a.frame)
     }
 
     // First and last fitted slopes also extrapolate into intros, tails and pre-roll.
@@ -166,5 +208,6 @@ pub fn analyze(samples: &[[f32; 2]], rate: u32) -> Option<Grid> {
         confidence,
         rate,
         anchors,
+        manual: 0,
     })
 }

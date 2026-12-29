@@ -70,3 +70,21 @@ fn fractional_tempo_and_quiet_intro_keep_phase() {
         assert!((grid.frame_at(i) - i * period - 9240.).abs() < 220.);
     }
 }
+
+#[test]
+fn manual_sections_preserve_phase_at_changes_and_reject_collisions() {
+    let original = Grid::fixed(120., 4000., 8000).unwrap();
+    let g = original.warped([(4000., 90.), (16000., 144.)]).unwrap();
+    assert_eq!(g.marker_frames().collect::<Vec<_>>(), [4000., 16000.]);
+    assert_eq!(g.local_bpm(3999.), 120.);
+    assert_eq!(g.local_bpm(4000.), 90.);
+    assert_eq!(g.local_bpm(15999.), 90.);
+    assert_eq!(g.local_bpm(16000.), 144.);
+    assert_eq!(g.beat_at(4000.), 0.);
+    assert_eq!(g.beat_at(16000.), 2.25);
+    for x in [0., 3999., 4000., 4001., 15999., 16000., 16001., 50000.] {
+        assert!((g.frame_at(g.beat_at(x)) - x).abs() < 1e-8);
+    }
+    assert!(original.warped([(12000., 90.), (12001., 144.)]).is_none());
+    assert_eq!(original.local_bpm(16000.), 120.);
+}

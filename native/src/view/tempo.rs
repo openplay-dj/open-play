@@ -53,11 +53,16 @@ pub fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rec
     let lx = strip.left() + if strip.width() < 410. { 128. } else { 176. };
     let width = (x - lx - 4.).min(66.);
     let mut command = None;
+    let label = if s.manual {
+        "Exit".into()
+    } else {
+        format!("Loop {}", s.loop_beats)
+    };
     if button(
         ui,
         r(lx, center - 27., width, 25.),
         "loop",
-        &format!("Loop {}", s.loop_beats),
+        &label,
         INK,
         if s.region.is_some() { BLUE } else { CTRL },
     )
@@ -71,7 +76,7 @@ pub fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rec
         .into_iter()
         .enumerate()
     {
-        let enabled = (1..=32).contains(&n);
+        let enabled = !s.manual && (1..=32).contains(&n);
         if button(
             ui,
             r(lx + i as f32 * (half + 2.), center + 2., half, 25.),

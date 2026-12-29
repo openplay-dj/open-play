@@ -1,4 +1,5 @@
 mod loops;
+mod manual;
 mod mixer;
 mod performance;
 mod render;
@@ -7,7 +8,7 @@ mod sync;
 mod tests;
 
 use crate::grid::Grid;
-use loops::BeatLoop;
+use loops::LoopRegion;
 use render::Fade;
 
 use crate::media::Track;
@@ -51,8 +52,10 @@ pub struct Deck {
     pub track: Option<Arc<Track>>,
     pub grid: Option<Arc<Grid>>,
     pub synced: bool,
+    pub sync_loss: Option<&'static str>,
     pub loop_beats: u8,
-    region: Option<BeatLoop>,
+    region: Option<LoopRegion>,
+    pending_in: Option<f64>,
     armed: bool,
     stopped: bool,
     fade: Option<Fade>,
@@ -76,8 +79,10 @@ impl Default for Deck {
             track: None,
             grid: None,
             synced: false,
+            sync_loss: None,
             loop_beats: 4,
             region: None,
+            pending_in: None,
             armed: false,
             stopped: true,
             fade: None,
@@ -138,8 +143,9 @@ impl Deck {
 
     pub fn stop(&mut self) {
         self.region = None;
+        self.pending_in = None;
         self.stopped = true;
-        self.synced = false;
+        self.leave();
         self.pause();
         self.position = 0.;
     }
@@ -163,6 +169,7 @@ impl Deck {
             return;
         }
         self.region = None;
+        self.pending_in = None;
         if self.playing || self.position >= self.frames() {
             self.pause();
             self.position = self.cue;

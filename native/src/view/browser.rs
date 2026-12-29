@@ -56,7 +56,7 @@ fn row(ui: &mut Ui, rect: Rect, app: &Studio, i: usize, target: usize) -> Option
             SUB,
         );
     } else {
-        wave::overview(ui.painter(), preview, &t.overview, None, None);
+        wave::preview(ui.painter(), preview, &t.overview);
     }
     let end = rect.right();
     let info = r(x + 206., y - 16., end - x - 744., 32.);

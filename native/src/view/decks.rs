@@ -151,13 +151,7 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
     );
     super::timing::controls(ui, app, d, s, body);
     let preview = r(x, y + 32., w, (body.height() * 0.31).clamp(34., 68.));
-    wave::overview(
-        ui.painter(),
-        preview,
-        &t.overview,
-        Some(s.fraction),
-        Some(s.cue),
-    );
+    wave::overview(ui.painter(), preview, t, s.fraction, s.cue);
     if let Some((a, b)) = s.region {
         let at = |n: f64| x + w * (n / t.samples.len() as f64) as f32;
         let span = r(

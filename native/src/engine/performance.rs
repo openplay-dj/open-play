@@ -16,15 +16,14 @@ impl Deck {
         self.move_to(seconds * f64::from(track.rate))?;
         // A saved timestamp can be off-grid. Preserve its exact position and
         // current speed instead of snapping to a master or implying a phase lock.
-        self.synced = false;
-        self.armed = false;
+        self.leave();
         if !self.playing {
             self.toggle();
         }
         Ok(())
     }
 
-    fn move_to(&mut self, target: f64) -> Result<(), String> {
+    pub(super) fn move_to(&mut self, target: f64) -> Result<(), String> {
         if self.audition {
             return Err("Release the cue preview first.".into());
         }
@@ -38,6 +37,7 @@ impl Deck {
             self.fade = Some(Fade::new(self.position, self.rate * (1. + self.bend)));
         }
         self.region = None;
+        self.pending_in = None;
         self.position = target;
         Ok(())
     }

@@ -32,6 +32,7 @@ impl Studio {
             self.message = "Wait for the current import to finish.".into();
             return;
         }
+        self.message.clear();
         self.begin(row, path, true);
     }
 
@@ -100,6 +101,11 @@ impl Studio {
     fn complete(&mut self, job: Job, track: &Arc<Track>) -> Result<(), String> {
         let i = job.index;
         if job.relink {
+            self.library.check_source(
+                i,
+                &track.overview,
+                track.samples.len() as f64 / track.rate as f64,
+            )?;
             let old = self.library.rows[i].path.clone();
             self.library.relink(i, job.path.clone())?;
             for loaded in &mut self.loaded {
