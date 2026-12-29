@@ -17,7 +17,7 @@ pub fn mixer(ui: &mut Ui, app: &mut Studio, area: Rect, snap: &Snapshot) {
             let color = CHANNEL[d];
             let strip = r(x - w / 2. + 3., y + 2., w - 6., 24.);
             channel_controls(ui, app, d, strip, snap);
-            let h = ((area.height() - 119.) / 3.).min(58.);
+            let h = ((area.height() - 146.) / 3.).min(58.);
             for (i, name) in ["LOW", "MID", "HIGH"].iter().enumerate() {
                 let mut db = snap.decks[d].eq[i];
                 if dial(
@@ -30,7 +30,9 @@ pub fn mixer(ui: &mut Ui, app: &mut Studio, area: Rect, snap: &Snapshot) {
                     app.audio.edit(|e| e.decks[d].eq[i] = db);
                 }
             }
-            let top = y + 57. + 3. * h;
+            let cue = r(strip.left(), y + 57. + 3. * h, strip.width(), 24.);
+            super::monitor::channel(ui, app, d, cue, snap.decks[d].headphone);
+            let top = cue.bottom() + 3.;
             let bottom = area.bottom() - 7.;
             let mut gain = snap.decks[d].gain;
             if fader(

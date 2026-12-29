@@ -59,6 +59,7 @@ impl Deck {
             division: self.division,
             gain: self.gain,
             muted: self.muted,
+            headphone: self.headphone,
             trim_db: self.trim_db,
             route: self.route,
             eq: self.eq,

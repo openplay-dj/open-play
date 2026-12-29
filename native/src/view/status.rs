@@ -85,7 +85,7 @@ pub(super) fn bar_status(ui: &mut Ui, app: &mut Studio, bar: Rect, s: &Snapshot)
         "−∞ dBFS".into()
     };
     let overload = peak > 1.;
-    let area = r(bar.right() - 295., bar.top() + 5., 188., 26.);
+    let area = r(bar.right() - 255., bar.top() + 5., 148., 26.);
     let readout = if overload {
         format!("CLIP   {level}")
     } else {

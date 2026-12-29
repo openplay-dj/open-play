@@ -1,6 +1,6 @@
 use crate::engine::Engine;
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use rtrb::{Consumer, Producer, RingBuffer};
+mod output;
+use output::Output;
 use std::{
     sync::{
         Arc, Mutex,
@@ -31,11 +31,11 @@ pub struct Audio {
 }
 
 impl Audio {
-    pub fn new(audible: bool) -> Result<Self, String> {
+    pub fn with_cue(audible: bool, cue_output: bool) -> Result<Self, String> {
         let engine = Arc::new(Mutex::new(Engine::default()));
         let status = Arc::new(Status::default());
         let (stream, output) = if audible {
-            let (stream, output) = open_output(&status)?;
+            let (stream, output) = output::open(&status, cue_output)?;
             (Some(stream), Some(output))
         } else {
             (None, None)
@@ -103,93 +103,10 @@ fn pause_all(engine: &mut Engine) {
     engine.peaks.fill(0.);
 }
 
-struct Output {
-    queue: Producer<Frame>,
-    rate: u32,
-}
-
-fn open_output(status: &Arc<Status>) -> Result<(cpal::Stream, Output), String> {
-    let host = cpal::default_host();
-    let device = host
-        .default_output_device()
-        .ok_or("No audio output device found.")?;
-    // CPAL 0.16 only installs its Core Audio disconnect listener on explicit devices.
-    // Pin the current output so unplugging it cannot redirect playback to speakers.
-    #[cfg(target_os = "macos")]
-    let device = {
-        let name = device.name().map_err(|e| e.to_string())?;
-        let mut matches = host
-            .output_devices()
-            .map_err(|e| e.to_string())?
-            .filter(|candidate| candidate.name().is_ok_and(|n| n == name));
-        let selected = matches
-            .next()
-            .ok_or("The selected audio output is unavailable.")?;
-        if matches.next().is_some() {
-            return Err(
-                "Multiple audio outputs have the same name. Select a unique output.".into(),
-            );
-        }
-        selected
-    };
-    let default = device.default_output_config().map_err(|e| e.to_string())?;
-    let rate = default.sample_rate();
-    if rate.0 == 0 {
-        return Err("The audio device reported a zero sample rate.".into());
-    }
-    let config = if default.channels() == 2 && default.sample_format() == cpal::SampleFormat::F32 {
-        default.config()
-    } else {
-        device
-            .supported_output_configs()
-            .map_err(|e| e.to_string())?
-            .filter(|c| c.channels() == 2 && c.sample_format() == cpal::SampleFormat::F32)
-            .find_map(|c| c.try_with_sample_rate(rate))
-            .ok_or("The output device needs stereo f32 support at its current sample rate.")?
-            .config()
-    };
-    let (mut queue, mut input) = RingBuffer::new(CAPACITY);
-    // Core Audio may begin rendering as soon as the stream is constructed.
-    queue.push_entire_slice(&[[0.; 2]; BLOCK * 4]).unwrap();
-    let data_status = Arc::clone(status);
-    let errors = Arc::clone(status);
-    let stream = device
-        .build_output_stream(
-            &config,
-            move |data: &mut [f32], _| fill(data, &mut input, &data_status),
-            move |_| errors.failed.store(true, Relaxed),
-            None,
-        )
-        .map_err(|e| format!("Cannot open audio output: {e}"))?;
-    stream
-        .play()
-        .map_err(|e| format!("Cannot start audio output: {e}"))?;
-    Ok((
-        stream,
-        Output {
-            queue,
-            rate: rate.0,
-        },
-    ))
-}
-
-fn fill(data: &mut [f32], input: &mut Consumer<Frame>, status: &Status) {
-    if status.failed.load(Relaxed) || status.stopping.load(Relaxed) {
-        data.fill(0.);
-        return;
-    }
-    let (frames, tail) = data.as_chunks_mut::<2>();
-    tail.fill(0.);
-    status.callback_frames.store(frames.len(), Relaxed);
-    let (_, missing) = input.pop_partial_slice(frames);
-    if !missing.is_empty() {
-        missing.fill([0.; 2]);
-        status.underruns.fetch_add(1, Relaxed);
-    }
-}
-
 fn mix(engine: &Mutex<Engine>, status: &Status, mut output: Option<Output>) {
     let mut block = [[0.; 2]; BLOCK];
+    let mut headphones = [[0.; 2]; BLOCK];
+    let cue_output = output.as_ref().is_some_and(Output::has_cue);
     let rate = output.as_ref().map_or(48_000, |out| out.rate);
     let period = Duration::from_secs_f64(BLOCK as f64 / rate as f64);
     let mut deadline = Instant::now();
@@ -198,7 +115,7 @@ fn mix(engine: &Mutex<Engine>, status: &Status, mut output: Option<Output>) {
         if let Some(out) = &output {
             // Follow the device's actual callback size without changing its settings.
             let target = (2 * status.callback_frames.load(Relaxed)).clamp(BLOCK * 3, CAPACITY);
-            if CAPACITY - out.queue.slots() + BLOCK > target {
+            if CAPACITY - out.slots() + BLOCK > target {
                 // Some default-device backends can stop calling us without an error.
                 if last_write.elapsed() > Duration::from_secs(2) {
                     status.failed.store(true, Relaxed);
@@ -220,12 +137,16 @@ fn mix(engine: &Mutex<Engine>, status: &Status, mut output: Option<Output>) {
         }
         {
             let mut mixer = engine.lock().unwrap();
-            mixer.render(&mut block, rate);
+            if cue_output {
+                mixer.render_with_cue(&mut block, &mut headphones, rate);
+            } else {
+                mixer.render(&mut block, rate);
+            }
             // Nonnegative finite magnitudes sort in unsigned bit order.
             status.peak.fetch_max(mixer.master_peak.to_bits(), Relaxed);
         }
         if let Some(out) = &mut output {
-            if out.queue.push_entire_slice(&block).is_err() {
+            if !out.push(&block, &headphones) {
                 status.failed.store(true, Relaxed);
                 break;
             }
@@ -234,27 +155,5 @@ fn mix(engine: &Mutex<Engine>, status: &Status, mut output: Option<Output>) {
     }
     if status.failed.load(Relaxed) {
         pause_all(&mut engine.lock().unwrap());
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn callback_silences_only_missing_frames_and_counts_once() {
-        let status = Status::default();
-        let (mut queue, mut input) = RingBuffer::new(4);
-        queue.push([0.1, -0.2]).unwrap();
-        let mut data = [1.; 6];
-        fill(&mut data, &mut input, &status);
-        assert_eq!(data, [0.1, -0.2, 0., 0., 0., 0.]);
-        assert_eq!(status.underruns.load(Relaxed), 1);
-
-        queue.push([1.; 2]).unwrap();
-        status.failed.store(true, Relaxed);
-        fill(&mut data, &mut input, &status);
-        assert_eq!(data, [0.; 6]);
-        assert_eq!(status.underruns.load(Relaxed), 1);
     }
 }

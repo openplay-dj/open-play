@@ -3,6 +3,7 @@ mod controls;
 mod decks;
 mod header;
 mod mixer;
+mod monitor;
 mod performance;
 mod phase;
 mod pitch;
@@ -22,6 +23,10 @@ use std::{sync::Arc, time::Duration};
 struct Snapshot {
     decks: [Channel; 4],
     crossfade: f32,
+    cue_mix: f32,
+    cue_level: f32,
+    cue_master: bool,
+    cue_split: bool,
     master: f32,
     equal_power: bool,
 }
@@ -40,6 +45,7 @@ struct Channel {
     rolling: bool,
     repeat: bool,
     pitch_audition: bool,
+    headphone: bool,
     key_lock: bool,
     key_shift: i8,
     key_sync: bool,
@@ -158,6 +164,7 @@ fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
         INK,
     );
     status::bar_status(ui, app, bar, s);
+    monitor::controls(ui, app, bar, s);
     timed!(
         library,
         browser::browser(
@@ -198,6 +205,7 @@ impl Studio {
                     rolling: d.rolling(),
                     repeat: d.repeat,
                     pitch_audition: d.pitch_audition(),
+                    headphone: d.headphone,
                     key_lock: d.key_lock,
                     key_shift: d.key_shift,
                     key_sync: d.key_sync,
@@ -221,6 +229,10 @@ impl Studio {
                 }
             }),
             crossfade: e.crossfade,
+            cue_mix: e.cue_mix,
+            cue_level: e.cue_level,
+            cue_master: e.cue_master,
+            cue_split: e.cue_split,
             master: e.master,
             equal_power: e.equal_power,
         })

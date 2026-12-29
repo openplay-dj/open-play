@@ -19,7 +19,17 @@ pub(super) fn read(samples: &[[f32; 2]], pos: f64) -> [f32; 2] {
 
 impl Engine {
     pub fn render(&mut self, output: &mut [[f32; 2]], sample_rate: u32) {
+        self.render_with_cue(output, &mut [], sample_rate);
+    }
+
+    pub fn render_with_cue(
+        &mut self,
+        output: &mut [[f32; 2]],
+        headphones: &mut [[f32; 2]],
+        sample_rate: u32,
+    ) {
         output.fill([0.; 2]);
+        headphones.fill([0.; 2]);
         self.peaks.fill(0.);
         self.master_peak = 0.;
         if sample_rate == 0 || output.is_empty() {
@@ -27,10 +37,13 @@ impl Engine {
         }
         let poles =
             [250., 4000.].map(|hz| 1. - (-std::f32::consts::TAU * hz / sample_rate as f32).exp());
+        self.prepare_monitor(sample_rate);
         let sides = self.crossfader_levels();
         let mut elapsed = [0.; 256];
         self.transport_changed();
+        let mut buffers = headphones.chunks_mut(elapsed.len());
         for chunk in output.chunks_mut(elapsed.len()) {
+            let phones = buffers.next().unwrap_or_default();
             let count = self.beat_clock(&mut elapsed[..chunk.len()], sample_rate);
             for (index, deck) in self.decks.iter_mut().enumerate() {
                 if !deck.playing {
@@ -40,6 +53,7 @@ impl Engine {
                 let linked = deck.synced || self.master_deck == Some(index);
                 deck.mix(
                     chunk,
+                    phones,
                     if linked { &elapsed[..count] } else { &[] },
                     sample_rate,
                     poles,
@@ -56,6 +70,7 @@ impl Engine {
                 *sample = 0.;
             }
         }
+        self.monitor.finish(output, headphones);
     }
 
     // Measure the master's beat progress once, before any deck advances. A/B/C/D
@@ -110,6 +125,7 @@ impl Deck {
     fn mix(
         &mut self,
         output: &mut [[f32; 2]],
+        phones: &mut [[f32; 2]],
         beats: &[f64],
         sample_rate: u32,
         poles: [f32; 2],
@@ -168,7 +184,8 @@ impl Deck {
                 self.roll
                     .sample(input, &track.samples, self.grid.as_deref(), step, pitch);
             let audible = self.overlay.sample(audible, &track.samples, step, pitch);
-            self.mixer.mix(audible, frame, poles, peak);
+            self.mixer
+                .mix(audible, frame, phones.get_mut(i), poles, peak);
             let mut next = if self.reverse {
                 let pos = self.position - step;
                 region.map_or(pos, |r| r.wrap_back(pos))

@@ -57,12 +57,16 @@ impl Deck {
             master * self.route.side(index).map_or(1., |side| sides[side])
         };
         self.mixer
+            .pfl
+            .target([if self.headphone { trim } else { 0. }], sample_rate);
+        self.mixer
             .prepare(level(self.gain) * trim, self.eq, bus, sample_rate);
     }
 }
 
 #[derive(Default)]
 pub(super) struct Mixer {
+    pfl: super::monitor::Ramp<1>,
     low: [f32; 2],
     upper: [f32; 2],
     current: [f32; 5],
@@ -92,7 +96,14 @@ impl Mixer {
         }
     }
 
-    pub fn mix(&mut self, input: [f32; 2], output: &mut [f32; 2], pole: [f32; 2], peak: &mut f32) {
+    pub fn mix(
+        &mut self,
+        input: [f32; 2],
+        output: &mut [f32; 2],
+        mut phones: Option<&mut [f32; 2]>,
+        pole: [f32; 2],
+        peak: &mut f32,
+    ) {
         // One 5 ms ramp per stereo frame, carried across render calls.
         if self.remaining > 0 {
             for (value, target) in self.current.iter_mut().zip(self.target) {
@@ -101,12 +112,16 @@ impl Mixer {
             self.remaining -= 1;
         }
         let [gain, low, mid, high, bus] = self.current;
+        let [pfl] = self.pfl.next();
         for (i, x) in input.into_iter().enumerate() {
             self.low[i] += pole[0] * (x - self.low[i]);
             self.upper[i] += pole[1] * (x - self.upper[i]);
             // Complementary bands sum to the source exactly at neutral EQ.
-            let y =
-                gain * (mid * x + (low - mid) * self.low[i] + (high - mid) * (x - self.upper[i]));
+            let filtered = mid * x + (low - mid) * self.low[i] + (high - mid) * (x - self.upper[i]);
+            if let Some(ref mut cue) = phones {
+                cue[i] += pfl * filtered;
+            }
+            let y = gain * filtered;
             *peak = peak.max(y.abs());
             output[i] += bus * y;
         }

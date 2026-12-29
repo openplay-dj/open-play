@@ -1,7 +1,7 @@
 use super::*;
 use std::fs;
 
-pub(super) fn fixture_wav() -> Vec<u8> {
+pub(crate) fn fixture_wav() -> Vec<u8> {
     let mut bytes = b"RIFF".to_vec();
     bytes.extend((36 + 160_000u32).to_le_bytes());
     bytes.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");

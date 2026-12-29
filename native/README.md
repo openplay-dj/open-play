@@ -20,7 +20,13 @@ cargo run --locked -- --temporary -- "/path/to/A.mp3" "/path/to/B.wav"
 
 For a local Finder app, run `./mac-preview.sh`. It builds an optimized, ad-hoc signed development bundle beside this file. Move an older copy aside first. This is a local build, with no Developer ID distribution signature or notarization. It does not update the existing application.
 
-Only the explicit `--audio` launch flag requests stereo output. Start with low hardware and channel levels if evaluating that path. Real output, controller and headphone routing have not been accepted. Quit and restart after output loss. No automatic failover is intended.
+Only `--audio` enables sound. With that flag alone, the output is stereo master. Real output, controller and headphone routing still need live checks. Quit and restart after output loss. There is no automatic failover.
+
+### Headphones
+
+Select the headphone **Cue** button in a mixer channel to monitor it after trim and EQ, even with its fader closed or the channel muted. The deck **CUE** button still controls playback. Click the headphone icon beside the crossfader to set **Mix** from selected decks to master and adjust **Level**. Level starts at unity (10%). Higher settings boost the signal up to 12 dB. **Split** puts selected decks in the left ear and master in the right. **Master only** overrides Split and Mix.
+
+Independent monitoring requires an explicit `--audio --cue-output` launch and a four-channel floating-point output configuration at the device’s current sample rate. It uses master 1–2 and headphones 3–4. Check the device’s channel assignments and start with hardware levels down. A stereo-only device cannot use that configuration. The app never folds headphone audio into master. Without `--audio`, both outputs stay silent.
 
 ## Mix
 

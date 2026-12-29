@@ -39,6 +39,7 @@ pub struct Studio {
     session_load: session::SessionLoad,
     pub audio: Audio,
     pub audible: bool,
+    pub cue_output: bool,
     pub count: usize,
     pub library: Library,
     pub loaded: [Option<PathBuf>; 4],
@@ -83,7 +84,18 @@ pub fn title(path: &Path) -> String {
 }
 
 impl Studio {
+    #[cfg(test)]
     pub fn new(count: usize, file: Option<PathBuf>, audible: bool) -> Result<Self, String> {
+        Self::with_cue(count, file, audible, false)
+    }
+
+    pub fn with_cue(
+        count: usize,
+        file: Option<PathBuf>,
+        audible: bool,
+        cue_output: bool,
+    ) -> Result<Self, String> {
+        let cue_output = cue_output && audible;
         let temporary = file.is_none();
         let library = Library::open(file)?;
         // Keep the last release of large sample buffers off both the renderer and mixer.
@@ -96,7 +108,7 @@ impl Studio {
                 }
             })
             .map_err(|e| format!("Cannot start buffer cleanup: {e}"))?;
-        let audio = Audio::new(audible)?;
+        let audio = Audio::with_cue(audible, cue_output)?;
         audio.edit(|e| {
             for deck in &mut e.decks {
                 deck.division = library.division;
@@ -108,6 +120,7 @@ impl Studio {
             session_load: Default::default(),
             audio,
             audible,
+            cue_output,
             count,
             library,
             loaded: Default::default(),

@@ -2,6 +2,7 @@ mod fade;
 mod loops;
 mod manual;
 mod mixer;
+mod monitor;
 mod performance;
 mod pitch;
 mod pitch_play;
@@ -29,6 +30,11 @@ pub struct Engine {
     pub decks: [Deck; 4],
     pub crossfade: f32,
     pub equal_power: bool,
+    pub cue_mix: f32,
+    pub cue_level: f32,
+    pub cue_master: bool,
+    pub cue_split: bool,
+    monitor: monitor::Monitor,
     pub master: f32,
     pub master_peak: f32,
     pub master_deck: Option<usize>,
@@ -42,6 +48,11 @@ impl Default for Engine {
             decks: Default::default(),
             crossfade: 0.,
             equal_power: false,
+            cue_mix: 0.5,
+            cue_level: 0.1,
+            cue_master: false,
+            cue_split: false,
+            monitor: Default::default(),
             master: 0.7,
             master_peak: 0.,
             master_deck: None,
@@ -87,6 +98,7 @@ pub struct Deck {
     pub bend: f64,
     pub gain: f32,
     pub muted: bool,
+    pub headphone: bool,
     pub trim_db: f32,
     pub route: Route,
     pub eq: [f32; 3],
@@ -127,6 +139,7 @@ impl Default for Deck {
             bend: 0.,
             gain: 0.8,
             muted: false,
+            headphone: false,
             trim_db: 0.,
             route: Route::Auto,
             eq: [0.; 3],
