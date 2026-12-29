@@ -21,6 +21,7 @@ pub mod session;
 mod setlist;
 mod tap;
 pub mod timing;
+mod transport;
 use crate::{
     audio::Audio,
     engine::Deck,
@@ -72,6 +73,7 @@ pub struct Studio {
     pub deck_epoch: [u64; 4],
     pub pending: [Option<usize>; 4],
     pub held: [bool; 4],
+    pub cue_keys: [bool; 4],
     pub search: String,
     pub message: String,
     pub failed: std::collections::HashSet<usize>,
@@ -182,6 +184,7 @@ impl Studio {
             deck_epoch: [0; 4],
             pending: [None; 4],
             held: [false; 4],
+            cue_keys: [false; 4],
             search: String::new(),
             message: String::new(),
             failed: Default::default(),
@@ -236,44 +239,6 @@ impl Studio {
         }
         self.count = n;
         self.message.clear();
-    }
-
-    pub fn act(&mut self, d: usize, action: fn(&mut Deck)) {
-        self.cancel_autoplay(d);
-        self.scratch.forget(d);
-        self.pending[d] = None;
-        self.held[d] = self.edit_transport(|e| {
-            e.decks[d].end_scratch();
-            action(&mut e.decks[d]);
-            e.transport_changed();
-            e.decks[d].auditioning()
-        });
-    }
-
-    pub fn stop_all(&mut self) {
-        self.scratch = Default::default();
-        self.pending.fill(None);
-        self.cancel_advances();
-        self.finish_cues(false);
-        self.audio.edit(|e| {
-            e.decks.iter_mut().for_each(Deck::pause);
-            e.transport_changed();
-        });
-    }
-
-    pub fn finish_cues(&mut self, latch: bool) {
-        if !self.held.contains(&true) {
-            return;
-        }
-        let held = std::mem::take(&mut self.held);
-        self.edit_transport(|e| {
-            for (deck, owner) in e.decks.iter_mut().zip(held) {
-                if owner && deck.auditioning() {
-                    if latch { deck.toggle() } else { deck.cue_up() }
-                }
-            }
-            e.transport_changed();
-        });
     }
 }
 

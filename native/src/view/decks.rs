@@ -59,17 +59,24 @@ fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rect) 
     };
     let play_x = x + cue_w + gap;
     let stop_x = play_x + play_w + gap;
-    let cue = button(ui, r(x, y - 17., cue_w, 34.), "cue", "CUE", GOLD, CTRL)
-        .on_hover_text("Set while paused · hold to audition · press Space to latch");
+    let cue =
+        button(ui, r(x, y - 17., cue_w, 34.), "cue", "CUE", GOLD, CTRL).on_hover_text(match d {
+            0 => "Cue A (I) · hold to audition · W to keep playing",
+            1 => "Cue B (K) · hold to audition · S to keep playing",
+            _ => "Set while paused · hold to audition · press Space to latch",
+        });
     if (cue.is_pointer_button_down_on() || cue.clicked_by(PointerButton::Primary))
-        && ui.input(|i| i.focused && i.pointer.primary_pressed())
+        // A release over Cue and a fresh press elsewhere can share one frame.
+        && ui.input(|i| i.focused && i.events.iter().any(|e| matches!(e,
+            Event::PointerButton{pos,button:PointerButton::Primary,pressed:true,..}
+                if cue.interact_rect.contains(*pos))))
         && ui.is_enabled()
         && !app.held[d]
     {
         app.act(d, Deck::cue_down);
         // A short tap can arrive entirely within one paint interval.
         if !ui.input(|i| i.pointer.primary_down()) {
-            app.finish_cues(false);
+            app.finish_pointer_cue(false);
         }
     }
     let play = button(
@@ -158,39 +165,7 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &super::Snapshot
         INK,
     );
     let Some(t) = &s.track else {
-        if let Some(row) = app.missing_assignment(d) {
-            let rect = Rect::from_center_size(area.center(), vec2(112., 32.));
-            if button(
-                ui,
-                rect,
-                ("retry", d, row),
-                &format!("Retry {}", NAMES[d]),
-                GOLD,
-                CTRL,
-            )
-            .on_hover_text(
-                "Reconnect the drive or Relink in the library, then restore this deck paused.",
-            )
-            .clicked()
-            {
-                app.retry_restore(d);
-            }
-            return;
-        }
-        if app.pending[d].is_none() && app.double_source(d).is_some() {
-            let rect = Rect::from_center_size(area.center() + vec2(0., 23.), vec2(92., 28.));
-            ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
-                super::performance::double_button(ui, app, d);
-            });
-        }
-        text(
-            ui,
-            area.center() - vec2(0., 10.),
-            Align2::CENTER_CENTER,
-            format!("Load {} from the library", NAMES[d]),
-            14.,
-            SUB,
-        );
+        empty::controls(ui, app, d, area);
         return;
     };
     text(
@@ -268,10 +243,20 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &super::Snapshot
         .inner;
     let stop = button(ui, stop, "start", "Stop", INK, CTRL)
         .on_hover_text("Cancel pending load, stop and rewind");
-    if stop.is_pointer_button_down_on() {
+    if primary_down(&stop) {
+        // The shared decode can finish before release. Revoke only this deck's request.
+        app.pending[d] = None;
         app.cancel_autoplay(d);
     }
     if stop.clicked() {
         app.act(d, Deck::stop);
     }
 }
+
+fn primary_down(response: &Response) -> bool {
+    response.enabled()
+        && response.is_pointer_button_down_on()
+        && response.ctx.input(|i| i.pointer.primary_down())
+}
+
+mod empty;

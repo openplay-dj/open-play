@@ -61,6 +61,11 @@ fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) -> Result<(), String> {
         app.prepare_missing();
         ui.close();
     }
+    if ui.checkbox(&mut app.library.maintain_sync_on_load, "Maintain Sync on track load")
+        .on_hover_text("Keep a linked deck ready to join the group when you replace its track. Press Play to start.")
+        .changed() {
+        app.mark_settings_dirty();
+    }
     let mut doubles = app.library.instant_doubles;
     if ui.checkbox(&mut doubles, "Instant Doubles").changed() {
         app.set_instant_doubles(doubles);

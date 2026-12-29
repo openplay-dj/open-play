@@ -25,7 +25,14 @@ fn space_only_latches_a_live_cue_once() {
     };
     let cue = |app: &mut Studio, down| pointer(app, &ctx, 32., 391., down);
     let playing = |app: &Studio| app.audio.edit(|e| e.decks[0].playing);
-    app.audio.edit(|e| e.decks[0].seek(0.25));
+    let mark = app.audio.edit(|e| {
+        e.decks[0].seek(0.25);
+        e.decks[0].cue_position()
+    });
+    assert!(
+        (mark - 20000.).abs() < 8.,
+        "fixture grid shifted by more than 1 ms"
+    );
     cue(&mut app, true);
     space(&mut app, egui::Modifiers::NONE);
     assert!(!playing(&app));
@@ -51,13 +58,13 @@ fn space_only_latches_a_live_cue_once() {
         |ctx| app.draw(ctx),
     );
     assert!(!app.held[0] && !playing(&app));
-    app.audio.edit(|e| {
-        let d = &mut e.decks[0];
-        assert_eq!(d.position, 20000.);
-        d.cue_down();
+    assert_eq!(app.audio.edit(|e| e.decks[0].position), mark);
+    let ended = app.audio.edit(|e| {
+        e.decks[0].cue_down();
         e.render(&mut vec![[0.; 2]; 61000], 8000);
-        assert!(!e.decks[0].playing && e.decks[0].position == 20000.);
+        (e.decks[0].playing, e.decks[0].position)
     });
+    assert_eq!(ended, (false, mark));
 }
 
 #[test]

@@ -17,6 +17,7 @@ pub(crate) mod slip;
 mod status;
 pub(crate) mod tempo;
 pub(crate) mod timing;
+mod transport;
 
 use crate::{media::Track, studio::Studio};
 use controls::*;
@@ -237,21 +238,15 @@ impl Studio {
         })
     }
     pub fn draw(&mut self, ctx: &Context) {
-        // Let this frame’s controls claim the old deck before a ready automatic load.
-        let after_input = self.autoplay_waiting();
+        // Let this frame's Stop claim the old deck before installing a ready load.
+        let pending = self.pending;
+        let after_input = self.autoplay_waiting() || pending.iter().any(Option::is_some);
         if !after_input {
             timed!(load, self.tick());
         }
         scratch::release_stale(ctx, self);
-        if self.held.contains(&true) {
-            if ctx
-                .input(|i| !i.focused || i.pointer.primary_released() || !i.pointer.primary_down())
-            {
-                self.finish_cues(false);
-            } else if latch_requested(ctx) {
-                self.finish_cues(true);
-            }
-        }
+        transport::pointer_cue(ctx, self);
+        let blocked = transport::blocked(ctx, self);
         roll::release_stale(ctx, self);
         slip::release_stale(ctx, self);
         pitch_play::release_stale(ctx, self);
@@ -276,9 +271,10 @@ impl Studio {
         slip::release_stale(ctx, self);
         pitch_play::release_stale(ctx, self);
         tempo::finish_jog(ctx, self);
+        transport::keys(ctx, self, blocked);
         if after_input {
             timed!(load, self.tick());
-            if !self.autoplay_waiting() {
+            if pending != self.pending || (pending == [None; 4] && !self.autoplay_waiting()) {
                 ctx.request_repaint();
             }
         }

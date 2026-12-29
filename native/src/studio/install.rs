@@ -63,6 +63,7 @@ impl Studio {
             if d >= self.count && seek.is_none() {
                 continue;
             }
+            let maintain_sync = self.library.maintain_sync_on_load && !autoplay && seek.is_none();
             let retired = self.audio.edit(|engine| {
                 let deck = &mut engine.decks[d];
                 if deck.playing
@@ -74,10 +75,8 @@ impl Studio {
                 {
                     return None;
                 }
-                let old = deck.track.take();
-                deck.load(Arc::clone(track));
+                let old = deck.replace_paused(Arc::clone(track), grid.clone(), maintain_sync);
                 deck.track_gain_db = gain_db;
-                deck.grid = grid.clone();
                 if let Some(seconds) = seek {
                     deck.seek(seconds * track.rate as f64 / track.samples.len() as f64);
                 }

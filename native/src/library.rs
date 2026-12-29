@@ -86,6 +86,8 @@ pub struct Library {
     pub instant_doubles: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub protect_seek: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub maintain_sync_on_load: bool,
     #[serde(default)]
     pub platter_speed: crate::studio::PlatterSpeed,
     #[serde(default)]
@@ -122,6 +124,7 @@ impl Library {
             auto_gain: Default::default(),
             instant_doubles: false,
             protect_seek: false,
+            maintain_sync_on_load: false,
             platter_speed: Default::default(),
             division: Default::default(),
             session: Default::default(),

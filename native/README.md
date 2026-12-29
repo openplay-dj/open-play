@@ -55,6 +55,20 @@ Click a loaded mixer letter to set **Track gain** (±24 dB). This follows the fi
 
 **Auto Gain · all decks** starts off. Switching it on changes loaded decks together. Reference 92 targets −15 LUFS. Automatic boosts leave 1 dB of space below full scale where the measured sample peak allows it. This does not limit true peaks, EQ boosts, manual changes or summed tracks. Watch Master when layering. **Reset Auto** clears your adjustment to the measured gain. Turn Auto Gain off to return to the saved manual value.
 
+With the workspace focused, use these keys on A and B. Close menus and leave the search field first.
+
+| Action | A | B |
+| --- | --- | --- |
+| Play or pause | W | S |
+| Hold temporary Cue | I | K |
+| Toggle Reverse | Q | A |
+| Hold Censor | U | J |
+| Nudge slower or faster | T / Y | G / H |
+
+While holding **I** or **K**, press the same deck’s Play key to continue after release. For example, hold **K** and tap **S** to keep B playing. Use **O** and **P** for Loop In and Out on A. Releasing a key or leaving the window ends a temporary hold.
+
+By default, replacing a track releases Sync. Enable **Library ▾ → Maintain Sync on track load** to keep a linked deck ready when manually replacing a paused track. If the new grid and tempo are usable, press **Play** to join the group. The setting does not apply to Autoplay, restored sessions or Instant Doubles. Press **Stop** to cancel a pending replacement. An empty deck shows **Cancel load** during a request.
+
 For an **Instant double**, choose **Double** on the empty destination or click a paused deck letter and choose **Double** to replace it. The button names the source, preferring the paired deck (A/B or C/D) then the first other loaded deck. The copy shares the decoded audio and starts at the same position, cue and tempo. It copies an active loop or an unfinished **In** marker. Press **Out** on the copy to finish a separate loop. A copy of the master follows it. A copied follower keeps its phase adjustment. The copy takes the source track gain. The destination retains its channel fader, trim, EQ and routing and starts muted even when playing. Unmute to bring it in. Finish nudging or auditioning first. Decks awaiting restore are reserved.
 
 **Library ▾ → Instant Doubles** is off by default. Turn it on to copy the same track when you load it with a library button or drag its title to another deck. A matching paired deck wins, then the first matching deck in the current layout. The destination starts muted. Startup, external imports and session recovery keep their own positions.
@@ -138,6 +152,8 @@ Choose **History → Current ▾ → New session** to archive the current set. O
 Open **Library ▾ → Files and playlists…**. To reconnect missing tracks, choose **Search folder…** on the drive where the originals now live. The search includes subfolders. It offers only unique matches against a saved fingerprint of the decoded audio. Hover over each proposed match to compare full paths. Uncheck any you want to skip, then choose **Relink matched tracks**. Each selected pair is checked again. **Cancel** leaves earlier changes in place. Use **Discard matches** to dismiss the proposals before applying them.
 
 Relinking changes references while keeping your cues, crates and waveform previews. Loaded decks keep their audio in memory. For unresolved rows, reconnect the original drive or use **Relink** on an individual track. Use **Retry** for a missing saved deck.
+
+**Find duplicate names** compares saved library entries. **Same title** groups matching names. **Same audio** compares saved audio fingerprints, even for differently named tracks. An unknown fingerprint means the recording has yet to be verified. This read-only report does not scan disk, merge tracks or remove files.
 
 **Import playlist…** reads a UTF-8 M3U or M3U8 file into a new crate. Relative paths start at the playlist’s folder. Each local path appears once in first-seen order, even when the file is offline. Streams are unsupported. Choose a crate and **Export M3U8…** to write a new playlist in crate order, including visible subcrate members. The export contains full local paths, which can reveal private folder names. It excludes audio, cues and grids.
 

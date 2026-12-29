@@ -33,6 +33,7 @@ mod smart;
 mod smart_mix;
 mod sync_mix;
 mod tempo_controls;
+mod transport_keys;
 use super::*;
 use egui::{Context, Event, Pos2, RawInput, Rect, pos2, vec2};
 use std::time::{Duration, Instant};

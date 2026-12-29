@@ -45,6 +45,18 @@ fn replacing_d_does_not_transfer_play_or_cue_to_a_different_load() {
     recovery::settle(&mut app);
     pointer(&mut app, &ctx, 833., 579., false);
 
+    // Hold Stop through a manual reload. A release-only cancellation loses the
+    // old deck as soon as the worker responds.
+    let before_stop = source(&app);
+    app.request(0, 3);
+    app.tick(); // Start decoding before the Stop press.
+    pointer(&mut app, &ctx, 954., 579., true);
+    assert_eq!(app.pending[3], None);
+    recovery::settle(&mut app);
+    pointer(&mut app, &ctx, 954., 579., false);
+    assert!(Arc::ptr_eq(&before_stop, &source(&app)) && paused(&app));
+    assert!(app.audio.edit(|e| e.decks[..3].iter().all(|d| d.playing)));
+
     // Stop remains deck-owned and can cancel a load across the same boundary.
     let before_stop = source(&app);
     pointer(&mut app, &ctx, 954., 579., true);
@@ -59,6 +71,29 @@ fn replacing_d_does_not_transfer_play_or_cue_to_a_different_load() {
     assert!(app.audio.edit(|e| e.decks.iter().all(|d| d.playing)));
     app.stop_all();
     fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn cancel_empty_d_preserves_shared_b_load() {
+    let path = std::env::temp_dir().join(format!("openplay-empty-{}.wav", std::process::id()));
+    let mut file = fs::File::create_new(&path).unwrap();
+    std::io::Write::write_all(&mut file, &recovery::fixture_wav()).unwrap();
+    drop(file);
+    let mut app = Studio::new(4, None, false).unwrap();
+    let row = app.library.add(path.clone());
+    app.request(row, 1);
+    app.request(row, 3);
+    let ctx = Context::default();
+    view::style(&ctx);
+    let pos = tempo_controls::label(&frame(&mut app, &ctx, vec![]), "Cancel load D");
+    pointer(&mut app, &ctx, pos.x, pos.y, true);
+    assert!(app.pending[3].is_none());
+    recovery::settle(&mut app);
+    pointer(&mut app, &ctx, pos.x, pos.y, false);
+    fs::remove_file(&path).unwrap();
+    assert_eq!(app.loaded[1].as_ref(), Some(&path));
+    assert!(app.loaded[3].is_none());
+    assert!(app.audio.edit(|e| e.decks.iter().all(|d| !d.playing)));
 }
 
 #[test]

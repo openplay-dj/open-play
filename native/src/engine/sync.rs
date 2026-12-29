@@ -1,4 +1,4 @@
-use super::{Deck, Engine, Fade};
+use super::{Arc, Deck, Engine, Fade, Grid, Track};
 
 mod tempo;
 pub(super) use tempo::{RANGE_ERROR, bounded_rate};
@@ -24,6 +24,29 @@ impl Deck {
         let beat = grid.beat_at(self.position);
         let bpm = grid.local_bpm(self.position) * self.rate;
         (beat.is_finite() && bpm.is_finite() && bpm > 0.).then_some(Reference { beat, bpm })
+    }
+
+    pub(crate) fn replace_paused(
+        &mut self,
+        track: Arc<Track>,
+        grid: Option<Arc<Grid>>,
+        maintain_sync: bool,
+    ) -> Option<Arc<Track>> {
+        // Read membership at installation. The DJ may have released Sync
+        // while decoding. The normal transport refresh owns the current BPM.
+        let rearm = maintain_sync && self.synced;
+        let old = self.track.take();
+        self.load(track);
+        self.grid = grid;
+        if rearm {
+            if self.grid.is_some() {
+                self.synced = true;
+                self.armed = true;
+            } else {
+                self.sync_loss = Some("Sync released because the new track has no beat grid.");
+            }
+        }
+        old
     }
 
     pub(super) fn leave(&mut self) {

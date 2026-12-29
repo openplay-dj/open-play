@@ -1,4 +1,5 @@
 use super::*;
+mod duplicates;
 
 pub(super) fn open(ui: &Ui, opener: Id) {
     ui.data_mut(|d| d.insert_temp::<Option<usize>>(opener.with("files"), None));
@@ -16,6 +17,9 @@ pub(super) fn panel(ui: &Ui, app: &mut Studio, opener: &Response) -> bool {
     });
     let modal = Modal::new(id).show(ui.ctx(), |ui| {
         ui.set_width(500.);
+        if duplicates::review(ui, app, id) {
+            return false;
+        }
         ui.heading("Files and playlists");
         ui.separator();
         ui.strong("Find moved tracks");
@@ -24,11 +28,13 @@ pub(super) fn panel(ui: &Ui, app: &mut Studio, opener: &Response) -> bool {
         ui.separator();
         ui.strong("Local playlists");
         ui.label("Import a UTF-8 M3U or M3U8 into a new crate. Each path appears once. Missing files stay listed. Export includes full paths in crate order, including any visible subcrate members.");
-        let chosen = playlists(ui, app,&mut target);
+        let chosen = playlists(ui, app, &mut target);
+        duplicates::button(ui, app, id);
         ui.separator();
         ui.button("Close").clicked() || chosen
     });
     if modal.inner || modal.should_close() {
+        duplicates::clear(ui, id);
         ui.data_mut(|d| d.remove::<Option<usize>>(id));
         opener.request_focus();
     } else {
