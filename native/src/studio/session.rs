@@ -17,6 +17,17 @@ pub struct Session {
     decks: [Option<Assignment>; 4],
 }
 
+impl Session {
+    pub(crate) fn valid(&self, rows: &[std::sync::Arc<crate::library::Row>]) -> bool {
+        self.decks.iter().flatten().all(|a| {
+            (0.0..=86400.).contains(&a.seconds)
+                && rows
+                    .get(a.row)
+                    .is_some_and(|row| a.seconds <= row.seconds + 1e-6)
+        })
+    }
+}
+
 #[derive(Default)]
 pub(super) struct SessionLoad {
     // Rows are append-only. Keep their identities even if the path is relinked.
@@ -28,12 +39,8 @@ pub(super) struct SessionLoad {
 
 impl Studio {
     pub fn has_session(&self) -> bool {
-        let decks = &self.library.session.decks;
-        decks.iter().any(Option::is_some)
-            && decks
-                .iter()
-                .flatten()
-                .all(|a| a.row < self.library.rows.len() && (0.0..=86400.).contains(&a.seconds))
+        let session = &self.library.session;
+        session.decks.iter().any(Option::is_some) && session.valid(&self.library.rows)
     }
 
     pub(super) fn checkpoint(&mut self, now: Instant) {
@@ -52,13 +59,23 @@ impl Studio {
 
     // Call before stop_all clears pending requests on clean shutdown.
     pub fn capture_session(&mut self) {
+        if let Some(saved) = self.current_session()
+            && self.library.session != saved
+        {
+            self.library.session = saved;
+            // Deck positions do not invalidate the filtered and sorted library.
+            self.dirty = true;
+        }
+    }
+
+    pub(super) fn current_session(&self) -> Option<Session> {
         if std::thread::panicking()
             || self.held.contains(&true)
             || self.loaded.iter().all(Option::is_none)
             || self.pending.iter().any(Option::is_some)
             || self.session_load.unresolved.contains(&true)
         {
-            return;
+            return None;
         }
         let positions = self.audio.edit(|engine| {
             engine.decks.each_ref().map(|deck| {
@@ -75,14 +92,10 @@ impl Studio {
                 {
                     saved.decks[deck] = Some(Assignment { row, seconds });
                 }
-                _ => return,
+                _ => return None,
             }
         }
-        if self.library.session != saved {
-            self.library.session = saved;
-            // Deck positions do not invalidate the filtered and sorted library.
-            self.dirty = true;
-        }
+        Some(saved)
     }
 
     pub fn restore_session(&mut self) {

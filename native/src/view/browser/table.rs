@@ -19,7 +19,7 @@ struct Query {
 }
 
 #[derive(Clone)]
-struct Results {
+pub(super) struct Results {
     query: Query,
     rows: Rows,
 }

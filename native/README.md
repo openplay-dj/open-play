@@ -69,6 +69,14 @@ The library reads title, artist and album where available. Search by tag, filena
 
 ## Storage and limits
 
+### Library backups
+
+Use **Library ▾ → Export backup** and choose a new JSON filename. The backup contains references to your music, including local paths. Keep it private. Music stays on its original drive. Export to a local folder that supports hard links, then copy the JSON to another drive if needed.
+
+For **Restore backup**, pause all decks, release Cue, finish recording and let analysis and saving finish. Review the track and crate counts before choosing **Replace library**. Cancel keeps your current set. Replacement unloads paused tracks and replaces the library, mixer preferences and saved deck assignments. Click **Restore decks** separately to reload the saved tracks paused.
+
+In a persistent session the app first saves an `open-play-before-restore-*.json` recovery copy beside the library. You can restore that file to undo a replacement. Temporary sessions have no automatic recovery copy. This format is for the native Rust library. Import from the previous Electron app remains separate.
+
 The fresh library at `~/Library/Application Support/Open Play Rust/library.json` contains file paths, durations, tags, crates, BPM, key estimates, grid corrections, hot cues, saved loops, session positions and compact previews. Temporary mode skips that file. Use **Relink** to choose a moved original. Loads, restores and relinks check a saved SHA-256 fingerprint of the decoded stereo samples and sample rate. Re-encoding or a change in decoder output can require a separate import. Older rows use duration and compact preview when available until a successful decode stores the fingerprint. That first comparison can miss differences. If a path was reused, relink the original first, then import the new recording separately. After a partial restore, reconnect the drive or relink and click **Retry** on the missing deck to restore its saved position paused. A rejected replacement no longer cancels a queued retry for the original. Loaded audio remains in memory until unload, replacement or exit. Keep your own backups. The app neither modifies original music nor imports the existing Electron profile.
 
 A large import registers file references over multiple frames. **Pause queue** holds background analysis after the current file. Requested deck loads still get priority. **Resume** continues the pending previews. A normal quit saves the remaining references without decoding them. Load a row or reimport to prepare missing previews after restart.

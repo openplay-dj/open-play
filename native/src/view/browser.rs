@@ -5,6 +5,7 @@ use crate::{
 };
 use eframe::egui::*;
 
+mod backup;
 mod crates;
 pub(super) mod drag;
 mod table;
@@ -170,7 +171,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     let y = area.top();
     let end = area.right();
     ui.painter().rect_filled(area, 0., DARK);
-    label(ui, r(x, y, 64., 46.), "Library", 17., INK);
+    let modal = backup::menu(ui, app, r(x, y + 9., 64., 28.));
     let queue_width = (area.width() - 970.).clamp(0., 34.) + 96.;
     let import = x + 72. + queue_width;
     if button(
@@ -203,7 +204,9 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     }
     let toolbar = import + 134.;
     let browse = crates::toolbar(ui, app, r(toolbar, y + 9., end - toolbar - 272., 28.));
-    crates::dropped(ui, app, area, &browse);
+    if !modal {
+        crates::dropped(ui, app, area, &browse);
+    }
     table::search(ui, &mut app.search, end, y);
     let columns = r(area.left(), y + 46., area.width(), 24.);
     let filtered = table::header(ui, columns, app, browse.open.then_some(browse.target));

@@ -5,6 +5,7 @@ use std::io::{self, BufReader, BufWriter, Write};
 use std::path::{self, Path, PathBuf};
 use std::sync::Arc;
 
+mod backup;
 mod crates;
 pub use crates::Crate;
 
@@ -59,6 +60,26 @@ pub struct Library {
     by_path: Arc<HashMap<PathBuf, usize>>,
 }
 
+impl Row {
+    fn valid(&self) -> bool {
+        self.path.is_absolute()
+            && self.seconds.is_finite()
+            && self.seconds >= 0.
+            && self.timing.valid()
+            && self
+                .cues
+                .iter()
+                .flatten()
+                .all(|v| v.is_finite() && *v >= 0.)
+            && self
+                .loops
+                .iter()
+                .flatten()
+                .all(|[a, b]| a.is_finite() && b.is_finite() && *a >= 0. && b - a >= 0.001 - 1e-10)
+            && self.bpm.is_none_or(|v| (1.0..=999.).contains(&v))
+    }
+}
+
 impl Library {
     pub fn open(file: Option<PathBuf>) -> Result<Self, String> {
         let mut library = Self {
@@ -74,40 +95,34 @@ impl Library {
         };
         if let Some(path) = &file {
             match File::open(path) {
-                Ok(reader) => {
-                    library = serde_json::from_reader(BufReader::new(reader))
-                        .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
-                    if library.version != VERSION {
-                        return Err(format!("Unsupported library version {}", library.version));
-                    }
-                    library.validate_crates()?;
-                    if !library.mixer.valid() {
-                        return Err("Invalid mixer settings".into());
-                    }
-                    let by_path = Arc::make_mut(&mut library.by_path);
-                    for (index, row) in library.rows.iter().enumerate() {
-                        if !row.path.is_absolute()
-                            || !row.seconds.is_finite()
-                            || row.seconds < 0.0
-                            || !row.timing.valid()
-                            || row.cues.iter().flatten().any(|v| !v.is_finite() || *v < 0.)
-                            || row.loops.iter().flatten().any(|[a, b]| {
-                                !a.is_finite() || !b.is_finite() || *a < 0. || b - a < 0.001 - 1e-10
-                            })
-                            || row.bpm.is_some_and(|v| !(1.0..=999.).contains(&v))
-                        {
-                            return Err(format!("Invalid library row {}", index + 1));
-                        }
-                        if by_path.insert(row.path.clone(), index).is_some() {
-                            return Err(format!("Duplicate library path {}", row.path.display()));
-                        }
-                    }
-                }
+                Ok(reader) => library = Self::decode(reader, path)?,
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 Err(e) => return Err(format!("Cannot open {}: {e}", path.display())),
             }
         }
         library.file = file;
+        Ok(library)
+    }
+
+    fn decode(reader: File, path: &Path) -> Result<Self, String> {
+        let mut library: Self = serde_json::from_reader(BufReader::new(reader))
+            .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+        if library.version != VERSION {
+            return Err(format!("Unsupported library version {}", library.version));
+        }
+        library.validate_crates()?;
+        if !library.mixer.valid() {
+            return Err("Invalid mixer settings".into());
+        }
+        let by_path = Arc::make_mut(&mut library.by_path);
+        for (index, row) in library.rows.iter().enumerate() {
+            if !row.valid() {
+                return Err(format!("Invalid library row {}", index + 1));
+            }
+            if by_path.insert(row.path.clone(), index).is_some() {
+                return Err(format!("Duplicate library path {}", row.path.display()));
+            }
+        }
         Ok(library)
     }
 
@@ -216,11 +231,11 @@ impl Library {
         let Some(path) = &self.file else {
             return Ok(());
         };
-        self.write_atomic(path)
+        self.write_atomic(path, true)
             .map_err(|e| format!("Cannot save {}: {e}", path.display()))
     }
 
-    fn write_atomic(&self, path: &Path) -> io::Result<()> {
+    fn write_atomic(&self, path: &Path, replace: bool) -> io::Result<()> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -243,9 +258,14 @@ impl Library {
             writer.flush()?;
             writer.get_ref().sync_all()?;
             drop(writer);
-            fs::rename(&temp, path)
+            if replace {
+                fs::rename(&temp, path)
+            } else {
+                // Publish only completed snapshots, never clobber a concurrent export.
+                fs::hard_link(&temp, path)
+            }
         })();
-        if result.is_err() {
+        if !replace || result.is_err() {
             let _ = fs::remove_file(temp);
         }
         result

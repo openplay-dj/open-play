@@ -1,3 +1,4 @@
+mod backup;
 mod folders;
 pub use folders::Destination;
 mod loading;
@@ -36,6 +37,7 @@ struct Job {
 }
 
 pub struct Studio {
+    staged_backup: Option<Library>,
     session_load: session::SessionLoad,
     pub audio: Audio,
     pub audible: bool,
@@ -135,6 +137,7 @@ impl Studio {
         Ok(Self {
             retire,
             unloaded: None,
+            staged_backup: None,
             session_load: Default::default(),
             audio,
             audible,

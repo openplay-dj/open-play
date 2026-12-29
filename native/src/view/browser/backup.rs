@@ -1,0 +1,137 @@
+use super::*;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn picker() -> rfd::FileDialog {
+    rfd::FileDialog::new().add_filter("Open Play library", &["json"])
+}
+
+fn choose(ui: &mut Ui, app: &mut Studio) -> Result<(), String> {
+    ui.set_width(245.);
+    ui.strong("Library backup");
+    ui.label("Includes file paths and metadata. Audio stays in its original location.");
+    ui.separator();
+    if ui.button("Export backup…").clicked() {
+        ui.close();
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis();
+        if let Some(path) = picker()
+            .set_title("Export to a new backup file")
+            .set_file_name(format!("Open Play Library {stamp}.json"))
+            .save_file()
+        {
+            app.export_backup(path)?;
+        }
+    }
+    let blocker = app.restore_blocker();
+    if ui
+        .add_enabled(blocker.is_none(), Button::new("Restore backup…"))
+        .clicked()
+    {
+        ui.close();
+        if let Some(path) = picker().set_title("Review a library backup").pick_file() {
+            app.stage_restore(path)?;
+        }
+    }
+    if let Some(reason) = blocker {
+        ui.colored_label(GOLD, reason);
+    }
+    Ok(())
+}
+
+fn counts(tracks: usize, crates: usize) -> String {
+    let track = if tracks == 1 { "track" } else { "tracks" };
+    let bin = if crates == 1 { "crate" } else { "crates" };
+    format!("{tracks} {track} · {crates} {bin}")
+}
+
+fn confirm(ui: &Ui, app: &mut Studio, tracks: usize, crates: usize) -> Result<(), String> {
+    let dialog = Modal::new(ui.id().with("restore backup")).show(ui.ctx(), |ui| {
+        ui.set_width(392.);
+        ui.heading("Replace this library?");
+        let current = counts(app.library.rows.len(), app.library.crates().len());
+        ui.label(format!("Current · {current}"));
+        ui.strong(format!("Backup · {}", counts(tracks, crates)));
+        ui.separator();
+        ui.label("This unloads paused decks and replaces tracks, crates, cues, grids, loops, mixer settings and the saved session. Music files stay in place.");
+        if app.is_temporary() {
+            ui.colored_label(GOLD, "Temporary session. Export the current library first if you want to keep it.");
+        } else {
+            ui.label("A recovery copy of your current library will be saved beside the library file first.");
+        }
+        let blocker = app.restore_blocker();
+        if let Some(reason) = blocker {
+            ui.colored_label(GOLD, reason);
+        }
+        ui.separator();
+        ui.horizontal(|ui| {
+            let cancel = ui.button("Cancel");
+            if ui.is_sizing_pass() {
+                cancel.request_focus();
+            }
+            let replace = ui.add_enabled(blocker.is_none(), Button::new("Replace library"));
+            (cancel.clicked(), replace.clicked())
+        }).inner
+    });
+    let (cancel, replace) = dialog.inner;
+    if cancel || dialog.should_close() {
+        app.cancel_restore_backup();
+    } else if replace {
+        if let Err(e) = app.apply_restore() {
+            app.cancel_restore_backup();
+            return Err(e);
+        }
+        ui.data_mut(|data| {
+            data.remove::<crates::Browse>(ui.id().with("crate browser"));
+            data.remove::<table::Results>(ui.id().with("library results"));
+        });
+        DragAndDrop::clear_payload(ui.ctx());
+    }
+    Ok(())
+}
+
+pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> bool {
+    let opener = button(ui, rect, "library backup", "Library ▾", INK, CTRL)
+        .on_hover_text("Export or restore a library backup");
+    let error_id = opener.id.with("error");
+    if let Some(error) = ui.data(|d| d.get_temp::<String>(error_id)) {
+        let dialog = Modal::new(error_id).show(ui.ctx(), |ui| {
+            ui.set_width(360.);
+            ui.heading("Library backup");
+            ScrollArea::vertical().max_height(200.).show(ui, |ui| {
+                ui.label(error);
+            });
+            ui.button("Dismiss").clicked()
+        });
+        if dialog.inner || dialog.should_close() {
+            ui.data_mut(|d| d.remove::<String>(error_id));
+            opener.request_focus();
+        }
+        return true;
+    }
+    let staged = app.restore_summary();
+    let result = if let Some((tracks, crates)) = staged {
+        confirm(ui, app, tracks, crates)
+    } else {
+        Popup::menu(&opener)
+            .show(|ui| choose(ui, app))
+            .map_or(Ok(()), |r| r.inner)
+    };
+    if let Err(error) = result {
+        ui.data_mut(|d| d.insert_temp(error_id, error));
+        ui.ctx().request_repaint();
+        return true;
+    }
+    let showing = app.restore_summary().is_some();
+    if staged.is_some() != showing {
+        if !showing {
+            opener.request_focus();
+        }
+        ui.ctx().request_repaint();
+    }
+    staged.is_some() || showing
+}
+
+#[cfg(test)]
+mod tests;

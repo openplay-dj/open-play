@@ -252,7 +252,9 @@ impl Studio {
         roll::release_stale(ctx, self);
         slip::release_stale(ctx, self);
         pitch_play::release_stale(ctx, self);
-        pitch::shortcuts(ctx, self);
+        if self.restore_summary().is_none() {
+            pitch::shortcuts(ctx, self);
+        }
         let s = self.snapshot();
         CentralPanel::default()
             .frame(Frame::NONE.fill(Color32::BLACK))

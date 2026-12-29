@@ -1,4 +1,5 @@
 mod audition;
+mod backup;
 pub(crate) mod cost;
 mod doubles;
 mod during_import;
