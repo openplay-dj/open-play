@@ -34,6 +34,9 @@ fn reused_path_cannot_inherit_cues_and_relink_retries_only_missing_deck() {
     assert!(app.loaded[3].is_none(), "wrong recording loaded on D");
     assert!(app.failed.contains(&1));
     assert_eq!(app.library.rows[1].cues[0], Some(3.5));
+    app.request(1, 3);
+    settle(&mut app);
+    assert_eq!(app.missing_assignment(3), Some(1));
     app.request(1, 0);
     settle(&mut app);
     assert_eq!(app.loaded[0].as_ref(), Some(&app.library.rows[0].path));

@@ -114,12 +114,15 @@ impl Studio {
         if deck >= self.count || self.pending[deck].is_some() || self.loaded[deck].is_some() {
             return None;
         }
-        self.session_load.seeks.decks[deck].map(|saved| saved.row)
+        // A failed manual load cancels its seek, not the last complete assignment.
+        self.library.session.decks[deck]
+            .filter(|_| self.session_load.unresolved[deck])
+            .map(|saved| saved.row)
     }
 
     pub fn retry_restore(&mut self, deck: usize) {
         if let Some(row) = self.missing_assignment(deck) {
-            let saved = self.session_load.seeks.decks[deck];
+            let saved = self.library.session.decks[deck];
             self.request(row, deck);
             self.session_load.seeks.decks[deck] = saved;
         }
