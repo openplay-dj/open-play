@@ -92,7 +92,10 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     let layout = columns::Layout::choose(ui, columns, &app.library.columns);
     setlist::tabs(ui, columns, app, &mut browse, layout.tabs);
     controller::dispatch(ui, app, &mut browse, editing || search.has_focus());
-    let filtered = table::header(ui, columns, app, &browse, &layout);
+    let filtered = table::header(ui, columns, app, &mut browse, &layout);
+    if search.changed() {
+        navigation::follow_selection(ui, &mut browse);
+    }
     if let Some(backup::Dialog::Analysis(opener)) = modal {
         analysis::dialog(ui, app, opener, &filtered);
     }
@@ -226,7 +229,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
 }
 
 fn search(ui: &mut Ui, query: &mut String, end: f32, y: f32) -> Response {
-    let field = ui.put(
+    let mut field = ui.put(
         r(end - 264., y + 10., 217., 26.),
         TextEdit::singleline(query)
             .id_salt("library search")
@@ -249,6 +252,7 @@ fn search(ui: &mut Ui, query: &mut String, end: f32, y: f32) -> Response {
         .clicked()
     {
         query.clear();
+        field.mark_changed();
     }
     field
 }

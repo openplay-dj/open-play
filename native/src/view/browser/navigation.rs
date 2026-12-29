@@ -137,6 +137,13 @@ pub(super) fn keys(
     }
 }
 
+// Only re-center on explicit user changes. Background analysis must not fight scrolling.
+pub(super) fn follow_selection(ui: &Ui, browse: &mut crates::Browse) {
+    if browse.reveal.is_none() {
+        browse.reveal = ui.data(|d| d.get_temp::<usize>(row::selection_id()));
+    }
+}
+
 pub(super) fn list(ui: &Ui, rows: &Rows, browse: &crates::Browse, height: f32) -> ScrollArea {
     // The same song can occur more than once in a session.
     if let Some(id) = browse.reveal

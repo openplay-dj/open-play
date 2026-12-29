@@ -1,3 +1,6 @@
+mod append;
+#[cfg(test)]
+mod tests;
 use super::*;
 
 impl Query {
@@ -8,6 +11,24 @@ impl Query {
             .smart
             .as_ref()
             .filter(|s| s.live)
+    }
+
+    fn compare_to<'a>(
+        &'a self,
+        library: &'a Library,
+        row: &'a Row,
+    ) -> impl Fn(usize) -> Ordering + 'a {
+        let name = self.sort.and_then(|(col, _)| col.sort_key(row));
+        move |i: usize| {
+            let other = &library.rows[i];
+            match self.sort {
+                None => Ordering::Equal,
+                Some((col, desc)) if col.text_sort() => {
+                    compare(col.sort_key(other).as_deref(), name.as_deref(), desc)
+                }
+                Some((column, desc)) => column.compare_rows(other, row, desc),
+            }
+        }
     }
 
     pub(super) fn resolve(
@@ -22,14 +43,20 @@ impl Query {
             .is_some_and(|last| last.query.generation == self.generation);
         if let (Some(last), Some((stamp, id))) = (&cached, change)
             && stamp == self.generation
-            && last.query.generation.wrapping_add(1) == stamp
             && last.query.sort == self.sort
             && last.query.search == self.search
             && id < library.rows.len()
+            && (last.query.generation.wrapping_add(1) == stamp || last.appended(library, stamp, id))
         {
             let mut last = cached.unwrap();
+            if last.query.generation.wrapping_add(1) == stamp {
+                last.update_one(library, id);
+            } else {
+                last.append(library);
+            }
             last.query = self;
-            last.update_one(library, id);
+            last.library_len = library.rows.len();
+            last.first = library.rows.first().map(Arc::downgrade);
             return last;
         }
 
@@ -84,6 +111,8 @@ impl Query {
         Results {
             rows,
             query: self,
+            library_len: library.rows.len(),
+            first: library.rows.first().map(Arc::downgrade),
             order,
         }
     }
@@ -141,18 +170,8 @@ impl Results {
             return;
         }
 
-        let name = query.sort.and_then(|(col, _)| col.sort_key(row));
-        let precedes = |i: usize| {
-            let other = &library.rows[i];
-            let order = match query.sort {
-                None => Ordering::Equal,
-                Some((col, desc)) if col.text_sort() => {
-                    compare(col.sort_key(other).as_deref(), name.as_deref(), desc)
-                }
-                Some((column, desc)) => column.compare_rows(other, row, desc),
-            };
-            order.then_with(|| rank(i).cmp(&rank(id))).is_lt()
-        };
+        let compare = query.compare_to(library, row);
+        let precedes = |i| compare(i).then_with(|| rank(i).cmp(&rank(id))).is_lt();
         // Most completed tracks keep their position. Don't copy the visible
         // list if the changed row still belongs between its two neighbors.
         if let Some(pos) = old
@@ -255,45 +274,4 @@ pub(super) fn matches(row: &Row, words: &[&str]) -> bool {
         }
         _ => fields.iter().any(|field| contains(field, word)),
     })
-}
-
-#[test]
-fn metadata_filters_rebuild_prefixes_and_keep_ties() {
-    let mut lib = Library::open(None).unwrap();
-    for title in ["a", "b", "c"] {
-        lib.add(title.into());
-    }
-    let row = lib.edit_row(0);
-    row.tags.library_genre = "Deep HOUSE".into();
-    row.tags.genre = "Rock".into();
-    row.tags.year = Some(1997);
-    row.added = Some("2024-02-29".into());
-    let mut q = Query {
-        generation: 0,
-        scope: None,
-        search: "year:199".into(),
-        sort: Some((Column::Genre, true)),
-    };
-    let before = q.clone().resolve(&lib, None, None);
-    assert!(before.rows.is_empty());
-    q.search = "year:1997 genre:house added:2024-02".into();
-    let found = q.clone().resolve(&lib, Some(before), None);
-    assert_eq!(found.rows.len(), 1);
-    lib.edit_row(1).tags = lib.rows[0].tags.clone();
-    lib.edit_row(1).added = lib.rows[0].added.clone();
-    q.generation += 1;
-    let after = q.clone().resolve(&lib, Some(found), Some((1, 1)));
-    assert_eq!(after.rows.len(), 2);
-    assert_eq!([after.rows.row(0), after.rows.row(1)], [0, 1]);
-    assert_eq!(q.run(&lib), [0, 1]);
-    for invalid in [
-        "genre:rock",
-        "genre:",
-        "added:2024-0",
-        "added:2024-02-30",
-        "year:nope",
-    ] {
-        q.search = invalid.into();
-        assert!(q.run(&lib).is_empty());
-    }
 }

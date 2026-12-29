@@ -32,6 +32,9 @@ pub struct Library {
     pub rows: Vec<Arc<Row>>,
     #[serde(default, skip_serializing_if = "Columns::is_default")]
     pub columns: Columns,
+    /// All tracks and smart crates share this order. True means descending.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track_sort: Option<(Column, bool)>,
     #[serde(default)]
     pub crate_sort: CrateSort,
     #[serde(
@@ -98,6 +101,7 @@ impl Library {
             version: VERSION,
             rows: Vec::new(),
             columns: Columns::default(),
+            track_sort: None,
             crate_sort: CrateSort::default(),
             import_analysis: Default::default(),
             auto_gain: Default::default(),

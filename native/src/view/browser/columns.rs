@@ -177,6 +177,10 @@ pub(super) fn configure(ui: &mut Ui, app: &mut Studio, opener: &Response) -> boo
         .inner
     });
     if *columns != before || show_waves == app.library.hide_library_waves {
+        app.library.track_sort = app
+            .library
+            .track_sort
+            .filter(|(col, _)| columns.contains(*col));
         app.library.hide_library_waves = !show_waves;
         app.mark_settings_dirty();
         ui.ctx().request_repaint();

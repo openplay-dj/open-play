@@ -53,7 +53,11 @@ pub(super) fn row(
         target = target.with_min_x(x);
     }
     let ready = !t.overview.is_empty() && !app.failed.contains(&i);
-    let select = if ready { target.with_min_x(x) } else { target };
+    // Keep painting the title in its own column, but select through the
+    // metadata cells. Retry and the trailing controls keep their own targets.
+    let controls_x = rect.right() - 332.;
+    let select = target.with_max_x(controls_x);
+    let select = if ready { select.with_min_x(x) } else { select };
     let title = ui.interact(select, ui.id().with(("file", i)), Sense::click_and_drag());
     let name = table::track_name(t);
     let load = preview::double_click(&title, app, i);
@@ -153,13 +157,13 @@ pub(super) fn row(
         column.paint(ui, rect, t);
     }
     if let Some(list) = browse.list {
-        if let Some(edit) = setlist::remove(ui, r(end - 332., y - 12., 68., 24.), list, i, slot) {
+        if let Some(edit) = setlist::remove(ui, r(controls_x, y - 12., 68., 24.), list, i, slot) {
             return Some(Action::List(edit));
         }
     } else if let Some(c) = app.library.crates().get(browse.target) {
         let member = c.contains_track(i, &app.library.rows[i]);
         if c.smart.is_some() {
-            let rect = r(end - 332., y - 12., 68., 24.);
+            let rect = r(controls_x, y - 12., 68., 24.);
             let status = if member { "In crate" } else { "Outside" };
             text(
                 ui,
@@ -175,7 +179,7 @@ pub(super) fn row(
             let action = if member { "Remove" } else { "Add" };
             if button(
                 ui,
-                r(end - 332., y - 12., 68., 24.),
+                r(controls_x, y - 12., 68., 24.),
                 ("membership", i),
                 action,
                 if member { SUB } else { ON },

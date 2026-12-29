@@ -42,7 +42,7 @@ impl Browse {
         app.search.clear();
         self.reveal = None;
         // The last result carries a manual crate's temporary sort. The
-        // All tracks and smart crate sort lives under a separate ID.
+        // All tracks and smart crates share a saved library preference.
         ui.data_mut(|d| d.remove::<table::Results>(ui.id().with("library results")));
     }
 

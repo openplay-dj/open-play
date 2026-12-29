@@ -93,6 +93,12 @@ impl Library {
     }
 
     fn check_metadata(&self) -> Result<(), String> {
+        if self
+            .track_sort
+            .is_some_and(|(column, _)| !self.columns.contains(column))
+        {
+            return Err("The library sort column is hidden.".into());
+        }
         self.validate_alternates()?;
         self.validate_crates()?;
         self.validate_scratch_banks()?;
