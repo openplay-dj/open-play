@@ -32,6 +32,8 @@ pub struct Row {
     pub bpm: Option<f64>,
     #[serde(default)]
     pub key: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub manual_key: bool,
     #[serde(default)]
     pub tags: crate::media::tags::Tags,
     #[serde(default)]
@@ -42,6 +44,8 @@ pub struct Row {
     pub previous_timing: Option<crate::studio::timing::Timing>,
     #[serde(default)]
     pub grid_locked: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub batch_grid: bool,
     // Existing relative edits, locks and undo rely on the original analysis.
     #[serde(default)]
     pub phase: crate::grid::Phase,
@@ -57,6 +61,11 @@ pub struct Library {
     pub rows: Vec<Arc<Row>>,
     #[serde(default, skip_serializing_if = "Columns::is_default")]
     pub columns: Columns,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::studio::ImportAnalysis::is_default"
+    )]
+    pub import_analysis: crate::studio::ImportAnalysis,
     #[serde(default)]
     pub instant_doubles: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -93,6 +102,7 @@ impl Library {
             version: VERSION,
             rows: Vec::new(),
             columns: Columns::default(),
+            import_analysis: Default::default(),
             instant_doubles: false,
             protect_seek: false,
             platter_speed: Default::default(),
@@ -141,8 +151,10 @@ impl Library {
             loops: [None; 8],
             previous_timing: None,
             key: None,
+            manual_key: false,
             tags: Default::default(),
             grid_locked: false,
+            batch_grid: false,
             phase: crate::grid::Phase::BassAttack,
             timing: Default::default(),
         }));

@@ -97,7 +97,7 @@ impl Studio {
         self.queue.len()
     }
 
-    fn next_row(&mut self) -> Option<usize> {
+    fn next_row(&mut self) -> Option<(usize, Option<analysis::Request>)> {
         // Four explicit deck requests always take priority over background analysis.
         if let Some(row) = self
             .pending
@@ -107,8 +107,8 @@ impl Studio {
             .next()
             .or_else(|| (0..self.count).find_map(|d| self.autoplay_pending(d)))
         {
-            self.queue.remove(&row);
-            return Some(row);
+            self.remove_queued(row);
+            return Some((row, None));
         }
         if self.preparation_paused {
             return None;
@@ -128,25 +128,47 @@ impl Studio {
         match std::path::absolute(path) {
             Ok(path) => {
                 self.message.clear();
-                self.begin(row, path, true);
+                self.begin(row, path, true, None);
             }
             Err(e) => self.message = format!("Cannot resolve track location: {e}"),
         }
     }
 
-    fn begin(&mut self, index: usize, path: PathBuf, relink: bool) {
+    fn begin(
+        &mut self,
+        index: usize,
+        path: PathBuf,
+        relink: bool,
+        selection: Option<analysis::Request>,
+    ) {
         let (tx, result) = mpsc::sync_channel(1);
         let input = path.clone();
         let phase = self.library.rows[index].phase;
+        let background = (!relink && !self.deck_requested(index)).then_some(self.preparation_epoch);
+        let selection = selection.or_else(|| {
+            background.and_then(|_| {
+                self.library
+                    .import_analysis
+                    .request(&self.library.rows[index])
+            })
+        });
+        let fields = selection.as_ref().map(|r| (r.tempo, r.key));
         std::thread::spawn(move || {
             // Fingerprint on the decoder thread, before any row or deck can change.
             // Native targets use little-endian stereo f32. Ignore file tags and paths.
-            let _ = tx.send(media::decode_with(&input, phase).map(|track| {
+            let audio = match fields {
+                Some((tempo, key)) => {
+                    media::decode_selected(&input, crate::grid::Phase::BassAttack, tempo, key)
+                }
+                None => media::decode_with(&input, phase).map(|track| (track, None)),
+            };
+            let _ = tx.send(audio.map(|(track, key_issue)| {
                 use sha2::{Digest, Sha256};
                 let mut hash = Sha256::new();
                 hash.update(track.rate.to_le_bytes());
                 hash.update(bytemuck::cast_slice::<[f32; 2], u8>(&track.samples));
                 Decoded {
+                    key_issue,
                     track,
                     digest: hash.finalize().into(),
                 }
@@ -156,7 +178,8 @@ impl Studio {
             index,
             path,
             relink,
-            background: (!relink && !self.deck_requested(index)).then_some(self.preparation_epoch),
+            selection,
+            background,
             result,
         });
     }
@@ -202,19 +225,30 @@ impl Studio {
             };
             let i = job.index;
             let is_relink = job.relink;
-            if self.cancelled(&job) && !self.deck_requested(i) {
+            if self.cancelled(&job) && (job.selection.is_some() || !self.deck_requested(i)) {
                 // A cancelled worker still owns its slot until it exits. Drop its
                 // result off the UI thread, including errors for unavailable media.
                 if let Ok(t) = result {
                     self.retire(Arc::new(t.track));
                 }
+            } else if let Some(request) = job.selection {
+                // A partial decode never supplies a deck. A load that arrived
+                // mid-analysis takes the next worker slot with all fields.
+                self.finish_analysis(i, request, result);
             } else {
                 // A deck may have reclaimed this decode after Cancel and Resume.
                 // Its foreground request now owns the row, including any error.
                 if !is_relink {
-                    self.queue.remove(&i);
+                    self.remove_queued(i);
                 }
-                if let Err(e) = result.and_then(|t| {
+                if let Err(e) = result.and_then(|mut t| {
+                    if let Some(key) = self.library.rows[i]
+                        .key
+                        .as_ref()
+                        .filter(|s| crate::key::Key::parse(s).is_some())
+                    {
+                        t.track.key = Some(key.clone());
+                    }
                     let track = Arc::new(t.track);
                     let result = self.complete(job, &track, t.digest);
                     self.retire(track);
@@ -229,8 +263,15 @@ impl Studio {
                 }
             }
         }
-        if let Some(i) = self.next_row() {
-            self.begin(i, self.library.rows[i].path.clone(), false);
+        if let Some((i, selection)) = self.next_row() {
+            if selection
+                .as_ref()
+                .is_some_and(|request| !self.current_analysis(i, request))
+            {
+                self.analysis_result(Ok(false));
+            } else {
+                self.begin(i, self.library.rows[i].path.clone(), false, selection);
+            }
         }
         if self.queue.is_empty() && self.imports.is_empty() && !self.folders.busy() {
             self.preparation_paused = false;

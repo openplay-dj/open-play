@@ -89,6 +89,9 @@ impl Library {
     fn check_metadata(&self) -> Result<(), String> {
         self.validate_crates()?;
         self.validate_setlist()?;
+        if !self.import_analysis.valid() {
+            return Err("Invalid import analysis fields or BPM range.".into());
+        }
         if !self.mixer.valid() {
             return Err("Invalid mixer settings.".into());
         }

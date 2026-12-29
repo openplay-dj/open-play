@@ -18,7 +18,7 @@ impl Studio {
                 .as_ref()
                 .is_none_or(|j| j.index != row || self.cancelled(j))
         {
-            self.queue.insert(row);
+            self.queue.entry(row).or_default();
         }
     }
 
@@ -38,6 +38,7 @@ impl Studio {
         self.preparation_epoch = self.preparation_epoch.wrapping_add(1);
         self.refill = 0..0;
         self.queue.clear();
+        self.analysis = Default::default();
         self.preparation_paused = false;
         self.message =
             "Preparation cancelled. Registered tracks and completed previews stay in the library."

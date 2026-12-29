@@ -1,6 +1,5 @@
 use super::*;
 use crate::grid::{BpmRange, Grid, drift};
-use crate::studio::timing::Marker;
 use std::sync::{Arc, Weak, mpsc};
 
 enum Outcome {
@@ -243,19 +242,7 @@ fn draft(ui: &mut Ui, sections: &[(f64, f64)]) -> (Option<Timing>, bool) {
             )
         })
         .inner;
-    (
-        save.then(|| Timing {
-            fixed: Some(sections[0].1),
-            anchor: sections[0].0,
-            shift: 0.,
-            markers: sections
-                .iter()
-                .skip(1)
-                .map(|&(seconds, bpm)| Marker { seconds, bpm })
-                .collect(),
-        }),
-        discard,
-    )
+    (save.then(|| Timing::from_sections(sections)), discard)
 }
 
 #[cfg(test)]

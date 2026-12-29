@@ -9,6 +9,16 @@ impl Row {
     pub(super) fn valid(&self) -> bool {
         self.path.is_absolute()
             && self.tags.valid_edits()
+            && (!self.manual_key
+                || self
+                    .key
+                    .as_deref()
+                    .and_then(crate::key::Key::parse)
+                    .is_some())
+            && (!self.batch_grid
+                || (self.timing.fixed.is_some()
+                    && self.timing.shift == 0.
+                    && self.previous_timing.is_some()))
             && self.seconds.is_finite()
             && self.seconds >= 0.
             && self.timing.valid()

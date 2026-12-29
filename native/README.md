@@ -87,6 +87,19 @@ New imports use the original Open Play bass attack detector with native timing a
 - Open the arrow beside the selected crate and check **Favorite** for a shortcut at the top. Uncheck to remove the shortcut. Both entries use the same tracks, saved order and color tag. Choose **A**, **B**, **C** or **D** to match a deck color, or **Custom…** and **Apply color** for your own. **Clear** removes the tag. Use the same menu to **Move up**, **Move down** or **Remove…**. Clear the crate search to see those actions. Reordering and removal wait for file registration so dropped files reach the right crate. Removal asks for confirmation, leaves the songs in All tracks and on disk, and keeps loaded decks playing. Removing the open crate turns Autoplay off.
 - The master meter holds the peak before the output ceiling for 600 ms, including after a paused scratch or track end. If **CLIP** appears, reduce levels. Hard clipping can distort even when samples stay within range.
 
+### Analyze tracks
+
+Click a track title, then choose **Library ▾ → Analyze…**. Pick **Selected track** or **All results**. All results includes matching tracks below the scroll area. Check the selection if you changed your search. Choose **BPM and beat grid**, **Key** or both, then click **Analyze**.
+
+- Analysis fills missing values by default. **Replace saved BPM** and **Replace saved key** apply to this run only. Manual grids and manually entered keys stay protected. Loaded tracks and locked grids are skipped. To review a loaded track, use its BPM control.
+- Set an increasing range within 30–300 BPM. **Save import fields** saves the range and fields for future background imports without running a batch. Turn **Analyze on import** off in the Library menu to prepare waveforms and metadata only. Explicit deck loads still prepare the full track.
+- **Pause queue** holds remaining work. **Cancel preparation** clears the waiting queue, including other background imports. It retains registered tracks and completed results. After a restart, run Analyze again to fill missing values. Replacement requests expire when you quit.
+- An unknown key leaves any prior key in place. The status shows the last reason for an unknown result. Check by ear before relying on Key Sync.
+
+To enter a known key, unload the track, release its grid lock and right-click its title. Choose **Track details… → Musical key**. Enter a standard key such as C#m, a Camelot value such as 8A or an Open Key value such as 1m. Click **Save**. Use **Clear key** and save to let detection try again.
+
+The Rust library now records manual keys, batch grid ownership and nondefault import settings. Back up the library before switching previews. Older Rust previews can reject files containing those new fields. The original Open Play app uses separate storage.
+
 ### Continue to the next track
 
 Click **Autoplay off** in the library header to turn it on for the current session. Each deck that finishes forward playback follows the visible order in All tracks, the selected crate or Prepare. Search and sorting matter. The last track stops. If playback removed the current song from Prepare, the next choice is the first remaining visible song. If that choice leaves Prepare before loading finishes, the waiting deck stays stopped. Repeat and active loops take priority.

@@ -124,7 +124,7 @@ pub(super) fn shortcuts(ctx: &Context, app: &mut Studio) {
     if app.editor.is_some()
         || app.pads.is_some()
         || ctx.wants_keyboard_input()
-        || ctx.memory(|m| m.focused().is_some())
+        || ctx.memory(|m| m.top_modal_layer().is_some() || m.focused().is_some())
     {
         return;
     }

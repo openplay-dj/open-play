@@ -13,7 +13,7 @@ impl Studio {
         if job.relink {
             let old = self.library.rows[i].path.clone();
             self.library.relink(i, job.path.clone())?;
-            self.queue.remove(&i);
+            self.remove_queued(i);
             for loaded in &mut self.loaded {
                 if loaded.as_ref() == Some(&old) {
                     *loaded = Some(job.path.clone());

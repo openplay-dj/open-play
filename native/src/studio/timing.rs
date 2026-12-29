@@ -24,6 +24,18 @@ const MAX_MARKERS: usize = 2048;
 const MIN_SPACING: f64 = 0.02;
 
 impl Timing {
+    pub(crate) fn from_sections(sections: &[(f64, f64)]) -> Self {
+        Self {
+            fixed: Some(sections[0].1),
+            anchor: sections[0].0,
+            shift: 0.,
+            markers: sections
+                .iter()
+                .skip(1)
+                .map(|&(seconds, bpm)| Marker { seconds, bpm })
+                .collect(),
+        }
+    }
     pub fn valid(&self) -> bool {
         self.fixed.is_none_or(|v| (30.0..=300.).contains(&v))
             && (0.0..=86400.).contains(&self.anchor)
@@ -158,6 +170,7 @@ impl Studio {
         let row = self.library.edit_row(i);
         let bpm_changed = row.timing.fixed.or(row.bpm) != timing.fixed.or(row.bpm);
         let previous = std::mem::replace(&mut row.timing, timing);
+        row.batch_grid = false;
         row.previous_timing = (!undo).then_some(previous);
         self.message.clear();
         if bpm_changed {

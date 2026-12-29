@@ -1,5 +1,6 @@
 use std::{f32::consts::TAU, fs::File, io::ErrorKind, path::Path};
 
+use crate::grid::{BpmRange, Phase};
 use symphonia::core::{
     audio::{AudioBufferRef, SampleBuffer, SignalSpec},
     codecs::{CODEC_TYPE_AAC, CODEC_TYPE_MP3, CodecParameters, DecoderOptions},
@@ -30,10 +31,21 @@ const TOO_LARGE: &str = "This track exceeds the 256 MiB decoded audio limit.";
 
 #[cfg(test)]
 pub fn decode(path: &Path) -> Result<Track, String> {
-    decode_with(path, crate::grid::Phase::BassAttack)
+    decode_with(path, Phase::BassAttack)
 }
 
-pub fn decode_with(path: &Path, phase: crate::grid::Phase) -> Result<Track, String> {
+pub fn decode_with(path: &Path, phase: Phase) -> Result<Track, String> {
+    decode_selected(path, phase, Some(BpmRange::default()), true).map(|(track, _)| track)
+}
+
+/// Skipped fields stay empty. Custom tempo ranges use the current BassAttack
+/// detector, while the import range respects the track's saved phase version.
+pub fn decode_selected(
+    path: &Path,
+    phase: Phase,
+    tempo: Option<BpmRange>,
+    key: bool,
+) -> Result<(Track, Option<crate::key::Rejection>), String> {
     if !path.metadata().map_err(|e| e.to_string())?.is_file() {
         return Err("Choose a local audio file.".into());
     }
@@ -43,11 +55,17 @@ pub fn decode_with(path: &Path, phase: crate::grid::Phase) -> Result<Track, Stri
         hint.with_extension(ext);
     }
     // Invalid container fields can trigger assertions inside the codec library.
-    std::panic::catch_unwind(|| read_track(file, hint, phase))
+    std::panic::catch_unwind(|| read_track(file, hint, phase, tempo, key))
         .map_err(|_| "Invalid or damaged audio file.".to_string())?
 }
 
-fn read_track(file: File, hint: Hint, phase: crate::grid::Phase) -> Result<Track, String> {
+fn read_track(
+    file: File,
+    hint: Hint,
+    phase: Phase,
+    tempo: Option<BpmRange>,
+    key: bool,
+) -> Result<(Track, Option<crate::key::Rejection>), String> {
     let source = MediaSourceStream::new(Box::new(file), Default::default());
     let options = FormatOptions {
         enable_gapless: true,
@@ -98,15 +116,33 @@ fn read_track(file: File, hint: Hint, phase: crate::grid::Phase) -> Result<Track
         return Err("The audio file is incomplete or damaged.".into());
     }
     let overview = overview(&pcm.samples, rate);
-    Ok(Track {
-        tags,
-        key: crate::key::estimate(&pcm.samples, rate),
-        grid: crate::grid::analyze_with(&pcm.samples, rate, phase).map(std::sync::Arc::new),
-        detail: crate::wave::Detail::new(&pcm.samples, rate),
-        samples: pcm.samples,
-        rate,
-        overview,
-    })
+    let grid = tempo.and_then(|range| {
+        if range == BpmRange::default() {
+            crate::grid::analyze_with(&pcm.samples, rate, phase)
+        } else {
+            range.analyze(&pcm.samples, rate)
+        }
+    });
+    let (key, reason) = if key {
+        match crate::key::estimate(&pcm.samples, rate) {
+            Ok(k) => (Some(k), None),
+            Err(issue) => (None, Some(issue)),
+        }
+    } else {
+        (None, None)
+    };
+    Ok((
+        Track {
+            tags,
+            key,
+            grid: grid.map(std::sync::Arc::new),
+            detail: crate::wave::Detail::new(&pcm.samples, rate),
+            samples: pcm.samples,
+            rate,
+            overview,
+        },
+        reason,
+    ))
 }
 
 fn declared_frames(params: &CodecParameters) -> Option<u64> {
@@ -203,6 +239,26 @@ fn overview(samples: &[[f32; 2]], rate: u32) -> Vec<[f32; 3]> {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn selected_decode_keeps_audio_and_previews_when_tempo_is_skipped() {
+        let path =
+            std::env::temp_dir().join(format!("open-play-{}-fields.wav", std::process::id()));
+        File::create_new(&path)
+            .unwrap()
+            .write_all(&crate::checks::recovery::fixture_wav())
+            .unwrap();
+        let tempo = decode_selected(&path, Phase::Legacy, Some(BpmRange::default()), false);
+        let key = decode_selected(&path, Phase::Legacy, None, true);
+        std::fs::remove_file(path).unwrap();
+        let ((tempo, skipped), (key, _)) = (tempo.unwrap(), key.unwrap());
+        assert!(skipped.is_none());
+        assert!(tempo.key.is_none() && key.grid.is_none());
+        let expected = crate::grid::analyze_with(&key.samples, key.rate, Phase::Legacy).unwrap();
+        assert_eq!(tempo.grid.unwrap().beat_at(0.), expected.beat_at(0.));
+        assert_eq!(tempo.samples, key.samples);
+        assert_eq!(tempo.overview, key.overview);
+    }
 
     #[test]
     fn mono_wav_preserves_rate_and_silence_and_rejects_a_missing_tail() {

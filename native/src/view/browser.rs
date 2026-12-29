@@ -5,6 +5,7 @@ use crate::{
 };
 use eframe::egui::*;
 
+mod analysis;
 mod autoplay;
 mod backup;
 mod columns;
@@ -63,8 +64,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     }
     let toolbar = import + 134.;
     let mut browse = crates::toolbar(ui, app, r(toolbar, y + 9., end - toolbar - 272., 28.));
-    let editing = details::dialog(ui, app);
-    if modal.is_none() && !editing {
+    if modal.is_none() && !details::dialog(ui, app) {
         crates::dropped(ui, app, area, &browse);
     }
     table::search(ui, &mut app.search, end, y);
@@ -72,6 +72,9 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     ui.painter().rect_filled(columns, 0., PANEL);
     setlist::tabs(ui, columns, app, &mut browse);
     let filtered = table::header(ui, columns, app, &browse);
+    if let Some(backup::Dialog::Analysis(opener)) = modal {
+        analysis::dialog(ui, app, opener, &filtered);
+    }
     autoplay::control(
         ui,
         app,

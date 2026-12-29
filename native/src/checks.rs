@@ -1,3 +1,4 @@
+mod analysis;
 mod audition;
 mod autoplay;
 mod backup;

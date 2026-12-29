@@ -1,6 +1,7 @@
 //! Offline major/minor estimate. Use the prototype's Krumhansl profiles
 //! (see docs/research/AUDIO_ANALYSIS_EVALUATION.md), with sharp spellings.
 mod harmonic;
+mod sustained;
 pub(crate) use harmonic::{Key, shifted};
 use std::f64::consts::TAU;
 
@@ -15,10 +16,30 @@ const MINOR: [f64; 12] = [
     6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17,
 ];
 
-/// Sample at most 96 windows across the recording. Never infer a key from metadata.
-pub fn estimate(samples: &[[f32; 2]], rate: u32) -> Option<String> {
+#[derive(Clone, Copy, Debug)]
+pub enum Rejection {
+    Insufficient,
+    Sparse { supported: usize, total: usize },
+    Ambiguous { score: f64, gap: f64 },
+}
+impl std::fmt::Display for Rejection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Insufficient => write!(f, "too little pitch information"),
+            Self::Sparse { supported, total } => {
+                write!(f, "only {supported}/{total} tonal windows")
+            }
+            Self::Ambiguous { score, gap } => {
+                write!(f, "ambiguous key (score {score:.2}, gap {gap:.3})")
+            }
+        }
+    }
+}
+
+/// Sample the full recording. Only sparse results trigger the bounded harmonic pass.
+pub fn estimate(samples: &[[f32; 2]], rate: u32) -> Result<String, Rejection> {
     if !(8000..=384000).contains(&rate) || samples.len() < 2 * rate as usize {
-        return None;
+        return Err(Rejection::Insufficient);
     }
     let stride = (rate / 8000) as usize;
     let width = N * stride;
@@ -28,10 +49,7 @@ pub fn estimate(samples: &[[f32; 2]], rate: u32) -> Option<String> {
         .map(|i| 0.5 - 0.5 * (TAU * i as f64 / N as f64).cos())
         .collect();
     let mut spectrum = vec![[0.; 2]; N];
-    let mut chroma = [0.; 12];
-    let mut supported = 0;
-    for i in 0..count {
-        let start = i * (samples.len() - width) / (count - 1);
+    let mut at = |start: usize| {
         for (k, block) in samples[start..start + width]
             .chunks_exact(stride)
             .enumerate()
@@ -44,7 +62,32 @@ pub fn estimate(samples: &[[f32; 2]], rate: u32) -> Option<String> {
             spectrum[k] = sum.map(|v| v * hann[k] / stride as f64);
         }
         fft(&mut spectrum);
-        if let Some(pitches) = pitch_classes(&spectrum, bin_hz) {
+        magnitudes(&spectrum)
+    };
+    let span = samples.len() - width;
+    let direct = vote(count, bin_hz, |i| at(i * span / (count - 1)));
+    if !matches!(direct, Err(Rejection::Sparse { .. })) {
+        return direct;
+    }
+    let count = count.min(48);
+    let hop = width / 4;
+    vote(count, bin_hz, |i| {
+        let start = i * (span - 2 * hop) / (count - 1);
+        sustained::separate(&at(start), &at(start + hop), &at(start + 2 * hop))
+    })
+}
+
+type Magnitudes = [f64; N / 2];
+
+fn vote(
+    count: usize,
+    bin_hz: f64,
+    mut window: impl FnMut(usize) -> Magnitudes,
+) -> Result<String, Rejection> {
+    let mut chroma = [0.; 12];
+    let mut supported = 0;
+    for i in 0..count {
+        if let Some(pitches) = pitch_classes(&window(i), bin_hz) {
             for (dest, weight) in chroma.iter_mut().zip(pitches) {
                 *dest += weight;
             }
@@ -52,7 +95,10 @@ pub fn estimate(samples: &[[f32; 2]], rate: u32) -> Option<String> {
         }
     }
     if supported < count.div_ceil(5).max(3) {
-        return None;
+        return Err(Rejection::Sparse {
+            supported,
+            total: count,
+        });
     }
     classify(chroma)
 }
@@ -82,15 +128,19 @@ fn fft(data: &mut [[f64; 2]]) {
     }
 }
 
-fn pitch_classes(data: &[[f64; 2]], bin_hz: f64) -> Option<[f64; 12]> {
-    let lo = (70. / bin_hz).ceil() as usize;
-    let hi = (3500. / bin_hz) as usize;
+fn magnitudes(data: &[[f64; 2]]) -> Magnitudes {
     // The mirrored bins cancel cross terms, preserving opposite-polarity notes.
     let power = |[a, b]: [f64; 2]| a * a + b * b;
     let mut magnitude = [0.; N / 2];
-    for k in lo - 1..=hi + 1 {
+    for k in 1..N / 2 {
         magnitude[k] = (power(data[k]) + power(data[N - k])).sqrt();
     }
+    magnitude
+}
+
+fn pitch_classes(magnitude: &Magnitudes, bin_hz: f64) -> Option<[f64; 12]> {
+    let lo = (70. / bin_hz).ceil() as usize;
+    let hi = (3500. / bin_hz) as usize;
     let bins = &magnitude[lo..=hi];
     let mean = bins.iter().sum::<f64>() / bins.len() as f64;
     if !mean.is_finite() || mean < 1e-5 {
@@ -118,10 +168,10 @@ fn pitch_classes(data: &[[f64; 2]], bin_hz: f64) -> Option<[f64; 12]> {
     (total > 0.).then(|| pitches.map(|v| v / total))
 }
 
-fn classify(chroma: [f64; 12]) -> Option<String> {
+fn classify(chroma: [f64; 12]) -> Result<String, Rejection> {
     let max = chroma.iter().copied().fold(0., f64::max);
     if chroma.iter().filter(|&&v| v > 0.14 * max).count() < 3 {
-        return None;
+        return Err(Rejection::Insufficient);
     }
     let centered = |values: [f64; 12]| {
         let mean = values.iter().sum::<f64>() / 12.;
@@ -150,7 +200,12 @@ fn classify(chroma: [f64; 12]) -> Option<String> {
             }
         }
     }
-    (best.0 >= 0.65 && best.0 - second >= 0.035).then(|| format!("{}{}", best.1, best.2))
+    (best.0 >= 0.65 && best.0 - second >= 0.035)
+        .then(|| format!("{}{}", best.1, best.2))
+        .ok_or(Rejection::Ambiguous {
+            score: best.0,
+            gap: best.0 - second,
+        })
 }
 
 #[cfg(test)]
@@ -171,24 +226,24 @@ mod tests {
                     [x, -x]
                 })
                 .collect();
-            assert_eq!(estimate(&samples, 44100).as_deref(), Some(expected));
+            assert_eq!(estimate(&samples, 44100).ok().as_deref(), Some(expected));
         }
     }
 
     #[test]
     fn rejects_silence_noise_and_a_single_pitch() {
         let mut samples = vec![[0.; 2]; 24000];
-        assert!(estimate(&[], 8000).is_none());
-        assert!(estimate(&samples, 8000).is_none());
+        assert!(estimate(&[], 8000).is_err());
+        assert!(estimate(&samples, 8000).is_err());
         let mut seed = 1_u32;
         for frame in &mut samples {
             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
             *frame = [seed as i32 as f32 / i32::MAX as f32; 2];
         }
-        assert!(estimate(&samples, 8000).is_none());
+        assert!(estimate(&samples, 8000).is_err());
         for (i, frame) in samples.iter_mut().enumerate() {
             *frame = [(TAU * 440. * i as f64 / 8000.).sin() as f32; 2];
         }
-        assert!(estimate(&samples, 8000).is_none());
+        assert!(estimate(&samples, 8000).is_err());
     }
 }

@@ -1,3 +1,6 @@
+pub mod analysis;
+mod analysis_import;
+pub use analysis_import::ImportAnalysis;
 mod autoplay;
 mod backup;
 mod folders;
@@ -22,7 +25,7 @@ use crate::{
     media::{self, Track},
 };
 use std::{
-    collections::BTreeSet,
+    collections::BTreeMap,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -31,6 +34,7 @@ use std::{
 };
 
 struct Decoded {
+    key_issue: Option<crate::key::Rejection>,
     track: Track,
     digest: [u8; 32],
 }
@@ -40,6 +44,7 @@ struct Job {
     path: PathBuf,
     relink: bool,
     background: Option<u64>,
+    selection: Option<analysis::Request>,
     result: Receiver<Result<Decoded, String>>,
 }
 
@@ -77,7 +82,8 @@ pub struct Studio {
     pub save_error: Option<String>,
     imports: std::collections::VecDeque<folders::Batch>,
     folders: folders::Folders,
-    queue: BTreeSet<usize>,
+    queue: BTreeMap<usize, Option<analysis::Request>>,
+    analysis: analysis::Progress,
     pub preparation_paused: bool,
     preparation_epoch: u64,
     refill: std::ops::Range<usize>,
@@ -183,7 +189,8 @@ impl Studio {
             save_error: None,
             imports: Default::default(),
             folders: Default::default(),
-            queue: BTreeSet::new(),
+            queue: BTreeMap::new(),
+            analysis: Default::default(),
             preparation_paused: false,
             preparation_epoch: 0,
             refill: 0..0,

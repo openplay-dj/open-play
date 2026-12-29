@@ -1,6 +1,7 @@
 use super::{Grid, Phase, estimate};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BpmRange {
     pub min: u16,
     pub max: u16,

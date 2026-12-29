@@ -7,6 +7,24 @@ fn picker() -> rfd::FileDialog {
 
 fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) -> Result<(), String> {
     ui.set_width(245.);
+    if ui
+        .add_enabled(!app.analyzing(), Button::new("Analyze…"))
+        .on_disabled_hover_text("Wait for the current analysis to finish.")
+        .clicked()
+    {
+        analysis::open(ui, opener);
+        ui.close();
+    }
+    if ui
+        .checkbox(
+            &mut app.library.import_analysis.enabled,
+            "Analyze on import",
+        )
+        .on_hover_text("Prepare waveform previews either way. Deck loads always use full analysis.")
+        .changed()
+    {
+        app.mark_settings_dirty();
+    }
     if ui.button("Columns…").clicked() {
         ui.data_mut(|d| d.insert_temp(opener.with("columns"), true));
         ui.close();
@@ -107,7 +125,7 @@ fn confirm(ui: &Ui, app: &mut Studio, tracks: usize, crates: usize) -> Result<()
         ui.label(format!("Current · {current}"));
         ui.strong(format!("Backup · {}", counts(tracks, crates)));
         ui.separator();
-        ui.label("This unloads paused decks and replaces tracks, crates, Prepare, History, cues, grids, loops, Instant Doubles, platter speed, mixer settings and the saved session. Music files stay in place.");
+        ui.label("This unloads paused decks and replaces tracks, crates, Prepare, History, cues, grids, loops, import settings, Instant Doubles, platter speed, mixer settings and the saved session. Music files stay in place.");
         if app.is_temporary() {
             ui.colored_label(GOLD, "Temporary session. Export the current library first if you want to keep it.");
         } else {
@@ -137,6 +155,7 @@ fn confirm(ui: &Ui, app: &mut Studio, tracks: usize, crates: usize) -> Result<()
         }
         ui.data_mut(|data| {
             data.remove::<usize>(row::selection_id());
+            data.remove::<crate::studio::analysis::Options>(analysis::session_id());
             data.remove::<table::ListResults>(ui.id().with("setlist results"));
             data.remove::<crates::Browse>(ui.id().with("crate browser"));
             data.remove::<table::Results>(ui.id().with("library results"));
@@ -147,6 +166,7 @@ fn confirm(ui: &Ui, app: &mut Studio, tracks: usize, crates: usize) -> Result<()
 }
 
 pub(super) enum Dialog {
+    Analysis(Id),
     Columns,
     Backup,
 }
@@ -154,8 +174,11 @@ pub(super) enum Dialog {
 pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> Option<Dialog> {
     history_export::poll(ui, app);
     let opener = button(ui, rect, "library backup", "Library ▾", INK, CTRL).on_hover_text(
-        "Columns, preview preparation, Instant Doubles, Prepare, seek protection and backups",
+        "Analysis, columns, preview preparation, Instant Doubles, Prepare, seek protection and backups",
     );
+    if analysis::is_open(ui, opener.id) {
+        return Some(Dialog::Analysis(opener.id));
+    }
     if columns::configure(ui, app, &opener) {
         return Some(Dialog::Columns);
     }

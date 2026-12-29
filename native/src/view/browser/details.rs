@@ -7,6 +7,7 @@ struct Draft {
     row: usize,
     original: Arc<Row>,
     values: [String; 4],
+    key: String,
     rating: Option<u8>,
     focus_title: bool,
 }
@@ -24,6 +25,7 @@ pub(super) fn open(ui: &Ui, app: &Studio, row: usize) {
         row,
         original: Arc::clone(original),
         values: [tags.title(), tags.artist(), tags.album(), &tags.comment].map(str::to_owned),
+        key: original.key.clone().unwrap_or_default(),
         rating: tags.rating,
         focus_title: true,
     };
@@ -41,7 +43,10 @@ pub(super) fn dialog(ui: &mut Ui, app: &mut Studio) -> bool {
         r.path != draft.original.path
             || r.pcm_sha256 != draft.original.pcm_sha256
             || r.tags != draft.original.tags
+            || r.key != draft.original.key
+            || r.manual_key != draft.original.manual_key
     });
+    let can_edit_key = app.can_edit_key(draft.row);
     let modal = Modal::new(id()).show(ctx, |ui| {
         ui.set_width(380.);
         ui.horizontal(|ui| {
@@ -86,6 +91,40 @@ pub(super) fn dialog(ui: &mut Ui, app: &mut Studio) -> bool {
                 ui.selectable_value(&mut draft.rating, Some(stars), format!("{stars}/5"));
             }
         });
+        ui.horizontal(|ui| {
+            let caption = ui.label("Musical key");
+            ui.add_enabled(
+                can_edit_key,
+                TextEdit::singleline(&mut draft.key)
+                    .id(id().with("key"))
+                    .hint_text("C#m, 12A or 5m")
+                    .char_limit(24)
+                    .desired_width(140.),
+            )
+            .labelled_by(caption.id);
+            if ui
+                .add_enabled(
+                    can_edit_key && !draft.key.is_empty(),
+                    Button::new("Clear key"),
+                )
+                .clicked()
+            {
+                draft.key.clear();
+            }
+        });
+        let value = draft.key.trim();
+        let key_changed = value != draft.original.key.as_deref().unwrap_or_default();
+        let valid_key = !key_changed
+            || (can_edit_key && (value.is_empty() || crate::key::Key::parse(value).is_some()));
+        if !can_edit_key {
+            ui.small("Unload the track and release its grid lock to edit the key.");
+        } else if !valid_key {
+            ui.colored_label(GOLD, "Use a named key, Camelot or Open Key.");
+        } else if !value.is_empty() && (key_changed || draft.original.manual_key) {
+            ui.small("Manual key. Clear it to enable detection again.");
+        } else {
+            ui.small("The next deck load can estimate an empty key.");
+        }
         let valid = draft
             .values
             .iter()
@@ -112,7 +151,7 @@ pub(super) fn dialog(ui: &mut Ui, app: &mut Studio) -> bool {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let save = ui
-                    .add_enabled(valid && !stale, Button::new("Save"))
+                    .add_enabled(valid && valid_key && !stale, Button::new("Save"))
                     .clicked();
                 (save, ui.button("Cancel").clicked())
             })
@@ -124,6 +163,7 @@ pub(super) fn dialog(ui: &mut Ui, app: &mut Studio) -> bool {
     if save || cancel || modal.should_close() {
         ctx.data_mut(|d| {
             d.remove::<Draft>(id());
+            d.remove::<text_edit::TextEditState>(id().with("key"));
             // Undo in another track must never bring back this draft.
             for i in 0..draft.values.len() {
                 d.remove::<text_edit::TextEditState>(id().with(i));
@@ -135,7 +175,13 @@ pub(super) fn dialog(ui: &mut Ui, app: &mut Studio) -> bool {
             row.tags.set_edits([title, artist, album]);
             row.tags.comment = comment;
             row.tags.rating = draft.rating;
-            if row.tags != draft.original.tags {
+            let key = draft.key.trim();
+            let changed = key != draft.original.key.as_deref().unwrap_or_default();
+            if changed {
+                row.manual_key = !key.is_empty();
+                row.key = row.manual_key.then(|| key.to_owned());
+            }
+            if changed || row.tags != draft.original.tags {
                 app.mark_dirty();
             }
         }
