@@ -2,7 +2,9 @@ use crate::media::Track;
 use eframe::egui::{Color32, Mesh, Painter, Rect, Shape, Stroke, pos2};
 
 mod cache;
+mod scroll;
 pub use cache::Detail;
+pub use scroll::Scroll;
 
 const BASS: Color32 = Color32::from_rgb(243, 68, 69);
 const MID: Color32 = Color32::from_rgb(255, 176, 68);
@@ -97,23 +99,4 @@ pub fn overview(
     if let Some(position) = position {
         playhead(&p, rect, x(position));
     }
-}
-
-pub fn detail(p: &Painter, rect: Rect, track: &Track, position: f64, rate: f64, seconds: f64) {
-    let Some(p) = background(p, rect) else { return };
-    let span = seconds * rate * track.rate as f64;
-    if !track.samples.is_empty() && span.is_finite() && span > 0. && position.is_finite() {
-        // At extreme zoom a frame spans several pixels. Keep adjacent columns contiguous.
-        let max_columns = (span.floor() as usize).clamp(1, 2048);
-        let count = ((rect.width() * p.pixels_per_point()).ceil() as usize).clamp(1, max_columns);
-        let step = span / count as f64;
-        let frame = |i: usize| {
-            let time = position + (i as f64 - count as f64 * 0.5) * step;
-            (time.ceil() as usize).min(track.samples.len())
-        };
-        columns(&p, rect, count, |i| {
-            track.detail.column(&track.samples, frame(i), frame(i + 1))
-        });
-    }
-    playhead(&p, rect, rect.center().x);
 }

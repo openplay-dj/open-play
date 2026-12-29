@@ -2,12 +2,12 @@ use super::{Channel, controls::*};
 use crate::{engine::Deck, studio::Studio, wave};
 use eframe::egui::*;
 
-pub fn lane(ui: &Ui, area: Rect, d: usize, state: &Channel, zoom: f64) {
+pub fn lane(ui: &Ui, area: Rect, d: usize, state: &Channel, zoom: f64, scroll: &mut wave::Scroll) {
     let p = ui.painter();
     let draw = area.shrink2(vec2(42., 1.));
     p.rect_filled(area, 0., Color32::BLACK);
     if let Some(track) = &state.track {
-        wave::detail(
+        scroll.draw(
             p,
             draw,
             track,

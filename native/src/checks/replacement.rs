@@ -78,12 +78,21 @@ fn muted_four_deck_replacement() {
     assert_eq!(app.pending[3], Some(0));
     let began = Instant::now();
     let mut times = Vec::new();
+    let mut worst = Duration::ZERO;
+    let mut stages = Default::default();
     let mut previous = start;
     while app.busy() {
+        super::cost::take();
         let now = Instant::now();
         let output = frame(&mut app, &ctx, vec![]);
+        let ui = now.elapsed();
         let mesh = ctx.tessellate(output.shapes, output.pixels_per_point);
-        times.push(now.elapsed());
+        let total = now.elapsed();
+        times.push(total);
+        if total > worst {
+            worst = total;
+            stages = (super::cost::take(), ui, total - ui);
+        }
         assert!(!mesh.is_empty());
         assert!(
             began.elapsed() < Duration::from_secs(90),
@@ -116,6 +125,9 @@ fn muted_four_deck_replacement() {
     assert!(
         app.audio
             .edit(|e| e.decks[3].track.is_some() && e.decks[3].position == 0.)
+    );
+    println!(
+        "Slowest frame wall times (lock wait can overlap load), UI total, tessellation: {stages:?}"
     );
     times.sort_unstable();
     let n = times.len();

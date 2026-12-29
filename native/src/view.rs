@@ -54,15 +54,22 @@ fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     let (x, y, w, h) = (rect.left(), rect.top(), rect.width(), rect.height());
     let lanes_h = (h * 0.235).clamp(150., 300.);
     let lane_h = lanes_h / app.count as f32;
-    for d in 0..app.count {
-        decks::lane(
-            ui,
-            r(x, y + d as f32 * lane_h, w, lane_h - 1.),
-            d,
-            &s.decks[d],
-            app.zoom,
-        );
-    }
+    let mut draw_lanes = || {
+        for d in 0..app.count {
+            decks::lane(
+                ui,
+                r(x, y + d as f32 * lane_h, w, lane_h - 1.),
+                d,
+                &s.decks[d],
+                app.zoom,
+                &mut app.lanes[d],
+            );
+        }
+    };
+    #[cfg(test)]
+    crate::checks::cost::measure(|c| &mut c.lanes, &mut draw_lanes);
+    #[cfg(not(test))]
+    draw_lanes();
     let deck_y = y + lanes_h + 3.;
     let board_h = (h * 0.44).clamp(if app.count == 4 { 282. } else { 246. }, 392.);
     let middle = if app.count == 4 { 224. } else { 134. };
@@ -155,6 +162,9 @@ impl Studio {
         })
     }
     pub fn draw(&mut self, ctx: &Context) {
+        #[cfg(test)]
+        crate::checks::cost::measure(|c| &mut c.load, || self.tick());
+        #[cfg(not(test))]
         self.tick();
         let drops = browser::dropped(ctx);
         if !drops.is_empty() {

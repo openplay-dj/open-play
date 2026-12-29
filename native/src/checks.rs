@@ -1,3 +1,4 @@
+pub(crate) mod cost;
 mod recovery;
 mod replacement;
 use super::*;

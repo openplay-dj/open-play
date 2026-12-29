@@ -72,3 +72,12 @@ With the same file variable, run `cargo test --release --locked muted_four_deck_
 | With deferred release | 50 | 3.46 ms | 11.93 ms | 50.22 ms |
 
 The handoff frame took 2.59 ms in the second run. The worst frame occurred earlier. The two short samples cannot isolate the cause. Keep stalls open. The library writer now serializes one snapshot at a time off the UI thread. A forced write collision followed by retry retained an intervening rename. The minimum-window check clicked B mute and opened the routing menu at 970 × 700.
+
+A follow-up with four different local tracks separated time spent in the waveform lanes from the rest of the UI. The view now keeps a small rolling set of source-aligned columns for each deck. Only newly visible columns need sample reads. A seek, zoom or replacement refreshes the relevant bins. The cache holds no strong reference to the original audio.
+
+| Same second set of four files | Frames | Median | 95th percentile | Worst | Handoff |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before scrolling reuse | 89 | 3.11 ms | 19.00 ms | 42.41 ms | 15.38 ms |
+| With scrolling reuse | 150 | 1.20 ms | 6.24 ms | 30.00 ms | 0.93 ms |
+
+On each run’s slowest frame, elapsed time inside the waveform lanes was 40.56 ms and 0.25 ms respectively. These short samples include OS scheduling delays. The second run still exceeded a 16.7 ms frame interval. Further attribution should cover the remaining UI work and window presentation.
