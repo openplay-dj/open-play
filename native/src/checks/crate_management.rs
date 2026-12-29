@@ -190,3 +190,39 @@ fn crate_color_tag_tracks_the_crate_through_move_and_reopen() {
     );
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn moving_active_crate_keeps_temporary_track_order() {
+    let mut app = Studio::new(4, None, false).unwrap();
+    let opening = app.library.create_crate("Opening").unwrap();
+    app.library.create_crate("Closing").unwrap();
+    for (name, bpm) in [("fast", 130.), ("slow", 110.), ("middle", 120.)] {
+        let row = app.library.add(format!("{name}.wav").into());
+        app.library.edit_row(row).bpm = Some(bpm);
+    }
+    app.library.append_tracks(opening, vec![0, 1, 2]).unwrap();
+    app.mark_dirty();
+    let ctx = Context::default();
+    view::style(&ctx);
+    let hit = |app: &mut Studio, label: &str| click_label(app, &ctx, label);
+    let bpm_order = |app: &mut Studio| {
+        let [slow, middle, fast] =
+            ["slow", "middle", "fast"].map(|s| text_position(app, &ctx, s).y);
+        slow < middle && middle < fast
+    };
+    hit(&mut app, "Opening");
+    hit(&mut app, "BPM");
+    assert!(bpm_order(&mut app));
+    hit(&mut app, "▾");
+    hit(&mut app, "Move down");
+    assert_eq!(app.library.crates()[1].name, "Opening");
+    assert!(
+        bpm_order(&mut app),
+        "moving the crate reset its temporary sort"
+    );
+    assert_eq!(app.library.crates()[1].tracks, [0, 1, 2]);
+    assert!(app.library.track_sort.is_none());
+    hit(&mut app, "All tracks");
+    hit(&mut app, "Opening");
+    assert!(text_position(&mut app, &ctx, "fast").y < text_position(&mut app, &ctx, "slow").y);
+}

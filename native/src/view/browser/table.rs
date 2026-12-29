@@ -152,8 +152,9 @@ impl View {
         let manual = scope
             .and_then(|i| app.library.crates().get(i))
             .is_some_and(|c| c.smart.is_none());
-        let sort = if browse.list.is_some() {
+        let sort = if let Some(list) = browse.list {
             ui.data(|d| d.get_temp::<ListResults>(ui.id().with("setlist results")))
+                .filter(|prev| prev.list == list)
                 .and_then(|prev| prev.query.sort)
         } else if manual {
             stored
@@ -197,6 +198,20 @@ impl View {
 
 pub(super) fn visible(ui: &Ui, app: &Studio, browse: &crates::Browse) -> Rows {
     View::current(ui, app, browse).rows(ui, app, browse)
+}
+
+// A move changes the crate's index but keeps the active view. Keep the old
+// generation so the next query still rebuilds membership after the edit.
+pub(super) fn move_crate_sort(ui: &Ui, from: usize, to: usize) {
+    let id = ui.id().with("library results");
+    ui.data_mut(|data| {
+        if let Some(mut last) = data.get_temp::<Results>(id)
+            && last.query.scope == Some(from)
+        {
+            last.query.scope = Some(to);
+            data.insert_temp(id, last);
+        }
+    });
 }
 
 mod header;

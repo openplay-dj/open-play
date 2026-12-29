@@ -1,4 +1,5 @@
 use crate::engine::Engine;
+pub(crate) mod display;
 mod output;
 use output::Output;
 use std::{
@@ -26,6 +27,7 @@ struct Status {
 }
 
 pub struct Audio {
+    previous: std::cell::Cell<Option<display::Snapshot>>,
     engine: Arc<Mutex<Engine>>,
     status: Arc<Status>,
     worker: Option<JoinHandle<()>>,
@@ -53,6 +55,7 @@ impl Audio {
             .spawn(move || mix(&mixer, &signals, output))
             .map_err(|e| format!("Cannot start mixer: {e}"))?;
         Ok(Self {
+            previous: Default::default(),
             engine,
             status,
             worker: Some(worker),
@@ -64,6 +67,7 @@ impl Audio {
 
     #[cfg_attr(any(test, feature = "window-trace"), track_caller)]
     pub fn edit<T>(&self, f: impl FnOnce(&mut Engine) -> T) -> T {
+        self.previous.take();
         #[cfg(any(test, feature = "window-trace"))]
         let mut engine = crate::checks::cost::lock(&self.engine);
         #[cfg(not(any(test, feature = "window-trace")))]
@@ -76,6 +80,12 @@ impl Audio {
             pause_all(&mut engine);
         }
         result
+    }
+
+    // A diagnostic read must not invalidate the next passive paint.
+    #[cfg(test)]
+    pub(crate) fn inspect<T>(&self, read: impl FnOnce(&Engine) -> T) -> T {
+        read(&self.engine.lock().unwrap())
     }
 
     pub fn record_status(&self) -> crate::recording::Status<'_> {
@@ -257,3 +267,6 @@ fn interrupted_recording_drains_queued_audio_after_output_failure() {
 
 #[cfg(test)]
 mod meter_test;
+
+#[cfg(test)]
+mod contention;

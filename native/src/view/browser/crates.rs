@@ -184,6 +184,9 @@ impl Browse {
                     Ok(()) => {
                         self.reveal = None;
                         if let CrateEdit::MoveTo(i) = edit {
+                            if self.open {
+                                table::move_crate_sort(ui, self.target, i);
+                            }
                             self.target = i;
                         } else {
                             self.target = self

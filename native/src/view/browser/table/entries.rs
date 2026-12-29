@@ -4,7 +4,7 @@ use setlist::List;
 #[derive(Clone)]
 pub(in crate::view::browser) struct ListResults {
     pub(super) query: Query,
-    list: List,
+    pub(super) list: List,
     len: usize,
     rows: Rows,
 }

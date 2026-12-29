@@ -90,3 +90,84 @@ fn local_autoplay_master_handoff() {
         "D → A with Autoplay D, {bpm:.6} BPM, largest phase error {max_error:.9} beats, {frames} frames, slowest draw and tessellation {worst:?} {stages:?}"
     );
 }
+
+#[test]
+#[ignore = "requires five local OPEN_PLAY_TEST_TRACKS with the first four sync-compatible"]
+fn local_handoff_during_cold_replacement() {
+    let (mut app, ctx) = local_decks();
+    let next = std::env::split_paths(&std::env::var_os("OPEN_PLAY_TEST_TRACKS").unwrap())
+        .nth(4)
+        .unwrap();
+    frame(&mut app, &ctx, vec![]);
+    start_linked(&mut app, &ctx);
+    let status = |app: &Studio| {
+        app.audio.inspect(|e| {
+            let bpm = e
+                .decks
+                .each_ref()
+                .map(|d| d.grid.as_ref().map(|g| g.local_bpm(d.position) * d.rate));
+            (e.master_deck, bpm, e.decks.each_ref().map(|d| d.position))
+        })
+    };
+    let initial = status(&app);
+    click(&mut app, &ctx, 1266., 455.); // D takes Master
+    assert_eq!(status(&app).0, Some(3));
+    click(&mut app, &ctx, 1193., 562.); // D tempo +
+    let (_, linked, start) = status(&app);
+    let tempo = linked[3].unwrap();
+    assert!(tempo > initial.1[0].unwrap());
+    assert!(linked.iter().all(|v| (v.unwrap() - tempo).abs() < 1e-6));
+    click(&mut app, &ctx, 897., 579.); // Pause D
+    assert_eq!(status(&app).0, Some(0));
+    app.import(vec![next.clone()], false);
+    app.load_from_library(app.library.index(&next).unwrap(), 3);
+    assert!(app.pending[3].is_some());
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let mut frames = 0;
+    let mut worst = Duration::ZERO;
+    let mut worst_cpu = None;
+    let mut stages = cost::Cost::default();
+    let mut max_wait = Duration::ZERO;
+    let mut deferred = 0;
+    while app.busy() {
+        cost::take();
+        let cpu = cost::cpu_time();
+        let now = Instant::now();
+        let output = frame(&mut app, &ctx, vec![]);
+        let mesh = ctx.tessellate(output.shapes, output.pixels_per_point);
+        let elapsed = now.elapsed();
+        let sample = cost::take();
+        if elapsed > worst {
+            worst = elapsed;
+            worst_cpu = cpu
+                .zip(cost::cpu_time())
+                .map(|(start, end)| end.saturating_sub(start));
+            stages = sample;
+        }
+        deferred += sample.deferred;
+        max_wait = max_wait.max(sample.lock_wait);
+        assert!(!mesh.is_empty());
+        let (master, rates, _) = status(&app);
+        assert_eq!(master, Some(0));
+        assert!(rates[..3].iter().all(|v| (v.unwrap() - tempo).abs() < 1e-6));
+        assert!(Instant::now() < deadline);
+        frames += 1;
+        std::thread::sleep(Duration::from_millis(8));
+    }
+    assert_eq!(app.loaded[3], Some(next));
+    assert!(app.library.rows.iter().all(|r| !r.overview.is_empty()));
+    app.audio.edit(|e| {
+        assert!(!e.decks[3].playing && !e.decks[3].synced);
+        for (i, d) in e.decks[..3].iter().enumerate() {
+            assert!(d.playing && d.position > start[i]);
+        }
+    });
+    println!(
+        "Master A → D → A, {:.3} → {tempo:.3} BPM, {frames} frames during cold replacement",
+        initial.1[0].unwrap()
+    );
+    println!(
+        "Peak draw + tessellation {worst:?}, CPU {worst_cpu:?}, {stages:?}, maximum lock wait per frame {max_wait:?}, deferred {deferred}"
+    );
+    app.stop_all();
+}

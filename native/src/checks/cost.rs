@@ -10,6 +10,7 @@ use std::{
 pub(crate) struct Cost {
     pub lock_wait: Duration,
     pub locks: usize,
+    pub deferred: usize,
     pub longest: Option<(Duration, &'static Location<'static>)>,
     pub load: Duration,
     pub lanes: Duration,
@@ -32,7 +33,12 @@ pub(crate) fn measure<T>(bucket: fn(&mut Cost) -> &mut Duration, f: impl FnOnce(
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     let now = Instant::now();
     let guard = mutex.lock().unwrap();
-    let wait = now.elapsed();
+    record_lock(now.elapsed());
+    guard
+}
+
+#[track_caller]
+pub(crate) fn record_lock(wait: Duration) {
     let mut cost = COST.get();
     cost.locks += 1;
     cost.lock_wait += wait;
@@ -40,7 +46,12 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         cost.longest = Some((wait, Location::caller()));
     }
     COST.set(cost);
-    guard
+}
+
+pub(crate) fn defer() {
+    let mut cost = COST.get();
+    cost.deferred += 1;
+    COST.set(cost);
 }
 
 pub(crate) fn take() -> Cost {

@@ -21,64 +21,12 @@ pub(crate) mod tempo;
 pub(crate) mod timing;
 mod transport;
 
-use crate::{media::Track, studio::Studio};
+use crate::studio::Studio;
 use controls::*;
 use eframe::egui::*;
 use std::{sync::Arc, time::Duration};
 
-struct Snapshot {
-    decks: [Channel; 4],
-    end_seen: bool,
-    crossfade: f32,
-    cue_mix: f32,
-    cue_level: f32,
-    cue_master: bool,
-    cue_split: bool,
-    master: f32,
-    meter: [f32; 3],
-    mixer: crate::engine::MixerSettings,
-}
-
-struct Channel {
-    grid: Option<Arc<crate::grid::Grid>>,
-    synced: bool,
-    bar_compatible: bool,
-    sync_loss: Option<&'static str>,
-    loop_beats: f64,
-    manual: bool,
-    reverse: bool,
-    slip: bool,
-    slip_reverse: bool,
-    slip_loop: bool,
-    censoring: bool,
-    rolling: bool,
-    repeat: bool,
-    pitch_audition: bool,
-    headphone: bool,
-    key_lock: bool,
-    key_shift: i8,
-    key_sync: bool,
-    quantize: bool,
-    loop_in: Option<f64>,
-    region: Option<(f64, f64)>,
-    leader: bool,
-    track: Option<Arc<Track>>,
-    position: f64,
-    fraction: f64,
-    cue: f64,
-    playing: bool,
-    can_drop: bool,
-    rate: f64,
-    bend: f64,
-    eq: [f32; 3],
-    filter: f32,
-    gain: f32,
-    peak: f32,
-    muted: bool,
-    trim_db: f32,
-    route: crate::engine::Route,
-}
-
+use crate::audio::display::{Channel, Snapshot};
 pub use controls::style;
 
 macro_rules! timed {
@@ -180,8 +128,13 @@ fn latch_requested(ctx: &Context) -> bool {
 }
 
 impl Studio {
+    #[cfg(test)]
     fn snapshot(&self) -> Snapshot {
-        self.audio.edit(|e| Snapshot {
+        self.audio.edit(|e| self.read_snapshot(e))
+    }
+
+    fn read_snapshot(&self, e: &crate::engine::Engine) -> Snapshot {
+        Snapshot {
             end_seen: e.decks.iter().any(|d| d.has_natural_end()),
             decks: std::array::from_fn(|i| {
                 let d = &e.decks[i];
@@ -233,7 +186,7 @@ impl Studio {
             master: e.master,
             meter: self.audio.take_meter(e),
             mixer: e.mixer,
-        })
+        }
     }
     pub fn draw(&mut self, ctx: &Context) {
         self.draw_at(ctx, std::time::Instant::now());
@@ -257,7 +210,19 @@ impl Studio {
         if self.restore_summary().is_none() {
             pitch::shortcuts(ctx, self);
         }
-        let s = self.snapshot();
+        let idle = !self.held.contains(&true)
+            && !self.autoplay_due(false)
+            && ctx.input(|i| {
+                i.events.is_empty()
+                    && !i.pointer.any_down()
+                    && i.keys_down.is_empty()
+                    && i.raw.dropped_files.is_empty()
+                    && i.raw.hovered_files.is_empty()
+            });
+        let (s, deferred) = self.audio.display(idle, |e| self.read_snapshot(e));
+        if deferred {
+            ctx.request_repaint_after(Duration::from_millis(2));
+        }
         CentralPanel::default()
             .frame(Frame::NONE.fill(Color32::BLACK))
             .show(ctx, |ui| {

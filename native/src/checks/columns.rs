@@ -219,4 +219,36 @@ fn library_genre_year_added_sort_and_reopen() {
     fs::remove_dir_all(dir).unwrap();
 }
 
+#[test]
+fn setlist_sorts_do_not_cross_prepare_and_history() {
+    let mut app = Studio::new(4, None, false).unwrap();
+    for (name, bpm) in [("middle", 120.), ("fast", 130.), ("slow", 110.)] {
+        let i = app.library.add(format!("{name}.wav").into());
+        app.library.edit_row(i).bpm = Some(bpm);
+        assert!(app.library.add_to_prepare(i));
+    }
+    for row in [0, 2, 1] {
+        assert!(app.library.record_play(row, 0, true));
+    }
+    let ctx = Context::default();
+    view::style(&ctx);
+    let click = |app: &mut Studio, name| click_label(app, &ctx, name);
+    let order = |app: &mut Studio, titles: [&str; 3]| {
+        let y = titles.map(|title| text_position(app, &ctx, title).y);
+        assert!(y[0] < y[1] && y[1] < y[2], "expected {titles:?}, y={y:?}");
+    };
+    click(&mut app, "Prepare");
+    click(&mut app, "BPM");
+    order(&mut app, ["slow", "middle", "fast"]);
+    click(&mut app, "History");
+    order(&mut app, ["fast", "slow", "middle"]);
+    click(&mut app, "BPM");
+    click(&mut app, "BPM ↑");
+    order(&mut app, ["fast", "middle", "slow"]);
+    click(&mut app, "Prepare");
+    order(&mut app, ["middle", "fast", "slow"]);
+    assert_eq!(app.library.prepared(), [0, 1, 2]);
+    assert!(!app.audible);
+}
+
 mod pages;
