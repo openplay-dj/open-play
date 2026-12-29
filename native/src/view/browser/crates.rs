@@ -1,10 +1,15 @@
 use super::*;
 
+mod chooser;
+pub(super) mod containing;
+
 #[derive(Default, Clone)]
 pub(super) struct Browse {
     pub target: usize,
     pub open: bool,
     draft: Option<Draft>,
+    find: String,
+    pub reveal: Option<usize>,
 }
 
 #[derive(Clone)]
@@ -136,23 +141,10 @@ impl Browse {
                 CTRL,
             )
             .on_hover_text("Choose crate");
-            Popup::menu(&menu).width(236.).show(|ui| {
-                ScrollArea::vertical().max_height(210.).show(ui, |ui| {
-                    for (index, c) in crates.iter().enumerate() {
-                        if ui
-                            .selectable_label(
-                                index == self.target,
-                                format!("{} · {}", c.name, c.tracks.len()),
-                            )
-                            .clicked()
-                        {
-                            self.target = index;
-                            self.open = true;
-                            ui.close();
-                        }
-                    }
-                });
-            });
+            if let Some(index) = chooser::pick(&menu, crates, self.target, &mut self.find) {
+                self.target = index;
+                self.open = true;
+            }
         }
         let add = button(
             ui,
@@ -271,7 +263,9 @@ pub(super) fn toolbar(ui: &mut Ui, app: &mut Studio, area: Rect) -> Browse {
     } else {
         state.controls(ui, app, area);
     }
+    let reveal = state.reveal.take();
     ui.data_mut(|d| d.insert_temp(id, state.clone()));
+    state.reveal = reveal;
     state
 }
 

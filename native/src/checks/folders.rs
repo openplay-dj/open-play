@@ -242,3 +242,44 @@ fn same_track_library_double_prefers_pair_but_restore_keeps_independent_position
     drop(app);
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn reveal_containing_crate_keeps_filtered_track_in_view() {
+    let mut app = Studio::new(4, None, false).unwrap();
+    let ctx = Context::default();
+    app.search = "night".into();
+    for i in 0..50 {
+        app.library.add(format!("night-{i}.wav").into());
+    }
+    app.library.create_crate("Other").unwrap();
+    let set = app.library.create_crate("Closing").unwrap();
+    app.library
+        .append_tracks(set, (0..50).rev().collect())
+        .unwrap();
+    let from = text_position(&mut app, &ctx, "night-0");
+    for pressed in [true, false] {
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                Event::PointerMoved(from),
+                Event::PointerButton {
+                    pos: from,
+                    button: egui::PointerButton::Secondary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+    frame(&mut app, &ctx, vec![]);
+    let menu = text_position(&mut app, &ctx, "Closing");
+    click(&mut app, &ctx, menu.x, menu.y);
+    frame(&mut app, &ctx, vec![]);
+    let visible = text_position(&mut app, &ctx, "night-0");
+    assert!(visible.y > from.y && visible.y < 900.);
+    text_position(&mut app, &ctx, "Remove");
+    assert_eq!(app.search, "night");
+    assert_eq!(app.library.crates()[set].tracks[0], 49);
+    assert!(app.loaded.iter().all(Option::is_none));
+}

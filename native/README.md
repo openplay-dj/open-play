@@ -71,7 +71,7 @@ The library reads title, artist and album where available. Search by tag, filena
 - Click a deck letter, then choose **In** and **Out** at two positions. Adjust either end in 10 ms steps, or hold Shift for 1 ms. Click an empty slot (L1–L8) to save the loop. Click it again to recall the exact timestamps or Shift-click to clear it. Recall preserves paused or playing state. Manual loops and exact recall release Sync on the deck.
 - **Folder** scans subfolders in the background and creates a crate in numeric filename order. Hidden entries and nested links are skipped. Matching folder names get a suffix. Wait for the crate to appear before quitting. A scan still running at quit is discarded.
 - Dropping files onto the track list adds them to the open crate if the system supplies the drop position. With no position, loose files enter the library and folders become new crates. To target a specific deck, drag from the library.
-- Name a **+ Crate**, select **All tracks**, then add tracks to the selected crate with **Add** or by dragging their titles onto its name. Dropping an existing member keeps its place. Choose its name to open it. In a crate with two or more tracks, **Order** opens the saved order with Up and Down controls. A search or column sort changes only the displayed list. Removing members keeps library rows. Failed writes show **Retry save**.
+- Name a **+ Crate**, select **All tracks**, then add tracks to the selected crate with **Add** or by dragging their titles onto its name. Dropping an existing member keeps its place. Choose its name to open it. Use the arrow beside the crate name to **Find crates**. Enter opens a unique match without clearing the track search. Right-click a song title and choose a containing crate to scroll straight to that song. In a crate with two or more tracks, **Order** opens the saved order with Up and Down controls. A search or column sort changes only the displayed list. Removing members keeps library rows. Failed writes show **Retry save**.
 - The master meter holds the peak before the output ceiling. If **CLIP** appears, reduce levels. Hard clipping can distort even when samples stay within range.
 
 ## Storage and limits
@@ -157,6 +157,10 @@ In that muted session both follower readouts showed 0 ms against A with D paused
 
 
 ### Library activity during a mix
+
+A new analysis result updates the affected track in the current search and sort. Equal values retain the original crate order, including when descending. Crate edits, multiple changes between frames and new searches still use a fresh query. Cue, loop and grid-lock saves leave the query alone.
+
+In a focused muted run, four decks played a generated WAV while a second file finished analysis inside a 10,001-track crate. The other 10,000 rows were synthetic. The changed-row query took 0.036 ms against 5.78 ms for a full search and length sort of the same rows. The resulting track IDs matched in order. These timings cover one query on one Mac and exclude display work.
 
 With eight distinct local tracks in `OPEN_PLAY_TEST_TRACKS` and the first four compatible for Sync, run `cargo test --release --locked muted_library_under_load -- --ignored --nocapture`. This opt-in check adds 10,000 synthetic rows with compact previews to an isolated library. Four real decks play in memory while another four tracks import. It scrolls, searches, writes a hot cue and verifies the saved library before shutdown.
 

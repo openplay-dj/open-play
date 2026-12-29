@@ -9,6 +9,7 @@ mod backup;
 mod crates;
 pub(super) mod drag;
 mod table;
+const ROW_HEIGHT: f32 = 34.;
 
 fn picker() -> rfd::FileDialog {
     rfd::FileDialog::new().add_filter(
@@ -21,6 +22,7 @@ enum Action {
     Load(usize, usize),
     Relink(usize),
     Toggle(usize),
+    Open(usize, usize),
 }
 fn row(ui: &mut Ui, rect: Rect, app: &Studio, i: usize, target: usize) -> Option<Action> {
     let t = &app.library.rows[i];
@@ -70,8 +72,9 @@ fn row(ui: &mut Ui, rect: Rect, app: &Studio, i: usize, target: usize) -> Option
         label(ui, info.with_max_y(y + 1.), &name, 14., INK);
         label(ui, info.with_min_y(y + 1.), &t.tags.artist, 12., SUB);
     }
-    let title = ui.interact(info, ui.id().with(("file", i)), Sense::drag());
+    let title = ui.interact(info, ui.id().with(("file", i)), Sense::click_and_drag());
     drag::start(&title, i);
+    let picked = crates::containing::menu(&title, app, i);
     title.on_hover_ui(|ui| {
         ui.label(name.as_ref());
         for field in [&t.tags.artist, &t.tags.album] {
@@ -80,7 +83,7 @@ fn row(ui: &mut Ui, rect: Rect, app: &Studio, i: usize, target: usize) -> Option
             }
         }
         ui.weak(t.path.display().to_string());
-        ui.label("Drag the title onto a paused deck.");
+        ui.label("Drag onto a paused deck. Right-click to show containing crates.");
     });
     let bpm = t
         .timing
@@ -163,7 +166,7 @@ fn row(ui: &mut Ui, rect: Rect, app: &Studio, i: usize, target: usize) -> Option
             return Some(Action::Load(i, d));
         }
     }
-    None
+    picked.map(|target| Action::Open(target, i))
 }
 
 pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
@@ -261,18 +264,22 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
         text(ui, list.center(), Align2::CENTER_CENTER, msg, 14., SUB);
     }
     let mut action = None;
-    ScrollArea::vertical()
-        .auto_shrink([false, false])
-        .show_rows(&mut rows, 34., filtered.len(), |ui, range| {
+    crates::containing::list(&filtered, browse.reveal, list.height()).show_rows(
+        &mut rows,
+        ROW_HEIGHT,
+        filtered.len(),
+        |ui, range| {
             for i in range {
                 let (rect, _) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), 34.), Sense::hover());
+                    ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::hover());
                 if let Some(a) = row(ui, rect, app, filtered.row(i), browse.target) {
                     action = Some(a);
                 }
             }
-        });
+        },
+    );
     match action {
+        Some(Action::Open(target, i)) => crates::containing::open(ui, target, i),
         Some(Action::Load(i, d)) => app.load_from_library(i, d),
         Some(Action::Toggle(i)) => match app.library.toggle_member(browse.target, i) {
             Ok(()) => app.mark_dirty(),
