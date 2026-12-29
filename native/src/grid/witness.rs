@@ -11,15 +11,14 @@ pub(crate) fn attacks(samples: &[[f32; 2]], rate: u32) -> Vec<f64> {
         return Vec::new();
     }
     let hop = (rate as f64 / 1000.).round() as usize;
-    let spacing = (rate as usize * 80).div_ceil(1000);
+    let merge = (rate as usize * 10).div_ceil(1000);
+    let neighborhood = (rate as usize * 80).div_ceil(1000);
     let hp = (-TAU * 35. / rate as f32).exp();
     let lp = 1. - (-TAU * 250. / rate as f32).exp();
     let mut dc = [0.; 2];
     let mut bass = [0.; 2];
     let mut history = [0_f32; PRIOR + RISE];
-    let mut events = Vec::new();
-    let mut strength = 0.;
-    let mut last = 0;
+    let mut rises: Vec<(usize, f32)> = Vec::new();
 
     for (i, chunk) in samples.chunks(hop).enumerate() {
         let mut energy = 0.;
@@ -43,23 +42,37 @@ pub(crate) fn attacks(samples: &[[f32; 2]], rate: u32) -> Vec<f64> {
         if power < 1e-10 || power <= 3. * floor {
             continue;
         }
-        // Backdate the five-cell window to the first strong rise, not the
-        // peak of the kick. Ignore its later lobes and weaker nearby hits.
+        // Adjacent windows often describe the same leading edge. Keep its
+        // first timestamp even if power continues to increase.
         let threshold = floor + 0.25 * (power - floor);
         let Some(first) = rise.iter().position(|&x| x >= threshold) else {
             continue;
         };
         let start = (i + 1 + first).saturating_sub(RISE) * hop;
         let score = power - floor;
-        if !events.is_empty() && start < last + spacing {
-            if start < last || score <= strength {
-                continue;
-            }
-            events.pop();
+        if let Some((at, power)) = rises.last_mut()
+            && start < *at + merge
+        {
+            *power = power.max(score);
+        } else {
+            rises.push((start, score));
         }
-        last = start;
-        strength = score;
-        events.push(start as f64);
+    }
+    // Preserve distinct attacks within half the strongest local amplitude.
+    // The drift check chooses the closest one on the unchanged reference grid.
+    let mut left = 0;
+    let mut events = Vec::new();
+    for &(at, power) in &rises {
+        while rises[left].0 + neighborhood < at {
+            left += 1;
+        }
+        if rises[left..]
+            .iter()
+            .take_while(|(t, _)| *t <= at + neighborhood)
+            .all(|(_, p)| *p <= power * 4.)
+        {
+            events.push(at as f64);
+        }
     }
     events
 }

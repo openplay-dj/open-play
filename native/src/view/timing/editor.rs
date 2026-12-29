@@ -186,11 +186,18 @@ pub(in crate::view) fn editor(ctx: &Context, app: &mut Studio, s: &Snapshot) {
                 }
             });
             ui.small("Affects all decks loaded with this file.");
-            if locked || deck.grid.is_none() {
+            if locked {
                 app.drift.clear();
-            } else if let Some(grid) = &deck.grid {
+            } else {
                 ui.separator();
-                if let Some(draft) = app.drift.show(ui, d, app.deck_epoch[d], t, grid) {
+                if let Some(draft) = app.drift.show(
+                    ui,
+                    d,
+                    app.deck_epoch[d],
+                    t,
+                    deck.grid.as_ref(),
+                    deck.position,
+                ) {
                     change = Some(draft);
                 }
             }

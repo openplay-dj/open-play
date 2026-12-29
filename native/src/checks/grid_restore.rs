@@ -94,27 +94,7 @@ fn drift_draft_requires_review_and_explicit_save() {
     let stage = |app: &mut Studio| {
         app.editor = Some((3, 120.));
         click_label(app, &ctx, "Check drift");
-        let end = Instant::now() + Duration::from_secs(5);
-        loop {
-            let frame = frame(app, &ctx, vec![]);
-            let captions: Vec<_> = frame
-                .shapes
-                .iter()
-                .filter_map(|s| match &s.shape {
-                    egui::Shape::Text(t) => Some(t.galley.text()),
-                    _ => None,
-                })
-                .collect();
-            if captions.contains(&"Stage correction") {
-                break;
-            }
-            assert!(
-                Instant::now() < end,
-                "{:?}",
-                &captions[captions.len().saturating_sub(14)..]
-            );
-            std::thread::sleep(Duration::from_millis(6));
-        }
+        await_button(app, &ctx, "Stage correction");
         click_label(app, &ctx, "Stage correction");
         text_position(app, &ctx, "Save grid");
         assert_eq!(app.library.rows[0].timing, original);
@@ -207,7 +187,97 @@ fn existing_relative_grid_keeps_its_clock_after_relink() {
     assert!(app.library.rows[0].grid_locked);
     assert_eq!(app.library.rows[0].path, moved);
     assert_eq!(at(&mut app), original);
+    let ctx = Context::default();
+    view::style(&ctx);
+    app.editor = Some((0, 120.));
+    click_label(&mut app, &ctx, "Lock beat grid");
+    for action in ["Discard", "Save grid"] {
+        click_label(&mut app, &ctx, "Reanalyze beats");
+        await_button(&mut app, &ctx, action);
+        assert_eq!(at(&mut app), original);
+        assert!(!app.audio.edit(|e| e.decks[0].playing));
+        click_label(&mut app, &ctx, action);
+    }
+    assert!((at(&mut app) - fresh).abs() < 0.01);
+    click_label(&mut app, &ctx, "Undo last edit");
+    assert_eq!(at(&mut app), original);
     assert_eq!(fs::read(moved).unwrap(), wav);
+    drop(app);
+    fs::remove_dir_all(root).unwrap();
+}
+
+fn await_button(app: &mut Studio, ctx: &Context, label: &str) {
+    let end = Instant::now() + Duration::from_secs(5);
+    loop {
+        let frame = frame(app, ctx, vec![]);
+        let captions: Vec<_> = frame
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) => Some(t.galley.text()),
+                _ => None,
+            })
+            .collect();
+        if captions.contains(&label) {
+            break;
+        }
+        assert!(
+            Instant::now() < end,
+            "{:?}",
+            &captions[captions.len().saturating_sub(14)..]
+        );
+        std::thread::sleep(Duration::from_millis(6));
+    }
+}
+
+#[test]
+fn reanalysis_follows_current_deck_and_never_replaces_a_new_track() {
+    let root = std::env::temp_dir().join(format!("openplay-reanalysis-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let source = root.join("onbeat.wav");
+    let other = root.join("quiet.wav");
+    let mut wav = fixture_wav();
+    fs::write(&source, &wav).unwrap();
+    wav[44..].fill(0);
+    fs::write(&other, wav).unwrap();
+    let mut app = Studio::new(4, None, false).unwrap();
+    app.import(vec![source; 4], true);
+    settle(&mut app);
+    let ctx = Context::default();
+    view::style(&ctx);
+    app.change_grid(
+        0,
+        studio::timing::Timing {
+            fixed: Some(119.),
+            ..Default::default()
+        },
+    );
+    app.editor = Some((3, 119.));
+    click_label(&mut app, &ctx, "Reanalyze beats");
+    let replacement = app.library.add(other.clone());
+    app.request(replacement, 3);
+    settle(&mut app);
+    assert_eq!(app.loaded[3].as_ref(), Some(&other));
+    app.editor = Some((3, 120.));
+    await_button(&mut app, &ctx, "Reanalyze beats");
+    click_label(&mut app, &ctx, "Reanalyze beats");
+    await_button(&mut app, &ctx, "No reliable pulse found. Grid unchanged.");
+    app.editor = Some((1, 119.));
+    app.act(0, engine::Deck::toggle);
+    app.audio.edit(|e| e.sync(1).unwrap());
+    click_label(&mut app, &ctx, "Reanalyze beats");
+    await_button(&mut app, &ctx, "Save grid");
+    assert_eq!(app.library.rows[0].timing.fixed, Some(119.));
+    click_label(&mut app, &ctx, "Save grid");
+    app.audio.edit(|e| {
+        assert_eq!(e.master_deck, Some(0));
+        assert!(e.decks[0].playing && e.decks[1].synced && !e.decks[1].playing);
+        for d in &e.decks[..3] {
+            assert!((d.grid.as_ref().unwrap().bpm - 120.).abs() < 0.1);
+        }
+        assert!(e.decks[3].grid.is_none() && !e.decks[3].playing);
+    });
+    app.stop_all();
     drop(app);
     fs::remove_dir_all(root).unwrap();
 }

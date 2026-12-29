@@ -127,7 +127,7 @@ fn compare(events: &[f64], frames: usize, current: &Grid, proposed: &Grid) -> Re
         if pair[1].index == pair[0].index + 1 && a.abs() > 10. && b.abs() > 10. && a * b > 0. {
             let worst = result.drift_ms.unwrap_or(0.).max(a.abs()).max(b.abs());
             result.drift_ms = Some(worst);
-            tail_pair |= (pair[1].index + 1) as f64 * WINDOW > BASELINE;
+            tail_pair |= pair[0].index as f64 * WINDOW >= BASELINE;
         }
     }
     let old = |q| percentile(sections.iter().map(|s| s.current.abs()).collect(), q);
@@ -194,4 +194,46 @@ fn drift_needs_adjacent_sections_and_tail_evidence() {
     assert!(!inspect(&events(0, 640, 0.)[..360]).reliable);
     let sparse = events(400, 480, 240.);
     assert!(!compare(&sparse[..520], 320 * 8000, &grid, &grid.shifted(240.)).improved);
+}
+
+#[test]
+fn steady_beats_do_not_drift_when_a_louder_neighbor_appears() {
+    let grid = Grid::fixed(120., 1000., 8000).unwrap();
+    for offset in [-360, 360] {
+        let mut samples = vec![[0.; 2]; 320 * 8000];
+        for beat in 0..640 {
+            let at: usize = 1000 + beat * 4000;
+            samples[at] = [0.65, -0.65];
+            if beat >= 360 {
+                samples[at.checked_add_signed(offset).unwrap()] = [1., -1.];
+            }
+        }
+        let (review, segments) = check(&samples, &grid);
+        println!("Steady beat with neighbor {offset} frames {review:?}");
+        assert!(review.reliable && review.drift_ms.is_none() && segments.is_empty());
+        assert!(super::proposal::fit(&samples, &grid).is_none());
+    }
+}
+
+#[test]
+fn one_late_section_cannot_borrow_support_from_the_baseline() {
+    let grid = Grid::fixed(120., 0., 8000).unwrap();
+    let events: Vec<_> = (0..640)
+        .map(|b| b as f64 * 4000. + if (320..400).contains(&b) { 240. } else { 0. })
+        .collect();
+    let corrected = grid
+        .warped([
+            (310. * 4000., 120. * 10. / 10.06),
+            (320. * 4000. + 240., 120.),
+            (400. * 4000. + 240., 120. * 10. / 9.94),
+            (410. * 4000., 120.),
+        ])
+        .unwrap();
+    let report = compare(&events, 320 * 8000, &grid, &corrected);
+    assert!(
+        report.reliable
+            && report.drift_ms == Some(30.)
+            && report.proposed_p95 < report.before_p95 - 5.
+    );
+    assert!(!report.improved);
 }

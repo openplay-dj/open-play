@@ -102,6 +102,25 @@ impl Grid {
         Some(grid)
     }
 
+    /// Export a fresh analysis as an editable draft. A multiple of four
+    /// keeps the original bar accents even when beat zero precedes the audio.
+    pub fn draft_sections(&self) -> Vec<(f64, f64)> {
+        let start = 4. * (self.beat_at(0.) / 4.).ceil();
+        let rate = self.rate as f64;
+        let first = (
+            self.frame_at(start).max(0.) / rate,
+            60. * rate / self.anchors[0].period,
+        );
+        std::iter::once(first)
+            .chain(
+                self.anchors
+                    .windows(2)
+                    .filter(|pair| pair[0].period != pair[1].period)
+                    .map(|pair| (pair[1].frame / rate, 60. * rate / pair[1].period)),
+            )
+            .collect()
+    }
+
     pub fn marker_frames(&self) -> impl Iterator<Item = f64> + '_ {
         self.anchors[self.anchors.len() - self.manual..]
             .iter()
@@ -131,7 +150,6 @@ impl Grid {
     }
 }
 
-#[cfg(test)]
 pub fn analyze(samples: &[[f32; 2]], rate: u32) -> Option<Grid> {
     analyze_with(samples, rate, Phase::BassAttack)
 }

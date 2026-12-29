@@ -56,9 +56,16 @@ pub(super) fn fit(samples: &[[f32; 2]], current: &Grid) -> Option<(f64, Vec<(f64
             let radius = rate * 0.08_f64.min(9. / current.local_bpm(frame));
             let left = ((frame - radius) / hop as f64).ceil().max(1.) as usize;
             let right = (((frame + radius) / hop as f64) as usize).min(flux.len() - 2);
-            let best = (left..=right)
-                .filter(|&i| flux[i] > threshold && flux[i] >= flux[i - 1] && flux[i] > flux[i + 1])
-                .max_by(|&a, &b| flux[a].total_cmp(&flux[b]));
+            // The strongest transient can be a later lobe of the same kick.
+            // Match the nearest substantial peak to the unmodified beat.
+            let peaks = (left..=right).filter(|&i| {
+                flux[i] > threshold && flux[i] >= flux[i - 1] && flux[i] > flux[i + 1]
+            });
+            let maximum = peaks.clone().map(|i| flux[i]).fold(0., f64::max);
+            let distance = |i: usize| ((i * hop) as f64 - frame).abs();
+            let best = peaks
+                .filter(|&i| flux[i] >= maximum * 0.5)
+                .min_by(|&a, &b| distance(a).total_cmp(&distance(b)));
             if let Some(i) = best {
                 offsets.push(((i * hop) as f64 - frame) / rate);
             }

@@ -49,7 +49,15 @@ fn follows_late_tempo_change_in_opposite_polarity_stereo() {
         let frame = g.frame_at(i as f64);
         assert!((frame - clicks[i]).abs() < 50., "beat {i} at {frame}");
     }
+    let sections = g.draft_sections();
+    let copy = Grid::fixed(sections[0].1, sections[0].0 * 8000., 8000)
+        .unwrap()
+        .warped(sections.iter().skip(1).map(|(s, bpm)| (s * 8000., *bpm)))
+        .unwrap();
+    assert!(sections.len() > 1);
     for beat in [-24., 0., 1.347, 378.8, 413.8, 580.5] {
+        let shift = copy.beat_at(g.frame_at(beat)) - beat;
+        assert!((shift - 4. * (shift / 4.).round()).abs() < 1e-8);
         assert!((g.beat_at(g.frame_at(beat)) - beat).abs() < 1e-9);
     }
 }
