@@ -1,5 +1,8 @@
 use super::*;
+use crate::view::browser::picker::{self, Kind};
 mod duplicates;
+#[cfg(test)]
+mod tests;
 
 pub(super) fn open(ui: &Ui, opener: Id) {
     ui.data_mut(|d| d.insert_temp::<Option<usize>>(opener.with("files"), None));
@@ -44,15 +47,27 @@ pub(super) fn panel(ui: &Ui, app: &mut Studio, opener: &Response) -> bool {
     true
 }
 
+fn export(app: &mut Studio, ctx: &Context, target: usize) -> bool {
+    let rows = match app.playlist_rows(target) {
+        Ok(rows) => rows,
+        Err(error) => {
+            app.message = error;
+            return true;
+        }
+    };
+    picker::request(app, ctx, Kind::ExportPlaylist, move |app, _, file| {
+        if let Err(error) = app.export_playlist_rows(rows, file) {
+            app.message = error;
+        }
+    })
+}
+
 fn playlists(ui: &mut Ui, app: &mut Studio, target: &mut usize) -> bool {
     ui.horizontal(|ui| {
-        if ui.button("Import playlist…").clicked()
-            && let Some(file) = rfd::FileDialog::new()
-                .add_filter("Local playlists", &["m3u", "m3u8"])
-                .pick_file()
-        {
-            app.import_drop(vec![file], crate::studio::Destination::NewCrates);
-            return true;
+        if ui.button("Import playlist…").clicked() {
+            return picker::request(app, ui.ctx(), Kind::ImportPlaylist, |app, _, file| {
+                app.import_playlist(file);
+            });
         }
         let crates = app.library.crates();
         if crates.is_empty() {
@@ -68,21 +83,20 @@ fn playlists(ui: &mut Ui, app: &mut Studio, target: &mut usize) -> bool {
                     ui.selectable_value(target, i, &c.name);
                 }
             });
-        if ui.button("Export M3U8…").clicked()
-            && let Some(file) = rfd::FileDialog::new()
-                .set_title("Save a new playlist")
-                .add_filter("Local playlist", &["m3u8"])
-                .set_file_name("Open Play.m3u8")
-                .save_file()
-        {
-            if let Err(e) = app.export_playlist(*target, file) {
-                app.message = e;
-            }
-            return true;
-        }
-        false
+        ui.button("Export M3U8…").clicked() && export(app, ui.ctx(), *target)
     })
     .inner
+}
+
+fn locate(app: &mut Studio, ctx: &Context) {
+    let revision = app.library.path_revision;
+    picker::request(app, ctx, Kind::LocateFolder, move |app, _, path| {
+        if app.library.path_revision != revision {
+            app.relocation.status = "Library paths changed. Choose the search folder again.".into();
+        } else if let Err(error) = app.find_moved(path) {
+            app.relocation.status = error;
+        }
+    });
 }
 
 fn relocation(ui: &mut Ui, app: &mut Studio) {
@@ -101,21 +115,21 @@ fn relocation(ui: &mut Ui, app: &mut Studio) {
         ui.weak("You can close this panel while it runs. Cancel keeps links already applied.");
         return;
     }
-    ui.add_enabled_ui(!app.library.rows.is_empty(), |ui| {
-        ui.horizontal(|ui| {
-            if ui.button("Rescan library").clicked()
-                && let Err(e) = app.rescan_library()
-            {
-                app.relocation.status = e;
-            }
-            if ui.button("Search folder…").clicked()
-                && let Some(path) = rfd::FileDialog::new().pick_folder()
-                && let Err(e) = app.find_moved(path)
-            {
-                app.relocation.status = e;
-            }
-        });
-    });
+    ui.add_enabled_ui(
+        !app.picker.pending() && !app.library.rows.is_empty(),
+        |ui| {
+            ui.horizontal(|ui| {
+                if ui.button("Rescan library").clicked()
+                    && let Err(e) = app.rescan_library()
+                {
+                    app.relocation.status = e;
+                }
+                if ui.button("Search folder…").clicked() {
+                    locate(app, ui.ctx());
+                }
+            });
+        },
+    );
     if !app.relocation.issues.is_empty() {
         let issues = &app.relocation.issues;
         ScrollArea::vertical()

@@ -1,27 +1,10 @@
-use super::{Studio, Ui, table};
+use super::{Studio, Ui, picker, table};
 use crate::library::{Library, Play, Row};
-use eframe::egui::{Button, Id};
+use eframe::egui::{Button, Context};
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 use std::sync::Arc;
-
-#[derive(Clone)]
-enum Export {
-    Writing,
-    Finished(String),
-}
-
-fn export_id() -> Id {
-    Id::new("history csv export")
-}
-
-pub(super) fn poll(ui: &Ui, app: &mut Studio) {
-    if let Some(Export::Finished(message)) = ui.data(|d| d.get_temp(export_id())) {
-        ui.data_mut(|d| d.remove::<Export>(export_id()));
-        app.message = message;
-    }
-}
 
 pub(super) fn selected(library: &Library, session: Option<usize>) -> &[Play] {
     match session {
@@ -35,17 +18,23 @@ pub(super) fn selected(library: &Library, session: Option<usize>) -> &[Play] {
 
 pub(super) fn button(ui: &mut Ui, app: &mut Studio, session: Option<usize>) {
     let entries = selected(&app.library, session);
-    let busy = ui.data(|d| d.get_temp::<Export>(export_id()).is_some());
+    let busy = app.exporting_history();
+    let choosing = app.picker.pending();
     let label = if busy {
         "Exporting History…"
     } else {
         "Export History CSV…"
     };
     if !ui
-        .add_enabled(!entries.is_empty() && !busy, Button::new(label))
+        .add_enabled(
+            !entries.is_empty() && !busy && !choosing,
+            Button::new(label),
+        )
         .on_hover_text("Save this session in play order, without file paths or audio.")
         .on_disabled_hover_text(if busy {
             "Saving the previous export."
+        } else if choosing {
+            "Finish choosing files first."
         } else {
             "History is empty."
         })
@@ -53,44 +42,37 @@ pub(super) fn button(ui: &mut Ui, app: &mut Studio, session: Option<usize>) {
     {
         return;
     }
-    ui.close();
-    let Some(path) = rfd::FileDialog::new()
-        .set_title("Save History to a new CSV file")
-        .add_filter("CSV", &["csv"])
-        .set_file_name("open-play-history.csv")
-        .save_file()
-    else {
-        return;
-    };
-    let snapshot = match snapshot(&app.library, entries, &path) {
+    if request_export(app, ui.ctx(), session) {
+        ui.close();
+    }
+}
+
+fn request_export(app: &mut Studio, ctx: &Context, session: Option<usize>) -> bool {
+    let entries = selected(&app.library, session);
+    let snapshot = match snapshot(&app.library, entries) {
         Ok(rows) => rows,
         Err(message) => {
             app.message = message;
-            return;
+            return false;
         }
     };
-    let ctx = ui.ctx().clone();
-    ui.data_mut(|d| d.insert_temp(export_id(), Export::Writing));
-    app.message = "Saving History…".into();
-    let worker = std::thread::Builder::new()
-        .name("history-export".into())
-        .spawn(move || {
-            let message = match export(&snapshot, &path) {
-                Ok(()) => format!("Saved History to {}", path.display()),
-                Err(message) => message,
-            };
-            ctx.data_mut(|d| d.insert_temp(export_id(), Export::Finished(message)));
-            ctx.request_repaint();
-        });
-    if let Err(error) = worker {
-        ui.data_mut(|d| d.remove::<Export>(export_id()));
-        app.message = format!("Could not start History export: {error}");
-    }
+    picker::request(app, ctx, picker::Kind::History, move |app, _, path| {
+        if let Err(message) = destination(&app.library, &path) {
+            app.message = message;
+            return;
+        }
+        if let Err(message) = app.write_history(move || {
+            export(&snapshot, &path)?;
+            Ok(format!("Saved History to {}", path.display()))
+        }) {
+            app.message = message;
+        }
+    })
 }
 
 type Entry = (Play, Arc<Row>);
 
-fn snapshot(library: &Library, entries: &[Play], path: &Path) -> Result<Vec<Entry>, String> {
+fn destination(library: &Library, path: &Path) -> Result<(), String> {
     if !path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("csv"))
@@ -98,6 +80,10 @@ fn snapshot(library: &Library, entries: &[Play], path: &Path) -> Result<Vec<Entr
     {
         return Err("Choose a new .csv file outside your music sources.".into());
     }
+    Ok(())
+}
+
+fn snapshot(library: &Library, entries: &[Play]) -> Result<Vec<Entry>, String> {
     entries
         .iter()
         .map(|play| {
@@ -186,9 +172,9 @@ fn history_csv_preserves_order_and_guards_files_and_cells() -> Result<(), String
     assert!(library.archive_history());
     assert!(library.record_play(first, 1, false));
     assert_eq!(selected(&library, None).len(), 1);
-    let entries = snapshot(&library, selected(&library, Some(0)), &path)?;
+    let entries = snapshot(&library, selected(&library, Some(0)))?;
     assert!(selected(&library, Some(99)).is_empty());
-    assert!(snapshot(&library, library.history(), &root.join("other.wav")).is_err());
+    assert!(destination(&library, &root.join("other.wav")).is_err());
     export(&entries, &path)?;
     let saved = fs::read_to_string(&path).unwrap();
     assert_eq!(
@@ -209,6 +195,57 @@ fn history_csv_preserves_order_and_guards_files_and_cells() -> Result<(), String
         assert!(export(&entries, &link).is_err());
         assert!(!target.exists());
     }
+    fs::remove_dir_all(root).unwrap();
+    Ok(())
+}
+
+#[test]
+fn history_csv_keeps_original_session_while_choosing_file() -> Result<(), String> {
+    use std::fs;
+
+    let root =
+        std::env::temp_dir().join(format!("openplay-delayed-history-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let path = root.join("original.csv");
+    let mut app = Studio::new(4, None, false)?;
+    let ctx = Context::default();
+    let row = app.library.add(root.join("source.wav"));
+    app.library.edit_row(row).tags.title = "Original".into();
+    assert!(app.library.record_play(row, 3, true));
+
+    let send = app.picker.defer();
+    assert!(request_export(&mut app, &ctx, None));
+    let source = root.join("new-source.csv");
+    app.library.add(source.clone());
+    send.send(Some(source.clone())).unwrap();
+    picker::poll(&mut app, &ctx);
+    assert!(app.message.contains("outside your music sources"));
+    assert!(!source.exists());
+
+    let send = app.picker.defer();
+    assert!(request_export(&mut app, &ctx, None));
+    picker::poll(&mut app, &ctx);
+    assert!(app.picker.pending());
+    assert!(app.library.archive_history());
+    app.library.edit_row(row).tags.title = "Changed".into();
+    assert!(app.library.record_play(row, 0, false));
+    send.send(Some(path.clone())).unwrap();
+    picker::poll(&mut app, &ctx);
+    crate::checks::recovery::settle(&mut app);
+    assert!(app.message.starts_with("Saved History"), "{}", app.message);
+    let saved = fs::read_to_string(path).unwrap();
+    assert_eq!(saved.lines().count(), 2);
+    assert!(saved.contains("\"Original\",4,"));
+    assert!(saved.ends_with(",true\r\n"));
+
+    let quit = root.join("quit.csv");
+    let send = app.picker.defer();
+    assert!(request_export(&mut app, &ctx, None));
+    send.send(Some(quit.clone())).unwrap();
+    picker::poll(&mut app, &ctx);
+    assert!(app.exporting_history());
+    drop(app);
+    assert!(fs::read_to_string(quit).unwrap().contains("\"Changed\",1,"));
     fs::remove_dir_all(root).unwrap();
     Ok(())
 }

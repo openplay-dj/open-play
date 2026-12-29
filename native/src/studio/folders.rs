@@ -60,12 +60,16 @@ pub(super) struct Folders {
     drops: Drops,
     requests: VecDeque<Request>,
     worker: Option<Receiver<Result<Batch, String>>>,
-    export: Option<Receiver<String>>,
+    export: Option<export::Export>,
+    history: Option<export::Export>,
 }
 
 impl Folders {
     pub fn busy(&self) -> bool {
-        self.worker.is_some() || !self.requests.is_empty() || self.export.is_some()
+        self.worker.is_some()
+            || !self.requests.is_empty()
+            || self.export.is_some()
+            || self.history.is_some()
     }
 }
 
@@ -207,7 +211,7 @@ impl Studio {
     }
 
     pub(super) fn poll_folders(&mut self) {
-        self.poll_playlist();
+        self.poll_exports();
         if let Some(worker) = &self.folders.worker {
             if self.registering() {
                 return;

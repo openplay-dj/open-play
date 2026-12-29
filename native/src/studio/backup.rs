@@ -1,6 +1,9 @@
 use super::{Library, PathBuf, Studio};
 use crate::recording::Status;
 
+mod io;
+pub(super) use io::Job;
+
 impl Studio {
     pub fn is_temporary(&self) -> bool {
         self.temporary
@@ -14,6 +17,7 @@ impl Studio {
         copy
     }
 
+    #[cfg(test)]
     pub fn export_backup(&mut self, path: PathBuf) -> Result<(), String> {
         // Export stays available after a failed automatic save.
         self.snapshot_for_backup().export_backup(&path)?;
@@ -22,6 +26,9 @@ impl Studio {
     }
 
     pub fn restore_blocker(&self) -> Option<&'static str> {
+        if self.backup_io.is_some() {
+            return Some("Wait for the current backup operation to finish.");
+        }
         if self.picker.pending() {
             return Some("Finish choosing files before restoring a library.");
         }
@@ -56,6 +63,7 @@ impl Studio {
         None
     }
 
+    #[cfg(test)]
     pub fn stage_restore(&mut self, path: PathBuf) -> Result<(), String> {
         self.cancel_restore_backup();
         if let Some(reason) = self.restore_blocker() {
@@ -70,6 +78,9 @@ impl Studio {
             .map(|b| (b.rows.len(), b.crates().len()))
     }
     pub fn cancel_restore_backup(&mut self) {
+        if let Some(job) = &mut self.backup_io {
+            job.cancel_read();
+        }
         self.staged_backup = None;
     }
 

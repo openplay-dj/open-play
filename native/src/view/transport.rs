@@ -28,6 +28,7 @@ pub(super) fn pointer_cue(ctx: &Context, app: &mut Studio) {
 pub(super) fn blocked(ctx: &Context, app: &Studio) -> bool {
     app.pads.is_some()
         || app.editor.is_some()
+        || app.picker.pending()
         || app.restore_summary().is_some()
         || (ctx.wants_keyboard_input() && !decks::shortcut_focus(ctx, app))
         || Popup::is_any_open(ctx)

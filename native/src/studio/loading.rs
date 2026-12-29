@@ -130,7 +130,8 @@ impl Studio {
     }
 
     pub fn busy(&self) -> bool {
-        self.folders.busy()
+        self.backup_io.is_some()
+            || self.folders.busy()
             || self.relocation.running()
             || self.autoplay_waiting()
             || self.job.is_some()
@@ -153,6 +154,7 @@ impl Studio {
             }
         }
         self.refill_previews();
+        self.poll_backup();
         self.poll_save();
         if let Some(job) = self.job.take() {
             let mut result = match job.result.try_recv() {

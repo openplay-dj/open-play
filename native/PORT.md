@@ -79,7 +79,9 @@ Each row is a port boundary. The linked modules are starting points. Unlisted ac
 
 [Hover paints](src/audio/contention.rs) can reuse the last display state while the mixer is busy. Peaks and automatic advances wait for a fresh read. [Scrolling waveforms](src/wave/scroll.rs) retain one projection per visible lane, invalidated by track, bin, mode or screen geometry changes.
 
-[Import, Folder and row Relink](src/view/browser/picker.rs) poll one asynchronous request in the drawing loop. Confirm the native sheet stays responsive during playback on a Mac. Backup, export and relocation dialogs are separate paths.
+[File selection](src/view/browser/picker.rs) polls one request at a time for imports, relinking, folder searches, playlists, History and backups. [Playlist](src/view/browser/backup/files/tests.rs) and [History](src/view/browser/history_export.rs) exports retain the original selection across a delayed Save. [Export workers](src/studio/export.rs) finish accepted writes on normal quit. Check native macOS sheets separately.
+
+[Backup workers](src/studio/backup/io.rs) read or export metadata outside the drawing loop. Reads are discarded on cancellation or a changed session. Only explicit confirmation on a stopped session can install the reviewed library. Installation still writes the recovery copy synchronously.
 
 ## Instant Double comparison
 

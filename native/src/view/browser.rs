@@ -139,7 +139,9 @@ pub(super) fn draw(
             ui.ctx().request_repaint();
         }
     } else {
-        let status = if app.busy() {
+        let status = if let Some(status) = app.backup_status() {
+            status.into()
+        } else if app.busy() {
             format!("Preparing · {count}")
         } else if count == 1 {
             "1 track".into()

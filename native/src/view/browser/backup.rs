@@ -3,11 +3,7 @@ mod files;
 mod midi;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-fn picker() -> rfd::FileDialog {
-    rfd::FileDialog::new().add_filter("Open Play library", &["json"])
-}
-
-fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) -> Result<(), String> {
+fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) {
     ui.set_width(245.);
     if ui.button("Files and playlists…").clicked() {
         files::open(ui, opener);
@@ -123,19 +119,28 @@ fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) -> Result<(), String> {
     ui.strong("Library backup");
     ui.label("Includes file paths and metadata. Audio stays in its original location.");
     ui.separator();
-    if ui.button("Export backup…").clicked() {
+    if ui
+        .add_enabled(
+            app.backup_status().is_none() && !app.picker.pending(),
+            Button::new("Export backup…"),
+        )
+        .clicked()
+    {
         ui.close();
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis();
-        if let Some(path) = picker()
-            .set_title("Export to a new backup file")
-            .set_file_name(format!("Open Play Library {stamp}.json"))
-            .save_file()
-        {
-            app.export_backup(path)?;
-        }
+        let kind = picker::Kind::Backup(format!("Open Play Library {stamp}.json"));
+        picker::request(app, ui.ctx(), kind, |app, _, path| {
+            if let Err(message) = app.begin_backup_export(path) {
+                app.backup_error = Some(message);
+            }
+        });
+    }
+    if app.reading_backup() && ui.button("Cancel backup read").clicked() {
+        app.cancel_restore_backup();
+        ui.close();
     }
     let blocker = app.restore_blocker();
     if ui
@@ -143,14 +148,15 @@ fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) -> Result<(), String> {
         .clicked()
     {
         ui.close();
-        if let Some(path) = picker().set_title("Review a library backup").pick_file() {
-            app.stage_restore(path)?;
-        }
+        picker::request(app, ui.ctx(), picker::Kind::Restore, |app, _, path| {
+            if let Err(message) = app.begin_backup_read(path) {
+                app.backup_error = Some(message);
+            }
+        });
     }
     if let Some(reason) = blocker {
         ui.colored_label(GOLD, reason);
     }
-    Ok(())
 }
 
 fn counts(tracks: usize, crates: usize) -> String {
@@ -216,7 +222,6 @@ pub(super) enum Dialog {
 }
 
 pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> Option<Dialog> {
-    history_export::poll(ui, app);
     let opener = button(ui, rect, "library backup", "Library ▾", INK, CTRL).on_hover_text(
         "Analysis, columns, preview preparation, playback keys, Instant Doubles, Prepare, seek protection and backups",
     );
@@ -233,7 +238,7 @@ pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> Option<Dialog> 
         return Some(Dialog::Columns);
     }
     let error_id = opener.id.with("error");
-    if let Some(error) = ui.data(|d| d.get_temp::<String>(error_id)) {
+    if let Some(error) = app.backup_error.as_deref() {
         let dialog = Modal::new(error_id).show(ui.ctx(), |ui| {
             ui.set_width(360.);
             ui.heading("Library backup");
@@ -243,23 +248,20 @@ pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> Option<Dialog> 
             ui.button("Dismiss").clicked()
         });
         if dialog.inner || dialog.should_close() {
-            ui.data_mut(|d| d.remove::<String>(error_id));
+            app.backup_error = None;
             opener.request_focus();
         }
         return Some(Dialog::Backup);
     }
     let staged = app.restore_summary();
-    let result = if let Some((tracks, crates)) = staged {
-        confirm(ui, app, tracks, crates)
+    if let Some((tracks, crates)) = staged {
+        if let Err(error) = confirm(ui, app, tracks, crates) {
+            app.backup_error = Some(error);
+            ui.ctx().request_repaint();
+            return Some(Dialog::Backup);
+        }
     } else {
-        Popup::menu(&opener)
-            .show(|ui| choose(ui, app, opener.id))
-            .map_or(Ok(()), |r| r.inner)
-    };
-    if let Err(error) = result {
-        ui.data_mut(|d| d.insert_temp(error_id, error));
-        ui.ctx().request_repaint();
-        return Some(Dialog::Backup);
+        Popup::menu(&opener).show(|ui| choose(ui, app, opener.id));
     }
     let showing = app.restore_summary().is_some();
     if staged.is_some() != showing {

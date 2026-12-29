@@ -8,10 +8,14 @@ use std::{
     time::Duration,
 };
 
+#[cfg(test)]
+mod tests;
+
+type Apply = Box<dyn FnOnce(&mut Studio, &Context, PathBuf) + Send>;
+
 enum Selection {
     Files(Vec<PathBuf>),
-    Folder(PathBuf),
-    Relink(usize, PathBuf, PathBuf),
+    One(PathBuf, Apply),
 }
 
 type Dialog = Pin<Box<dyn Future<Output = Option<Selection>> + Send>>;
@@ -19,12 +23,25 @@ type Dialog = Pin<Box<dyn Future<Output = Option<Selection>> + Send>>;
 #[derive(Default)]
 pub(crate) struct Picker {
     dialog: Option<Dialog>,
+    #[cfg(test)]
+    choice: Option<std::sync::mpsc::Receiver<Option<PathBuf>>>,
 }
 
 impl Picker {
+    #[cfg(test)]
+    pub(crate) fn defer(&mut self) -> std::sync::mpsc::Sender<Option<PathBuf>> {
+        let (send, receive) = std::sync::mpsc::channel();
+        self.choice = Some(receive);
+        send
+    }
+
     pub(crate) fn pending(&self) -> bool {
         self.dialog.is_some()
     }
+}
+
+fn available(app: &Studio) -> bool {
+    !app.picker.pending() && app.restore_summary().is_none() && !app.reading_backup()
 }
 
 fn launch(
@@ -32,7 +49,7 @@ fn launch(
     ctx: &Context,
     dialog: impl Future<Output = Option<Selection>> + Send + 'static,
 ) {
-    if app.picker.pending() || app.restore_summary().is_some() {
+    if !available(app) {
         return;
     }
     app.picker.dialog = Some(Box::pin(dialog));
@@ -56,9 +73,8 @@ pub(super) fn files(app: &mut Studio, ctx: &Context) {
 }
 
 pub(super) fn folder(app: &mut Studio, ctx: &Context) {
-    launch(app, ctx, async {
-        let path = rfd::AsyncFileDialog::new().pick_folder().await?;
-        Some(Selection::Folder(path.into()))
+    request(app, ctx, Kind::ImportFolder, |app, _, path| {
+        app.import_folder(path)
     });
 }
 
@@ -67,10 +83,101 @@ pub(super) fn relink(app: &mut Studio, ctx: &Context, index: usize) {
         return;
     };
     let original = row.path.clone();
-    launch(app, ctx, async move {
-        let path = music().pick_file().await?;
-        Some(Selection::Relink(index, original, path.into()))
+    request(app, ctx, Kind::Relink, move |app, _, path| {
+        if app.library.index(&original) == Some(index) {
+            app.relink(index, path);
+        } else {
+            app.message = "This track moved while choosing a file. Select it again.".into();
+        }
     });
+}
+
+pub(super) enum Kind {
+    ImportFolder,
+    Relink,
+    ImportPlaylist,
+    ExportPlaylist,
+    LocateFolder,
+    History,
+    Backup(String),
+    Restore,
+}
+
+impl Kind {
+    async fn choose(self) -> Option<PathBuf> {
+        let dialog = rfd::AsyncFileDialog::new();
+        let file = match self {
+            Self::ImportFolder | Self::LocateFolder => dialog.pick_folder().await,
+            Self::Relink => music().pick_file().await,
+            Self::ImportPlaylist => {
+                dialog
+                    .add_filter("Local playlists", &["m3u", "m3u8"])
+                    .pick_file()
+                    .await
+            }
+            Self::ExportPlaylist => {
+                dialog
+                    .set_title("Save a new playlist")
+                    .add_filter("Local playlist", &["m3u8"])
+                    .set_file_name("Open Play.m3u8")
+                    .save_file()
+                    .await
+            }
+            Self::History => {
+                dialog
+                    .set_title("Save History to a new CSV file")
+                    .add_filter("CSV", &["csv"])
+                    .set_file_name("open-play-history.csv")
+                    .save_file()
+                    .await
+            }
+            Self::Backup(name) => {
+                dialog
+                    .set_title("Export to a new backup file")
+                    .add_filter("Open Play library", &["json"])
+                    .set_file_name(name)
+                    .save_file()
+                    .await
+            }
+            Self::Restore => {
+                dialog
+                    .set_title("Review a library backup")
+                    .add_filter("Open Play library", &["json"])
+                    .pick_file()
+                    .await
+            }
+        };
+        file.map(PathBuf::from)
+    }
+}
+
+pub(super) fn request(
+    app: &mut Studio,
+    ctx: &Context,
+    kind: Kind,
+    apply: impl FnOnce(&mut Studio, &Context, PathBuf) + Send + 'static,
+) -> bool {
+    if !available(app) {
+        app.message = "Finish the open file selection or backup first.".into();
+        return false;
+    }
+    #[cfg(test)]
+    let choice = app.picker.choice.take();
+    launch(app, ctx, async move {
+        #[cfg(test)]
+        if let Some(rx) = choice {
+            let path = std::future::poll_fn(move |_| match rx.try_recv() {
+                Ok(path) => Poll::Ready(path),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => Poll::Ready(None),
+                Err(std::sync::mpsc::TryRecvError::Empty) => Poll::Pending,
+            })
+            .await?;
+            return Some(Selection::One(path, Box::new(apply)));
+        }
+        let path = kind.choose().await?;
+        Some(Selection::One(path, Box::new(apply)))
+    });
+    true
 }
 
 pub(super) fn poll(app: &mut Studio, ctx: &Context) {
@@ -91,91 +198,6 @@ pub(super) fn poll(app: &mut Studio, ctx: &Context) {
     match selection {
         None => {}
         Some(Selection::Files(files)) => app.import(files, false),
-        Some(Selection::Folder(folder)) => app.import_folder(folder),
-        Some(Selection::Relink(index, original, path)) => {
-            if app.library.index(&original) == Some(index) {
-                app.relink(index, path);
-            } else {
-                app.message = "This track moved while choosing a file. Select it again.".into();
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{checks::recovery, engine::Deck, view};
-    use eframe::egui::{RawInput, Rect, Shape, pos2, vec2};
-    use std::{fs, future, sync::mpsc};
-
-    #[test]
-    fn four_deck_pending_picker_keeps_painting_and_imports_once() {
-        let dir = std::env::temp_dir().join(format!("openplay-picker-{}", std::process::id()));
-        fs::create_dir(&dir).unwrap();
-        let first = dir.join("first.wav");
-        let next = dir.join("next.wav");
-        for path in [&first, &next] {
-            fs::write(path, recovery::fixture_wav()).unwrap();
-        }
-        let mut app = Studio::new(4, None, false).unwrap();
-        app.import(vec![first; 4], true);
-        recovery::settle(&mut app);
-        for d in 0..4 {
-            app.act(d, Deck::toggle);
-        }
-        let epochs = app.deck_epoch;
-        let ctx = Context::default();
-        view::style(&ctx);
-        let paint = |app: &mut Studio| {
-            let frame = ctx.run(
-                RawInput {
-                    screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(1360., 900.))),
-                    focused: true,
-                    ..Default::default()
-                },
-                |ctx| app.draw(ctx),
-            );
-            assert!(
-                frame
-                    .shapes
-                    .iter()
-                    .any(|s| matches!(&s.shape, Shape::Text(t) if t.galley.text() == "+ Import"))
-            );
-        };
-        let (send, receive) = mpsc::channel();
-        launch(
-            &mut app,
-            &ctx,
-            future::poll_fn(move |_| receive.try_recv().map_or(Poll::Pending, Poll::Ready)),
-        );
-        launch(&mut app, &ctx, future::ready(None));
-        for _ in 0..3 {
-            paint(&mut app);
-            assert!(app.picker.pending());
-            assert!(app.restore_blocker().unwrap().contains("choosing files"));
-            assert_eq!(app.library.rows.len(), 1);
-        }
-        send.send(Some(Selection::Files(vec![next.clone()])))
-            .unwrap();
-        paint(&mut app);
-        assert!(!app.picker.pending());
-        recovery::settle(&mut app);
-        launch(&mut app, &ctx, future::ready(None));
-        paint(&mut app);
-        assert!(!app.picker.pending());
-        let stale = Selection::Relink(0, next.clone(), dir.join("moved.wav"));
-        launch(&mut app, &ctx, future::ready(Some(stale)));
-        paint(&mut app);
-        assert!(app.message.contains("track moved"));
-        assert!(!app.busy());
-        assert_eq!(app.library.index(&next), Some(1));
-        assert_eq!(app.library.rows.len(), 2);
-        assert!(app.library.rows.iter().all(|row| !row.overview.is_empty()));
-        assert_eq!(app.deck_epoch, epochs);
-        assert!(!app.audible && app.audio.edit(|e| e.decks.iter().all(|deck| deck.playing)));
-        app.stop_all();
-        drop(app);
-        fs::remove_dir_all(dir).unwrap();
+        Some(Selection::One(path, apply)) => apply(app, ctx, path),
     }
 }

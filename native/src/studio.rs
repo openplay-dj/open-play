@@ -4,6 +4,7 @@ pub use analysis_import::ImportAnalysis;
 mod autoplay;
 mod backup;
 mod decode;
+mod export;
 mod folders;
 pub(crate) use folders::scan::supported as supported_audio;
 mod relink;
@@ -65,6 +66,8 @@ struct Job {
 
 pub struct Studio {
     autoplay: autoplay::Autoplay,
+    backup_io: Option<backup::Job>,
+    pub(crate) backup_error: Option<String>,
     staged_backup: Option<Library>,
     session_load: session::SessionLoad,
     pub midi: midi::Midi,
@@ -192,6 +195,8 @@ impl Studio {
             unloaded: Default::default(),
             picker: Default::default(),
             autoplay: Default::default(),
+            backup_io: None,
+            backup_error: None,
             staged_backup: None,
             session_load: Default::default(),
             midi: Default::default(),
