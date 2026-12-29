@@ -21,7 +21,34 @@ struct Query {
 #[derive(Clone)]
 struct Results {
     query: Query,
-    rows: Arc<[usize]>,
+    rows: Rows,
+}
+
+// The default view follows append-only library indices, even while a batch grows.
+#[derive(Clone)]
+pub(super) enum Rows {
+    All(usize),
+    Ordered(Arc<[usize]>),
+}
+
+impl Rows {
+    pub(super) fn len(&self) -> usize {
+        match self {
+            Self::All(count) => *count,
+            Self::Ordered(ids) => ids.len(),
+        }
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub(super) fn row(&self, index: usize) -> usize {
+        match self {
+            Self::All(_) => index,
+            Self::Ordered(ids) => ids[index],
+        }
+    }
 }
 
 pub(super) fn track_name(row: &Row) -> Cow<'_, str> {
@@ -59,6 +86,14 @@ fn compare<T: PartialOrd>(a: Option<T>, b: Option<T>, descending: bool) -> Order
 }
 
 impl Query {
+    fn rows(&self, library: &Library) -> Rows {
+        if self.scope.is_none() && self.search.is_empty() && self.sort.is_none() {
+            Rows::All(library.rows.len())
+        } else {
+            Rows::Ordered(self.run(library).into())
+        }
+    }
+
     fn run(&self, library: &Library) -> Vec<usize> {
         let rows = &library.rows;
         let mut ids = self
@@ -88,7 +123,7 @@ impl Query {
     }
 }
 
-pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, scope: Option<usize>) -> Arc<[usize]> {
+pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, scope: Option<usize>) -> Rows {
     let id = ui.id().with("library results");
     let stored = ui.data(|data| data.get_temp::<Results>(id));
     let mut sort = stored.as_ref().and_then(|last| last.query.sort);
@@ -170,7 +205,7 @@ pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, scope: Option<usize>
     {
         return last.rows;
     }
-    let rows: Arc<[usize]> = query.run(&app.library).into();
+    let rows = query.rows(&app.library);
     ui.data_mut(|data| {
         data.insert_temp(
             id,
@@ -217,12 +252,12 @@ fn sorted_search_keeps_crate_ids_and_uses_the_displayed_bpm() {
     for id in [3, 1, 0] {
         lib.toggle_member(set, id).unwrap();
     }
-    lib.rows[0].bpm = Some(140.);
-    lib.rows[1].bpm = Some(105.);
-    lib.rows[1].timing.fixed = Some(150.);
-    lib.rows[1].tags.artist = "Música".into();
-    lib.rows[1].tags.album = "Night".into();
-    lib.rows[1].key = Some("C#m".into());
+    lib.edit_row(0).bpm = Some(140.);
+    lib.edit_row(1).bpm = Some(105.);
+    lib.edit_row(1).timing.fixed = Some(150.);
+    lib.edit_row(1).tags.artist = "Música".into();
+    lib.edit_row(1).tags.album = "Night".into();
+    lib.edit_row(1).key = Some("C#m".into());
     let mut query = Query {
         generation: 0,
         scope: Some(set),
@@ -236,4 +271,28 @@ fn sorted_search_keeps_crate_ids_and_uses_the_displayed_bpm() {
     assert_eq!(query.run(&lib), [3, 1, 0]);
     query.search = "c#m música night two".into();
     assert_eq!(query.run(&lib), [1]);
+}
+
+#[test]
+fn unfiltered_batches_use_only_the_current_count() {
+    let mut library = Library::open(None).unwrap();
+    let query = Query {
+        generation: 0,
+        scope: None,
+        search: String::new(),
+        sort: None,
+    };
+    assert!(query.rows(&library).is_empty());
+    for name in ["one", "two", "three"] {
+        let index = library.add(name.into());
+        let view = query.rows(&library);
+        assert!(matches!(view, Rows::All(_)));
+        assert_eq!(view.row(view.len() - 1), index);
+    }
+    let sorted = Query {
+        sort: Some((Column::Track, false)),
+        ..query
+    }
+    .rows(&library);
+    assert_eq!(sorted.row(1), 2);
 }

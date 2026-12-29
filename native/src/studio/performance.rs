@@ -22,7 +22,7 @@ impl Studio {
             self.message = "Finish loading or release Cue first.".into();
             return;
         }
-        let slot = &mut self.library.rows[i].cues[pad];
+        let slot = &mut self.library.edit_row(i).cues[pad];
         if clear {
             *slot = None;
         } else if let Some(time) = *slot {
@@ -103,7 +103,7 @@ impl Studio {
             self.message = "Finish loading or release Cue before changing the loop.".into();
             return;
         }
-        let slot = &mut self.library.rows[i].loops[pad];
+        let slot = &mut self.library.edit_row(i).loops[pad];
         if clear {
             *slot = None;
         } else if let Some([start, end]) = *slot {

@@ -12,7 +12,7 @@ impl Studio {
             self.imports.push_back(paths);
             self.register_batch();
         }
-        if self.imports.is_empty() {
+        if self.imports.is_empty() && self.save_error.is_none() {
             self.save();
         }
     }
@@ -24,7 +24,7 @@ impl Studio {
         {
             self.queue.insert(row);
         }
-        self.mark_dirty();
+        self.mark_batch();
         row
     }
 
@@ -53,7 +53,19 @@ impl Studio {
         }
         self.message.clear();
         self.cancel_restore(deck);
+        self.advance_deck(deck);
         self.pending[deck] = Some(row);
+    }
+
+    fn advance_deck(&mut self, d: usize) {
+        self.deck_epoch[d] = self.deck_epoch[d].wrapping_add(1);
+        if self.editor.is_some_and(|(idx, _)| idx == d) {
+            self.editor = None;
+        }
+        if self.pads == Some(d) {
+            self.pads = None;
+        }
+        self.held[d] = false;
     }
 
     pub fn registering(&self) -> bool {
@@ -184,13 +196,17 @@ impl Studio {
             &track.overview,
             track.samples.len() as f64 / track.rate as f64,
         );
-        let row = &mut self.library.rows[i];
+        let row = self.library.edit_row(i);
         row.key = track.key.clone();
         row.tags = track.tags.clone();
         row.bpm = track.grid.as_ref().map(|g| g.bpm);
         let grid = row.timing.apply(track);
         self.failed.remove(&i);
-        self.mark_dirty();
+        if job.relink {
+            self.mark_dirty();
+        } else {
+            self.mark_batch();
+        }
         for d in 0..self.count {
             if self.pending[d] != Some(i) {
                 continue;
@@ -218,13 +234,7 @@ impl Studio {
                 }
                 self.loaded[d] = Some(job.path.clone());
                 self.session_loaded(d, i);
-                if self.editor.is_some_and(|(idx, _)| idx == d) {
-                    self.editor = None;
-                }
-                self.held[d] = false;
-                if self.pads == Some(d) {
-                    self.pads = None;
-                }
+                self.advance_deck(d);
             } else {
                 self.message = "Deck started playing. Load cancelled.".into();
             }

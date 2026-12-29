@@ -236,7 +236,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
             for i in range {
                 let (rect, _) =
                     ui.allocate_exact_size(vec2(ui.available_width(), 34.), Sense::hover());
-                if let Some(a) = row(ui, rect, app, filtered[i], browse.target) {
+                if let Some(a) = row(ui, rect, app, filtered.row(i), browse.target) {
                     action = Some(a);
                 }
             }

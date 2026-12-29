@@ -38,7 +38,7 @@ pub struct Row {
 #[serde(deny_unknown_fields)]
 pub struct Library {
     version: u32,
-    pub rows: Vec<Row>,
+    pub rows: Vec<Arc<Row>>,
     #[serde(default)]
     pub session: crate::studio::session::Session,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -106,7 +106,7 @@ impl Library {
         }
         let index = self.rows.len();
         Arc::make_mut(&mut self.by_path).insert(path.clone(), index);
-        self.rows.push(Row {
+        self.rows.push(Arc::new(Row {
             path,
             overview: Arc::default(),
             seconds: 0.0,
@@ -117,8 +117,12 @@ impl Library {
             key: None,
             tags: Default::default(),
             timing: Default::default(),
-        });
+        }));
         index
+    }
+
+    pub fn edit_row(&mut self, index: usize) -> &mut Row {
+        Arc::make_mut(&mut self.rows[index])
     }
 
     pub fn check_source(
@@ -141,7 +145,11 @@ impl Library {
     }
 
     pub fn relink(&mut self, index: usize, path: PathBuf) -> Result<(), String> {
-        let row = self.rows.get_mut(index).ok_or("Missing library row")?;
+        let row = self
+            .rows
+            .get_mut(index)
+            .map(Arc::make_mut)
+            .ok_or("Missing library row")?;
         let path = path::absolute(path).map_err(|e| e.to_string())?;
         if row.path == path {
             return Ok(());
@@ -159,7 +167,7 @@ impl Library {
     }
 
     pub fn set_preview(&mut self, index: usize, overview: &[[f32; 3]], seconds: f64) {
-        let Some(row) = self.rows.get_mut(index) else {
+        let Some(row) = self.rows.get_mut(index).map(Arc::make_mut) else {
             return;
         };
         row.seconds = if seconds.is_finite() {
@@ -168,6 +176,14 @@ impl Library {
             0.0
         };
         row.overview = preview::compact(overview);
+    }
+
+    // A write owns a stable view of the rows. Edits copy only the affected
+    // row. Dropping the runtime index here avoids copying it on the next add.
+    pub fn save_task(&self) -> impl FnOnce() -> Result<(), String> + Send + 'static {
+        let mut snapshot = self.clone();
+        snapshot.by_path = Arc::default();
+        move || snapshot.save()
     }
 
     pub fn save(&self) -> Result<(), String> {

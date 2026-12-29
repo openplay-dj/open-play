@@ -92,7 +92,7 @@ impl Studio {
             && let Some(previous) = self.library.rows[i].previous_timing.clone()
             && self.update_grid(d, previous)
         {
-            self.library.rows[i].previous_timing = None;
+            self.library.edit_row(i).previous_timing = None;
         }
     }
 
@@ -151,7 +151,7 @@ impl Studio {
                 }
             }
         });
-        let row = &mut self.library.rows[i];
+        let row = self.library.edit_row(i);
         row.previous_timing = Some(std::mem::replace(&mut row.timing, timing));
         self.message.clear();
         self.mark_dirty();

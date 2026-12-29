@@ -6,6 +6,10 @@ fn snapshot_shares_previews_and_index_until_edited() -> Result<(), String> {
     let row = lib.add("original.wav".into());
     lib.set_preview(row, &[[0.5; 3]; BINS], 2.);
     let snapshot = lib.clone();
+    assert!(Arc::ptr_eq(&lib.rows[row], &snapshot.rows[row]));
+    lib.edit_row(row).cues[0] = Some(1.);
+    assert_eq!(snapshot.rows[row].cues[0], None);
+    assert!(!Arc::ptr_eq(&lib.rows[row], &snapshot.rows[row]));
     let old = &snapshot.rows[row].path;
     assert_eq!(lib.add(old.clone()), row);
     assert!(Arc::ptr_eq(&lib.by_path, &snapshot.by_path));
