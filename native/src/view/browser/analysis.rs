@@ -79,6 +79,8 @@ impl Draft {
             if ui.checkbox(&mut opts.key, "Key").changed() {
                 opts.replace_key = false;
             }
+            ui.checkbox(&mut opts.level, "Loudness")
+                .on_hover_text("Measure integrated loudness and sample peak for Auto Gain.");
         });
         ui.add_enabled_ui(opts.tempo, |ui| {
             ui.horizontal(|ui| {
@@ -106,8 +108,8 @@ impl Draft {
             );
         });
         ui.small("Loaded and locked tracks are skipped. Manual grids, manual keys and music files stay unchanged.");
-        if !opts.tempo && !opts.key {
-            ui.colored_label(GOLD, "Choose BPM or key.");
+        if !opts.tempo && !opts.key && !opts.level {
+            ui.colored_label(GOLD, "Choose BPM, key or loudness.");
             false
         } else if opts.tempo && !opts.range.valid() {
             ui.colored_label(GOLD, "Minimum BPM must be below maximum BPM.");

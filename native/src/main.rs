@@ -10,6 +10,7 @@ mod engine;
 mod grid;
 mod key;
 mod library;
+mod loudness;
 mod media;
 mod recording;
 mod studio;

@@ -1,3 +1,4 @@
+mod gain;
 mod real;
 use super::*;
 use recovery::{click_label, fixture_wav, settle};
@@ -43,6 +44,7 @@ fn selective_analysis_through_browser_and_reopen() {
     click(&mut app, "Library ▾");
     click(&mut app, "Analyze…");
     click(&mut app, "Key");
+    click(&mut app, "Loudness");
     click(&mut app, "Analyze");
     settle(&mut app);
     let row = &app.library.rows[0];

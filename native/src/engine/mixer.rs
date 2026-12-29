@@ -31,11 +31,16 @@ impl Deck {
         master: f32,
         sample_rate: u32,
     ) {
-        let trim = if self.trim_db.is_finite() {
-            10_f32.powf(self.trim_db.clamp(-12., 12.) / 20.)
-        } else {
-            1.
+        let bounded = |db: f32, limit: f32| {
+            if db.is_finite() {
+                db.clamp(-limit, limit)
+            } else {
+                0.
+            }
         };
+        // Track corrections follow the file. Channel trim stays with the deck.
+        let db = bounded(self.trim_db, 12.) + bounded(self.track_gain_db, 24.);
+        let input_gain = 10_f32.powf(db / 20.);
         // Meter the channel after its fader, before mute and master routing.
         let bus = if self.muted {
             0.
@@ -47,9 +52,9 @@ impl Deck {
             .prepare(if settings.filters { self.filter } else { 0. }, sample_rate);
         self.mixer
             .pfl
-            .target([if self.headphone { trim } else { 0. }], sample_rate);
+            .target([if self.headphone { input_gain } else { 0. }], sample_rate);
         self.mixer.prepare(
-            settings.upfader_gain(self.gain) * trim,
+            settings.upfader_gain(self.gain) * input_gain,
             self.eq,
             [master * bus, bus],
             sample_rate,
@@ -203,4 +208,73 @@ fn filter_bus_is_shared_by_pre_fader_cue_and_master_until_bypass() {
     e.render_with_cue(&mut main, &mut cue, 48000);
     assert_eq!(main[2047], [0.; 2]);
     assert_eq!(cue[2047], [0.25, -0.125]);
+}
+
+#[test]
+fn track_gain_ramps_through_master_and_headphones_and_follows_doubles() {
+    const SAMPLE: f32 = 1. / 32.;
+    let audio = super::tests::track(8000, 120., |_| [SAMPLE, -SAMPLE]);
+    let mut e = Engine {
+        cue_mix: 0.,
+        ..Default::default()
+    };
+    e.decks[0].load(audio.clone());
+    e.decks[0].headphone = true;
+    e.decks[0].toggle();
+    let mut main = [[0.; 2]; 80];
+    let mut cue = main;
+    e.render_with_cue(&mut main, &mut cue, 8000);
+    let initial = main[79][0];
+    println!(
+        "Default channel {:.2} dB, master path {:.2} dB relative to source",
+        20. * (e.peaks[0] / SAMPLE).log10(),
+        20. * (initial / SAMPLE).log10()
+    );
+    assert!((initial / SAMPLE - 0.56).abs() < 1e-6);
+    assert_eq!(cue[79][0], SAMPLE);
+
+    e.decks[0].track_gain_db = 6.0206;
+    e.render_with_cue(&mut main[..13], &mut cue[..13], 8000);
+    e.render_with_cue(&mut main[13..], &mut cue[13..], 8000);
+    for (i, (out, pfl)) in main.iter().zip(cue).enumerate() {
+        let n = (i + 1) as f32;
+        assert!((out[0] / initial - (1. + n.min(40.) / 40.)).abs() < 1e-5);
+        assert!((pfl[0] / SAMPLE - (1. + n / 80.)).abs() < 1e-5);
+        assert_eq!(out[1], -out[0]);
+        assert_eq!(pfl[1], -pfl[0]);
+    }
+    assert_eq!(e.decks[0].trim_db, 0.);
+    e.decks[3].trim_db = -6.0206;
+    e.decks[3].gain = 0.5;
+    e.double(0, 3).unwrap();
+    assert!(e.decks[3].muted);
+    assert_eq!(e.decks[3].track_gain_db, 6.0206);
+    e.decks[0].pause();
+    e.decks[3].muted = false;
+    e.render(&mut main, 8000);
+    assert!((e.peaks[3] / SAMPLE - 0.5).abs() < 1e-6);
+    let d = &mut e.decks[3];
+    d.pause();
+    d.unload().unwrap();
+    assert_eq!(d.track_gain_db, 0.);
+    d.track_gain_db = -8.;
+    d.load(audio);
+    assert_eq!((d.track_gain_db, d.trim_db, d.gain), (0., -6.0206, 0.5));
+}
+
+#[test]
+fn track_gain_limits_keep_channel_trim_independent() {
+    let mut e = Engine::default();
+    let audio = super::tests::track(8000, 120., |_| [0.01; 2]);
+    for (setting, expected) in [(48., 30.), (-48., -18.), (f32::NAN, 6.)] {
+        let d = &mut e.decks[1];
+        d.load(audio.clone());
+        d.gain = 1.;
+        d.trim_db = 6.;
+        d.track_gain_db = setting;
+        d.toggle();
+        e.render(&mut [[0.; 2]; 8], 8000);
+        let db = 20. * (e.peaks[1] / 0.01).log10();
+        assert!((db - expected).abs() < 1e-4);
+    }
 }

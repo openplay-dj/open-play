@@ -5,6 +5,7 @@ mod autoplay;
 mod backup;
 mod folders;
 pub use folders::{CrateEdit, Destination};
+pub mod gain;
 mod install;
 mod loading;
 mod performance;
@@ -34,6 +35,7 @@ use std::{
 };
 
 struct Decoded {
+    level: Option<crate::loudness::Level>,
     key_issue: Option<crate::key::Rejection>,
     track: Track,
     digest: [u8; 32],
@@ -90,6 +92,7 @@ pub struct Studio {
     job: Option<Job>,
     dirty: bool,
     batch_dirty: bool,
+    gain_changed: Option<std::time::Instant>,
     last_write: std::time::Instant,
     temporary: bool,
     writer: Option<persistence::Writer>,
@@ -197,6 +200,7 @@ impl Studio {
             job: None,
             dirty: false,
             batch_dirty: false,
+            gain_changed: None,
             last_write: std::time::Instant::now(),
             temporary,
             writer: None,

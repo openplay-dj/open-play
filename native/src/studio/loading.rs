@@ -152,6 +152,9 @@ impl Studio {
                     .request(&self.library.rows[index])
             })
         });
+        let measure_level = selection
+            .as_ref()
+            .map_or_else(|| self.library.rows[index].level.is_none(), |r| r.level);
         let fields = selection.as_ref().map(|r| (r.tempo, r.key));
         std::thread::spawn(move || {
             // Fingerprint on the decoder thread, before any row or deck can change.
@@ -168,6 +171,9 @@ impl Studio {
                 hash.update(track.rate.to_le_bytes());
                 hash.update(bytemuck::cast_slice::<[f32; 2], u8>(&track.samples));
                 Decoded {
+                    level: measure_level
+                        .then(|| crate::loudness::measure(&track.samples, track.rate))
+                        .flatten(),
                     key_issue,
                     track,
                     digest: hash.finalize().into(),
@@ -250,7 +256,7 @@ impl Studio {
                         t.track.key = Some(key.clone());
                     }
                     let track = Arc::new(t.track);
-                    let result = self.complete(job, &track, t.digest);
+                    let result = self.complete(job, &track, t.digest, t.level);
                     self.retire(track);
                     result
                 }) {

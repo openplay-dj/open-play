@@ -112,6 +112,7 @@ pub struct Deck {
     pub muted: bool,
     pub headphone: bool,
     pub trim_db: f32,
+    pub track_gain_db: f32,
     pub route: Route,
     pub filter: f32,
     pub eq: [f32; 3],
@@ -156,6 +157,7 @@ impl Default for Deck {
             muted: false,
             headphone: false,
             trim_db: 0.,
+            track_gain_db: 0.,
             route: Route::Auto,
             eq: [0.; 3],
             filter: 0.,
@@ -176,6 +178,7 @@ impl Deck {
         self.stop();
         self.grid = track.grid.clone();
         self.track = Some(track);
+        self.track_gain_db = 0.;
         self.key_shift = 0;
         self.pitch_ratio = 1.;
         self.key_sync = false;

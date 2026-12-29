@@ -4,6 +4,7 @@ use std::sync::Weak;
 
 #[derive(Clone, Copy)]
 pub struct Options {
+    pub level: bool,
     pub tempo: bool,
     pub key: bool,
     pub replace_tempo: bool,
@@ -15,6 +16,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             tempo: true,
+            level: false,
             key: true,
             replace_tempo: false,
             replace_key: false,
@@ -24,6 +26,7 @@ impl Default for Options {
 }
 
 pub(super) struct Request {
+    pub level: bool,
     pub original: Option<Weak<Row>>,
     pub tempo: Option<BpmRange>,
     pub key: bool,
@@ -63,7 +66,9 @@ impl Studio {
             self.message = "Finish or cancel the current analysis first.".into();
             return;
         }
-        if !(options.key || options.tempo) || (options.tempo && !options.range.valid()) {
+        if !(options.key || options.tempo || options.level)
+            || (options.tempo && !options.range.valid())
+        {
             self.message = "Choose a field and check the BPM range.".into();
             return;
         }
@@ -80,7 +85,7 @@ impl Studio {
                 && ((editable && (row.bpm.is_none() || options.replace_tempo))
                     || (row.batch_grid && options.replace_tempo));
             let key = options.key && !row.manual_key && (row.key.is_none() || options.replace_key);
-            if !(tempo || key)
+            if !(tempo || key || options.level)
                 || !self.eligible(index, row)
                 || self
                     .job
@@ -93,6 +98,7 @@ impl Studio {
             self.queue.insert(
                 index,
                 Some(Request {
+                    level: options.level,
                     original: Some(Arc::downgrade(row)),
                     tempo: tempo.then_some(options.range),
                     key,
@@ -226,10 +232,14 @@ impl Studio {
         let key = track.key.as_ref().filter(|_| request.key && !protect_key);
         let tags = track.tags.with_edits_from(&self.library.rows[index].tags);
         self.library.set_preview(index, &track.overview, seconds);
+        let settings = self.library.auto_gain;
         let row = self.library.edit_row(index);
+        if let Some(level) = decoded.level {
+            row.record_level(level, settings);
+        }
         row.pcm_sha256 = Some(decoded.digest);
         row.tags = tags;
-        let measured = new_grid.is_some() || key.is_some();
+        let measured = decoded.level.is_some() || new_grid.is_some() || key.is_some();
         if let Some(grid) = new_grid {
             row.previous_timing = Some(std::mem::replace(&mut row.timing, grid));
             row.batch_grid = true;

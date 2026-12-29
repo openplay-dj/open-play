@@ -1,3 +1,5 @@
+mod gain;
+pub(super) use gain::level_label;
 mod settings;
 #[cfg(test)]
 mod tests;
@@ -101,12 +103,12 @@ fn channel_controls(ui: &mut Ui, app: &mut Studio, d: usize, strip: Rect, snap: 
         CTRL,
     )
     .on_hover_text(format!(
-        "Deck {name} · Trim {:+.1} dB · {side} · Mixer settings",
+        "Deck {name} · Trim {:+.1} dB · {side} · Track gain and mixer settings",
         s.trim_db
     ));
     Popup::menu(&header)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .width(272.)
+        .width(if s.track.is_some() { 324. } else { 272. })
         .show(|ui| {
             ui.label(
                 RichText::new(format!("Deck {name}"))
@@ -127,6 +129,11 @@ fn channel_controls(ui: &mut Ui, app: &mut Studio, d: usize, strip: Rect, snap: 
             });
             if trim != s.trim_db {
                 app.audio.edit(|e| e.decks[d].trim_db = trim);
+            }
+            if s.track.is_some() {
+                ui.push_id(("track gain", app.deck_epoch[d]), |ui| {
+                    gain::controls(ui, app, d);
+                });
             }
             ui.label("Crossfader assignment");
             ui.horizontal(|ui| {

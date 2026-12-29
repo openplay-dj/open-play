@@ -5,6 +5,7 @@ impl Studio {
         job: Job,
         track: &Arc<Track>,
         digest: [u8; 32],
+        level: Option<crate::loudness::Level>,
     ) -> Result<(), String> {
         let i = job.index;
         let seconds = track.samples.len() as f64 / track.rate as f64;
@@ -28,7 +29,9 @@ impl Studio {
         let bpm = track.grid.as_ref().map(|g| g.bpm);
         // Keep filtered and sorted results when loading a known track. The PCM
         // fingerprint alone cannot detect retagging or new analysis results.
+        let settings = self.library.auto_gain;
         if job.relink
+            || level.is_some()
             || row.pcm_sha256 != Some(digest)
             || row.seconds != seconds
             || row.key != track.key
@@ -39,11 +42,15 @@ impl Studio {
             self.library.set_preview(i, &track.overview, seconds);
             let row = self.library.edit_row(i);
             row.pcm_sha256 = Some(digest);
+            if let Some(level) = level {
+                row.record_level(level, settings);
+            }
             row.key = track.key.clone();
             row.tags = tags;
             row.bpm = bpm;
             self.mark_row(i, !job.relink);
         }
+        let gain_db = self.library.rows[i].effective_gain(settings);
         let grid = self.library.rows[i].timing.apply(track);
         self.failed.remove(&i);
         for d in 0..self.pending.len() {
@@ -69,6 +76,7 @@ impl Studio {
                 }
                 let old = deck.track.take();
                 deck.load(Arc::clone(track));
+                deck.track_gain_db = gain_db;
                 deck.grid = grid.clone();
                 if let Some(seconds) = seek {
                     deck.seek(seconds * track.rate as f64 / track.samples.len() as f64);

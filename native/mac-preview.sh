@@ -14,6 +14,7 @@ bundle="$stage/Open Play Rust Preview.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 cp target/release/open-play "$bundle/Contents/MacOS/open-play"
 cp ../desktop/assets/open-play.icns "$bundle/Contents/Resources/OpenPlay.icns"
+cp ../prototype/vendor/libebur128/COPYING "$bundle/Contents/Resources/libebur128-COPYING"
 cat > "$bundle/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

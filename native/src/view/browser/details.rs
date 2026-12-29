@@ -58,6 +58,14 @@ pub(super) fn dialog(ui: &mut Ui, app: &mut Studio) -> bool {
         });
         ui.add(Label::new(title(&draft.original.path)).truncate())
             .on_hover_text(draft.original.path.display().to_string());
+        if let Some(level) = current.and_then(|row| row.level) {
+            ui.small(crate::view::mixer::level_label(
+                level.lufs,
+                Some(level.peak),
+            ));
+        } else {
+            ui.small("Loudness not measured · Library → Analyze…");
+        }
         ui.small("Edits stay in your Open Play library. The music file stays unchanged.");
         ui.separator();
         for (i, label) in ["Title", "Artist", "Album", "Comment"]

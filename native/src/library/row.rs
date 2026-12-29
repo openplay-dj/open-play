@@ -1,6 +1,29 @@
 use super::Row;
 
 impl Row {
+    pub(super) fn new(path: std::path::PathBuf) -> Self {
+        Self {
+            level: None,
+            gain: Default::default(),
+            path,
+            plays: 0,
+            pcm_sha256: None,
+            overview: std::sync::Arc::default(),
+            seconds: 0.0,
+            bpm: None,
+            cues: [None; 8],
+            loops: [None; 8],
+            previous_timing: None,
+            key: None,
+            manual_key: false,
+            tags: Default::default(),
+            grid_locked: false,
+            batch_grid: false,
+            phase: crate::grid::Phase::BassAttack,
+            timing: Default::default(),
+        }
+    }
+
     pub(super) fn marks_fit(&self, duration: f64) -> bool {
         self.cues.iter().flatten().all(|t| *t <= duration + 1e-6)
             && self.loops.iter().flatten().all(|r| r[1] <= duration + 1e-6)
@@ -8,6 +31,10 @@ impl Row {
 
     pub(super) fn valid(&self) -> bool {
         self.path.is_absolute()
+            && self.gain.valid()
+            && self
+                .level
+                .is_none_or(|l| l.valid() && self.pcm_sha256.is_some())
             && self.tags.valid_edits()
             && (!self.manual_key
                 || self

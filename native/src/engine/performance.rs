@@ -148,6 +148,7 @@ impl super::Engine {
 
         let retired = dest.track.take();
         dest.load(track.clone());
+        dest.track_gain_db = src.track_gain_db;
         dest.grid = src.grid.clone();
         dest.position = src.position;
         dest.cue = src.cue;

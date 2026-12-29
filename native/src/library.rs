@@ -20,6 +20,13 @@ const BINS: usize = 240;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Row {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<crate::loudness::Level>,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::studio::gain::TrackGain::is_default"
+    )]
+    pub gain: crate::studio::gain::TrackGain,
     pub path: PathBuf,
     #[serde(default)]
     pub plays: u64,
@@ -66,6 +73,11 @@ pub struct Library {
         skip_serializing_if = "crate::studio::ImportAnalysis::is_default"
     )]
     pub import_analysis: crate::studio::ImportAnalysis,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::studio::gain::AutoGain::is_default"
+    )]
+    pub auto_gain: crate::studio::gain::AutoGain,
     #[serde(default)]
     pub instant_doubles: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -103,6 +115,7 @@ impl Library {
             rows: Vec::new(),
             columns: Columns::default(),
             import_analysis: Default::default(),
+            auto_gain: Default::default(),
             instant_doubles: false,
             protect_seek: false,
             platter_speed: Default::default(),
@@ -140,24 +153,7 @@ impl Library {
         }
         let index = self.rows.len();
         Arc::make_mut(&mut self.by_path).insert(path.clone(), index);
-        self.rows.push(Arc::new(Row {
-            path,
-            plays: 0,
-            pcm_sha256: None,
-            overview: Arc::default(),
-            seconds: 0.0,
-            bpm: None,
-            cues: [None; 8],
-            loops: [None; 8],
-            previous_timing: None,
-            key: None,
-            manual_key: false,
-            tags: Default::default(),
-            grid_locked: false,
-            batch_grid: false,
-            phase: crate::grid::Phase::BassAttack,
-            timing: Default::default(),
-        }));
+        self.rows.push(Arc::new(Row::new(path)));
         index
     }
 
