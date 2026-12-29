@@ -192,7 +192,7 @@ fn nudging_keeps_offset_until_explicit_realign_and_grid_updates_relock() {
     e.render(&mut [[0.; 2]; 300], 48_000);
     close(e.decks[1].position, e.decks[0].position);
     e.decks[0].grid = Grid::fixed(123., 1000., 48_000).map(Arc::new);
-    e.grid_changed(0);
+    e.grids_changed([true, false, false, false]);
     e.render(&mut [[0.; 2]; 300], 48_000);
     close(beat(&e.decks[0]), beat(&e.decks[1]));
     close(e.decks[1].rate, 123. / 120.);

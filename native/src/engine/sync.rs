@@ -54,10 +54,16 @@ impl Deck {
         if align && self.playing && !self.audition {
             let beat = grid.beat_at(target);
             let nearest = master.beat + (beat - master.beat).round();
-            target = self
-                .region
-                .and_then(|r| r.align(grid, nearest))
-                .unwrap_or_else(|| grid.frame_at(nearest));
+            // Preserve a snapped lead-in. At IN, sub-sample rounding must
+            // not turn a deck already in phase into a jump to OUT.
+            let candidate = grid.frame_at(nearest);
+            if (candidate - self.position).abs() > 1e-5 {
+                target = self
+                    .region
+                    .filter(|r| self.position >= r.start)
+                    .and_then(|r| r.align(grid, nearest))
+                    .unwrap_or(candidate);
+            }
             if target < 0. {
                 target = grid.frame_at(nearest + 1.);
             } else if target >= self.frames() {
@@ -109,6 +115,14 @@ impl Engine {
             .find_map(|i| self.reference(i).map(|clock| (i, clock)))
             .ok_or("Play another deck with a beatgrid first.")?;
         self.decks[d].follow(master, true)?;
+        // A new clock must not retime a previously paused group.
+        if self.master_deck != Some(index) && !self.decks[index].synced {
+            for (i, deck) in self.decks.iter_mut().enumerate() {
+                if i != d && deck.synced {
+                    deck.leave();
+                }
+            }
+        }
         self.master_deck = Some(index);
         self.linked_bpm = Some(master.bpm);
         self.decks[index].leave();
@@ -146,8 +160,11 @@ impl Engine {
         }
     }
 
-    pub fn grid_changed(&mut self, d: usize) {
-        for deck in &mut self.decks {
+    pub fn grids_changed(&mut self, affected: [bool; 4]) {
+        for (deck, changed) in self.decks.iter_mut().zip(affected) {
+            if !changed {
+                continue;
+            }
             deck.refresh_loop();
             // A shared edit can remove every grid, leaving no master to refresh followers.
             if deck.synced && deck.grid.is_none() {
@@ -155,8 +172,8 @@ impl Engine {
                 deck.sync_loss = Some("Sync released when the beat grid was removed.");
             }
         }
-        let master_changed = self.master_deck == Some(d);
-        self.refresh(|i| master_changed || i == d);
+        let master_changed = self.master_deck.is_some_and(|m| affected[m]);
+        self.refresh(|i| master_changed || affected[i]);
     }
 
     pub fn transport_changed(&mut self) {
@@ -208,81 +225,10 @@ impl Engine {
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::engine::{Engine, tests::track};
-    use std::sync::Arc;
-
-    #[test]
-    fn relaunch_warped_follower_first() {
-        let mut e = Engine::default();
-        for i in [0, 3] {
-            e.decks[i].load(track(8000, 120., |_| [0.1; 2]));
-        }
-        let d = &mut e.decks[3];
-        let tail = d.grid.as_ref().unwrap().warped([(16000., 150.)]).unwrap();
-        d.grid = Some(Arc::new(tail));
-        d.position = 23200.;
-        e.decks[0].position = 1000.;
-        e.decks[0].toggle();
-        e.sync(3).unwrap();
-        e.decks[3].toggle();
-        e.render(&mut [[0.; 2]; 1001], 8000);
-        assert!(e.decks[3].take_natural_end() && e.decks[3].synced);
-        assert_eq!(e.decks[3].rate, 0.8);
-
-        e.decks[0].pause();
-        e.transport_changed();
-        assert_eq!(e.master_deck, None);
-        e.decks[3].toggle();
-        e.render(&mut [[0.; 2]; 125], 8000);
-        assert_eq!(e.master_deck, Some(3));
-        assert_eq!(e.decks[3].rate, 1.);
-        assert_eq!(e.decks[3].position, 125.);
-        assert!(e.decks[0].synced && !e.decks[0].playing);
-        e.decks[0].toggle();
-        e.render(&mut [[0.; 2]; 64], 8000);
-        assert_eq!(e.decks[0].rate, 1.);
-        assert!((e.decks[0].position - e.decks[3].position).abs() < 1e-6);
-    }
-
-    #[test]
-    fn tempo_marker_keeps_phase_or_reports_release() {
-        for bpm in [125., 150., 300.] {
-            let mut e = Engine::default();
-            for d in &mut e.decks[..2] {
-                d.load(track(8000, 120., |_| [0.1; 2]));
-                d.toggle();
-            }
-            let b = &mut e.decks[1];
-            b.grid = Some(Arc::new(
-                b.grid
-                    .as_ref()
-                    .unwrap()
-                    .warped([(if bpm == 300. { 2000. } else { 4000. }, bpm)])
-                    .unwrap(),
-            ));
-            if bpm == 300. {
-                e.set_rate(0, 0.5).unwrap();
-            }
-            e.sync(1).unwrap();
-            e.render(&mut vec![[0.; 2]; 5000], 8000);
-            assert_eq!(e.master_deck, Some(0));
-            assert_eq!(e.decks[0].position, if bpm == 300. { 2500. } else { 5000. });
-            let b = &mut e.decks[1];
-            assert!(b.playing);
-            if bpm != 300. {
-                assert!(b.synced && b.sync_loss.is_none());
-                assert!((b.rate - 120. / bpm).abs() < 1e-6);
-                assert!((b.position - (4000. + 1000. * 120. / bpm)).abs() < 1e-6);
-            } else {
-                assert!(!b.synced && b.sync_loss == Some(super::RANGE_ERROR));
-                assert!(super::bounded_rate(b.rate).is_some());
-                b.stop();
-                assert!(b.sync_loss.is_none());
-            }
-        }
-    }
-}
+mod tests;
 
 #[cfg(test)]
 mod relaunch;
+
+#[cfg(test)]
+mod boundaries;

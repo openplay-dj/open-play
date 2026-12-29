@@ -1,6 +1,21 @@
 use super::{Engine, Fade, sync::bounded_rate};
 
 impl Engine {
+    pub(super) fn rate_at_seek(&self, d: usize, target: f64) -> Result<f64, &'static str> {
+        let deck = &self.decks[d];
+        let mut rate = deck.rate;
+        if deck.playing
+            && self.master_deck == Some(d)
+            && self.decks.iter().any(|other| other.synced)
+            && let Some(grid) = &deck.grid
+        {
+            let bpm = grid.local_bpm(deck.position) * deck.rate;
+            rate = bounded_rate(bpm / grid.local_bpm(target))
+                .ok_or("Release Sync before seeking outside the tempo range.")?;
+        }
+        Ok(rate)
+    }
+
     // A needle move chooses a new phase, not a new tempo or beat grid.
     // Paused followers keep their armed launch. Live decks keep the offset.
     pub fn seek_preview(&mut self, d: usize, fraction: f64) -> Result<(), &'static str> {
@@ -11,17 +26,7 @@ impl Engine {
         if deck.audition || deck.scratching() {
             return Err("Release the pad, Cue or scratch before seeking.");
         }
-        let mut rate = deck.rate;
-        if deck.playing
-            && self.master_deck == Some(d)
-            && self.decks.iter().any(|other| other.synced)
-            && let Some(grid) = &deck.grid
-        {
-            let target = fraction.clamp(0., 1.) * deck.frames();
-            let bpm = grid.local_bpm(deck.position) * deck.rate;
-            rate = bounded_rate(bpm / grid.local_bpm(target))
-                .ok_or("Release Sync before seeking outside the tempo range.")?;
-        }
+        let rate = self.rate_at_seek(d, fraction.clamp(0., 1.) * deck.frames())?;
         let fade = deck.playing.then(|| {
             // A second drag event may land mid-blend or over a Slip or Roll
             // voice. Continue from the sound actually sent into the mixer.

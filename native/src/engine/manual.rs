@@ -179,7 +179,7 @@ mod tests {
         assert!(out.iter().all(|&f| f == [0.; 2]));
         assert_eq!(e.master_deck, Some(1));
         assert!(!e.decks[0].synced && e.sync(0).is_err());
-        e.grid_changed(0);
+        e.grids_changed([true, false, false, false]);
         assert_eq!(e.decks[0].loop_range(), Some((0., 101.)));
         e.decks[0].stop();
         assert!(!e.decks[0].manual_loop());

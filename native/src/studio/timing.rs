@@ -127,10 +127,19 @@ impl Studio {
         if self.library.rows[i].timing == timing {
             return;
         }
-        let tracks = self
-            .audio
-            .edit(|e| e.decks.each_ref().map(|deck| deck.track.clone()));
         let affected = self.loaded.each_ref().map(|p| p == &self.loaded[d]);
+        let Some(tracks) = self.audio.edit(|e| {
+            if e.decks.iter().zip(affected).any(|(deck, changed)| {
+                changed && (deck.scratching() || deck.auditioning() || deck.pitch_audition())
+            }) {
+                return None;
+            }
+            Some(e.decks.each_ref().map(|deck| deck.track.clone()))
+        }) else {
+            self.message =
+                "Release scratch, Cue or Pitch Play on all copies before editing the grid.".into();
+            return;
+        };
         let grids = std::array::from_fn::<_, 4, _>(|idx| {
             tracks[idx]
                 .as_ref()
@@ -156,16 +165,7 @@ impl Studio {
                     e.decks[idx].grid = grid;
                 }
             }
-            let changed = e.master_deck.filter(|&m| affected[m]);
-            if let Some(m) = changed {
-                e.grid_changed(m);
-            } else {
-                for (idx, edit) in affected.into_iter().enumerate() {
-                    if edit {
-                        e.grid_changed(idx);
-                    }
-                }
-            }
+            e.grids_changed(affected);
         });
         let row = self.library.edit_row(i);
         let bpm_changed = row.timing.fixed.or(row.bpm) != timing.fixed.or(row.bpm);

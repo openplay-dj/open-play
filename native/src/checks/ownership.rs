@@ -110,3 +110,59 @@ fn prepare_autoplay_drops_removed_successor_during_decode() {
     assert_eq!(removed, (Some(files[1].clone()), false, 0));
     assert_eq!(retained, (Some(files[0].clone()), true, 2));
 }
+
+#[test]
+fn performance_replacement_press_claims_only_its_autoplay_destination() {
+    let dir = std::env::temp_dir().join(format!("openplay-pad-claim-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let [ending, next] = ["ending", "next"].map(|s| dir.join(format!("{s}.wav")));
+    for path in [&ending, &next] {
+        fs::write(path, recovery::fixture_wav()).unwrap();
+    }
+    for label in ["Double A", "Unload"] {
+        let mut app = Studio::new(4, None, false).unwrap();
+        app.import(vec![ending.clone(); 4], true);
+        recovery::settle(&mut app);
+        let successor = app.library.add(next.clone());
+        app.set_autoplay(true);
+        app.pads = Some(1);
+        let ctx = Context::default();
+        view::style(&ctx);
+        frame(&mut app, &ctx, vec![]);
+        let pos = tempo_controls::label(&frame(&mut app, &ctx, vec![]), label);
+        for d in [0, 1, 3] {
+            app.act(d, engine::Deck::toggle);
+        }
+        app.audio.edit(|e| {
+            for d in [1, 3] {
+                e.decks[d].seek(0.999);
+            }
+            e.render(&mut [[0.; 2]; 128], 8000);
+        });
+        assert_eq!(app.autoplay_ended(), [None, Some(0), None, Some(0)]);
+        for d in [1, 3] {
+            app.advance_autoplay(d, 0, successor, false);
+        }
+        app.tick(); // Start the shared decode before pressing the button.
+        assert_eq!(app.autoplay_pending(1), Some(successor));
+        let epoch = app.deck_epoch[1];
+        pointer(&mut app, &ctx, pos.x, pos.y, true);
+        recovery::settle(&mut app);
+        assert_eq!(app.deck_epoch[1], epoch, "{label}");
+        assert_eq!(app.loaded[1].as_ref(), Some(&ending));
+        assert_eq!(app.loaded[3].as_ref(), Some(&next));
+        assert!(
+            app.audio
+                .edit(|e| !e.decks[1].playing && e.decks[3].playing)
+        );
+
+        pointer(&mut app, &ctx, pos.x, pos.y, false);
+        assert!(!app.audible && app.autoplay_enabled());
+        if label == "Double A" {
+            assert!(app.audio.edit(|e| e.decks[1].playing && e.decks[1].muted));
+        } else {
+            assert!(app.loaded[1].is_none());
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

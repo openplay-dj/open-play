@@ -57,10 +57,8 @@ fn cue_and_key(ui: &mut Ui, app: &mut Studio, d: usize, s: &Snapshot) {
         if !s.decks[d].playing {
             self::double_button(ui, app, d);
         }
-        if ui
-            .add_enabled(!s.decks[d].playing, Button::new("Unload"))
-            .clicked()
-        {
+        let unload = ui.add_enabled(!s.decks[d].playing, Button::new("Unload"));
+        if replacement_clicked(app, d, unload) {
             app.unload(d);
         }
     });
@@ -186,6 +184,17 @@ fn loops(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
     ui.small("Manual loops and saved timestamps release Sync.");
 }
 
+fn replacement_clicked(app: &mut Studio, d: usize, response: Response) -> bool {
+    // A queued successor can finish decoding before the click commits on release.
+    if response.enabled()
+        && response.is_pointer_button_down_on()
+        && response.ctx.input(|i| i.pointer.primary_down())
+    {
+        app.cancel_autoplay(d);
+    }
+    response.clicked()
+}
+
 pub(super) fn double_button(ui: &mut Ui, app: &mut Studio, d: usize) {
     let Some(src) = app.double_source(d) else {
         return;
@@ -201,15 +210,13 @@ pub(super) fn double_button(ui: &mut Ui, app: &mut Studio, d: usize) {
                 Button::new(format!("Double {}", NAMES[src])).min_size(vec2(86., 28.)),
             )
         })
-        .inner;
-    if response
+        .inner
         .on_hover_text(format!(
             "Copy deck {} here, replacing this deck. Starts muted.",
             NAMES[src]
         ))
-        .on_disabled_hover_text("Finish loading or release Cue first.")
-        .clicked()
-    {
+        .on_disabled_hover_text("Finish loading or release Cue first.");
+    if replacement_clicked(app, d, response) {
         app.double(d);
     }
 }

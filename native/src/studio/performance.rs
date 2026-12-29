@@ -15,11 +15,7 @@ impl Studio {
 
     pub fn jump(&mut self, d: usize, n: i32) {
         self.cancel_autoplay(d);
-        let result = self.audio.edit(|e| {
-            e.decks[d].jump_beats(n)?;
-            e.transport_changed();
-            Ok::<_, String>(())
-        });
+        let result = self.audio.edit(|e| e.jump_beats(d, n));
         if result.is_ok() {
             self.pending[d] = None;
         }

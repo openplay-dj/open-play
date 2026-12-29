@@ -1,13 +1,19 @@
 use super::{Arc, Deck, Fade, Track};
 
-impl Deck {
-    pub fn jump_beats(&mut self, beats: i32) -> Result<(), String> {
-        let grid = self.grid.as_ref().ok_or("Set a beatgrid before jumping.")?;
-        // Carry the fractional beat through grid segments with different tempos.
-        let target = grid.frame_at(grid.beat_at(self.position) + f64::from(beats));
-        self.move_to(target)
+impl super::Engine {
+    pub fn jump_beats(&mut self, d: usize, beats: i32) -> Result<(), String> {
+        let deck = self.decks.get(d).ok_or("Choose a deck.")?;
+        let grid = deck.grid.as_ref().ok_or("Set a beatgrid before jumping.")?;
+        let target = grid.frame_at(grid.beat_at(deck.position) + f64::from(beats));
+        let rate = self.rate_at_seek(d, target)?;
+        self.decks[d].move_to(target)?;
+        self.decks[d].rate = rate;
+        self.transport_changed();
+        Ok(())
     }
+}
 
+impl Deck {
     pub fn recall_hotcue(&mut self, seconds: f64) -> Result<(), String> {
         let track = self.track.as_ref().ok_or("Load a track first.")?;
         if track.rate == 0 {
@@ -92,11 +98,10 @@ fn jump_preserves_sync_but_recall_launches_at_the_saved_timestamp() {
     e.sync(1).unwrap();
     e.decks[1].toggle();
     e.render(&mut [[0.; 2]; 777], 8000);
-    let d = &mut e.decks[1];
-    assert!(d.jump_beats(-1).is_err());
-    assert!(d.loop_range().is_some());
-    d.jump_beats(1).unwrap();
-    assert!(d.loop_range().is_none());
+    assert!(e.jump_beats(1, -1).is_err());
+    assert!(e.decks[1].loop_range().is_some());
+    e.jump_beats(1, 1).unwrap();
+    assert!(e.decks[1].loop_range().is_none());
     let mut out = [[0.; 2]; 41];
     e.render(&mut out, 8000);
     assert_eq!(out[0], [0.5; 2]);
