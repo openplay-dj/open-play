@@ -98,7 +98,7 @@ fn muted_sync_bar_launch_and_short_loop() {
     view::style(&ctx);
     recovery::click_label(&mut app, &ctx, "Library ▾");
     recovery::click_label(&mut app, &ctx, "Align Sync to bars");
-    app.audio.edit(|e| {
+    let start = app.audio.edit(|e| {
         assert!(e.bar_sync);
         for (i, d) in e.decks.iter_mut().enumerate() {
             let frame = d.grid.as_ref().unwrap().frame_at(32.25 + i as f64);
@@ -111,10 +111,15 @@ fn muted_sync_bar_launch_and_short_loop() {
                 d.toggle();
             }
         }
-        let start = e.decks.each_ref().map(|d| d.position);
-        for i in 1..4 {
-            e.sync(i).unwrap();
-        }
+        e.decks.each_ref().map(|d| d.position)
+    });
+    // Press Sync on the outgoing deck first, then join C and D.
+    for i in [0, 2, 3] {
+        app.sync_deck(i).unwrap();
+    }
+    app.audio.edit(|e| {
+        assert_eq!(e.master_deck, Some(0));
+        assert_eq!(e.decks[0].rate, 1.);
         assert_eq!(e.decks[0].position, start[0]);
         assert_eq!(e.decks[2].position, start[2]);
         assert_eq!(e.decks[3].position, start[3]);

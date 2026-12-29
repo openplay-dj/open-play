@@ -28,6 +28,7 @@ pub(in crate::view) fn editor(
     let mut tap = false;
     let mut open = true;
     let mut change = None;
+    let mut replace_base = false;
     Window::new(format!("Beat grid  ·  {}", NAMES[d]))
         .open(&mut open)
         .resizable(false)
@@ -120,6 +121,7 @@ pub(in crate::view) fn editor(
                 )
                 .labelled_by(caption.id);
                 if ui.button("Set fixed grid here").clicked() {
+                    replace_base = true;
                     change = Some(Timing {
                         fixed: Some(bpm),
                         anchor: at,
@@ -130,19 +132,31 @@ pub(in crate::view) fn editor(
             ui.separator();
             if let Some(grid) = &deck.grid {
                 let nearest = grid.frame_at(grid.beat_at(deck.position).round());
-                let target = nearest / rate;
-                ui.horizontal(|ui| {
-                    let can_add = nearest < t.samples.len() as f64 && timing.can_insert(target);
-                    if ui
-                        .add_enabled(can_add, Button::new("Add warp marker"))
-                        .on_hover_text(
-                            "Use source tempo from the nearest beat until the next marker",
-                        )
-                        .clicked()
-                    {
-                        change = timing.with_marker(target, bpm);
-                    }
-                    ui.label(format!("Nearest beat   {target:.3} s"));
+                ui.horizontal_wrapped(|ui| {
+                    let mut add = |ui: &mut Ui, frame: f64, label: &str, hint: &str| {
+                        let target = frame / rate;
+                        let can_add = frame < t.samples.len() as f64 && timing.can_insert(target);
+                        if ui
+                            .add_enabled(can_add, Button::new(label))
+                            .on_hover_text(hint)
+                            .clicked()
+                        {
+                            change = timing.with_marker(target, bpm);
+                        }
+                    };
+                    add(
+                        ui,
+                        nearest,
+                        "Add warp marker",
+                        "Apply New BPM from the nearest beat until the next marker.",
+                    );
+                    ui.label(format!("Nearest beat   {:.3} s", nearest / rate));
+                    add(
+                        ui,
+                        deck.position,
+                        "At playhead",
+                        "Add a warp marker at the exact playhead position without snapping.",
+                    );
                 });
             }
             if !timing.markers.is_empty() {
@@ -195,6 +209,7 @@ pub(in crate::view) fn editor(
                     )
                     .clicked();
                 if ui.button("Restore analysis").clicked() {
+                    replace_base = true;
                     change = Some(Timing::default());
                 }
             });
@@ -211,6 +226,7 @@ pub(in crate::view) fn editor(
                     deck.grid.as_ref(),
                     deck.position,
                 ) {
+                    replace_base = true;
                     change = Some(draft);
                 }
             }
@@ -227,6 +243,10 @@ pub(in crate::view) fn editor(
     if undo {
         app.undo_grid(d);
     } else if let Some(edit) = change {
-        app.change_grid(d, edit);
+        if replace_base {
+            app.change_grid(d, edit);
+        } else {
+            app.adjust_grid(d, edit);
+        }
     }
 }

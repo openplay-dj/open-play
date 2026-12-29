@@ -169,17 +169,33 @@ fn estimate(samples: &[[f32; 2]], rate: u32, detector: Phase, range: BpmRange) -
     let hop = (rate as f64 / 200.).round() as usize;
     let hz = rate as f64 / hop as f64;
     let (flux, broadband) = pulse::envelope(samples, rate, hop)?;
-    let (period, confidence) = pulse::period(&broadband, hz, range)?;
-    let (events, block, period) = match detector {
-        Phase::Legacy => (None, hop, period),
-        Phase::BassAttack => {
-            let (mut attacks, block) = attack::envelope(samples, rate);
+    let candidates = pulse::periods(&broadband, hz, range)?;
+    let attacks = (detector == Phase::BassAttack).then(|| attack::envelope(samples, rate));
+    candidates.into_iter().find_map(|(period, confidence)| {
+        fit_grid(rate, hop, &flux, attacks.as_ref(), period, confidence)
+            .filter(|grid| range.contains(grid.bpm))
+    })
+}
+
+fn fit_grid(
+    rate: u32,
+    hop: usize,
+    flux: &[f64],
+    attacks: Option<&(Vec<f64>, usize)>,
+    period: f64,
+    confidence: f64,
+) -> Option<Grid> {
+    let (events, block, period) = match attacks {
+        None => (None, hop, period),
+        Some((source, block)) => {
+            let block = *block;
+            let mut attacks = source.clone();
             let scaled = period * hop as f64 / block as f64;
             attack::select(&mut attacks, rate as f64 / block as f64, scaled);
             (Some(attacks), block, scaled)
         }
     };
-    let phase_flux = events.as_ref().unwrap_or(&flux);
+    let phase_flux = events.as_deref().unwrap_or(flux);
     let width = (24. * period).round() as usize;
     let mut fits = vec![];
     for (i, section) in phase_flux.chunks(width).enumerate() {
@@ -189,7 +205,7 @@ fn estimate(samples: &[[f32; 2]], rate: u32, detector: Phase, range: BpmRange) -
         let start = i * width;
         let mut frame = (center + start as f64) * block as f64;
         if events.is_some() {
-            frame += attack::refine(section, start, center, local, block, &flux, hop);
+            frame += attack::refine(section, start, center, local, block, flux, hop);
         }
         let local = local * block as f64;
         fits.push((frame, local));

@@ -1,3 +1,5 @@
+mod playhead;
+
 use super::*;
 use recovery::{click_label, fixture_wav, settle};
 use std::fs;

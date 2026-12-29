@@ -50,7 +50,7 @@ pub(super) fn envelope(
 
 // Pick a recurring pulse across the entire recording. Smooth only the
 // autocorrelation input so the phase fit retains the original attack times.
-pub(super) fn period(flux: &[f64], hz: f64, range: super::BpmRange) -> Option<(f64, f64)> {
+pub(super) fn periods(flux: &[f64], hz: f64, range: super::BpmRange) -> Option<Vec<(f64, f64)>> {
     let mean = flux.iter().sum::<f64>() / flux.len() as f64;
     let centered: Vec<_> = flux
         .windows(5)
@@ -71,50 +71,49 @@ pub(super) fn period(flux: &[f64], hz: f64, range: super::BpmRange) -> Option<(f
             / energy
     };
     let correlations: Vec<_> = (lo - 1..=hi + 1).map(correlate).collect();
-    // Rounded lag endpoints can include a stronger octave just outside
-    // the requested range. Exclude it before ranking supported peaks.
-    let peaks = correlations.windows(3).enumerate().filter_map(|(i, w)| {
+    const MIN_SUPPORT: f64 = 0.11;
+    const NEAR_BEST: f64 = 0.9;
+    let mut peaks = Vec::new();
+    let mut best = 0_f64;
+    for (i, w) in correlations.windows(3).enumerate() {
         let [a, b, c] = [w[0], w[1], w[2]];
-        if b <= a || b < c {
-            return None;
+        if b <= a || b < c || b < best.max(MIN_SUPPORT) * NEAR_BEST {
+            continue;
         }
         let delta = 0.5 * (a - c) / (a - 2. * b + c);
-        let period = (lo + i) as f64 + delta;
-        let tolerance = 0.5;
-        (range == super::BpmRange::default()
-            || (period + tolerance >= 60. * hz / f64::from(range.max)
-                && period - tolerance <= 60. * hz / f64::from(range.min)))
-        .then_some((period, b))
-    });
-    let best = peaks.clone().map(|(_, b)| b).fold(0., f64::max);
-    if best < 0.11 {
-        return None;
-    }
-    for (mut period, b) in peaks {
-        if b >= best * 0.9 {
-            // A longer baseline resolves sub-hop differences in the estimated tempo.
-            for multiple in [8., 32.] {
-                let lag = (period * multiple).round() as usize;
-                if lag * 3 > centered.len() {
-                    break;
-                }
-                let (index, score) = (lag - 8..=lag + 8)
-                    .map(|j| (j, correlate(j)))
-                    .max_by(|a, b| a.1.total_cmp(&b.1))?;
-                if score < b * 0.5 || index.abs_diff(lag) == 8 {
-                    break;
-                }
-                let a = correlate(index - 1);
-                let c = correlate(index + 1);
-                let delta = 0.5 * (a - c) / (a - 2. * score + c);
-                if delta.is_finite() {
-                    period = (index as f64 + delta) / multiple;
-                }
+        let mut period = (lo + i) as f64 + delta;
+        let mut tolerance = 0.5;
+        // A longer baseline resolves sub-hop differences in the estimated tempo.
+        for multiple in [8., 32.] {
+            let lag = (period * multiple).round() as usize;
+            if lag * 3 > centered.len() {
+                break;
             }
-            return Some((period, b));
+            let (index, score) = (lag - 8..=lag + 8)
+                .map(|j| (j, correlate(j)))
+                .max_by(|a, b| a.1.total_cmp(&b.1))?;
+            if score < b * 0.5 || index.abs_diff(lag) == 8 {
+                break;
+            }
+            let a = correlate(index - 1);
+            let c = correlate(index + 1);
+            let delta = 0.5 * (a - c) / (a - 2. * score + c);
+            if delta.is_finite() {
+                period = (index as f64 + delta) / multiple;
+                tolerance = 0.5 / multiple;
+            }
+        }
+        // A rounded boundary can include a stronger octave just out of
+        // range. Rank only peaks consistent with the refined lag resolution.
+        if period + tolerance >= 60. * hz / f64::from(range.max)
+            && period - tolerance <= 60. * hz / f64::from(range.min)
+        {
+            best = best.max(b);
+            peaks.push((period, b));
         }
     }
-    None
+    peaks.retain(|&(_, score)| score >= best * NEAR_BEST);
+    (best >= MIN_SUPPORT).then_some(peaks)
 }
 
 // Search for a supported local phase and slope, then refine with distinct beats.

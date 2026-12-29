@@ -163,10 +163,12 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &Snaps
         "Release Sync at the current tempo"
     } else if app.midi.relative(d) && !s.leader {
         "Relative MIDI tempo. Click to sync again or restore physical pitch under Library → MIDI controls."
+    } else if s.leader {
+        "Sync the paired deck to this master. If empty, use the first other loaded deck."
     } else if app.library.bar_sync {
-        "Match the master’s four-beat grid on launch or now. Short loops match tempo only."
+        "Match bar phase. On the first playing deck, Sync targets its partner. Short loops match tempo only."
     } else {
-        "Match the playing master on launch or now"
+        "Match the playing master. On the first playing deck, Sync targets its partner."
     })
     .clicked()
     {

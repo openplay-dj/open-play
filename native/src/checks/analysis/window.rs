@@ -120,6 +120,26 @@ fn import_window_and_undo_follow_the_saved_estimate() {
     let row = &app.library.rows[0];
     assert_eq!(row.tempo_window_seconds, Some(6));
     assert!(row.previous_timing.is_none() && row.previous_tempo_window_seconds.is_none());
+
+    app.audio.edit(|e| e.decks[0].seek(0.75));
+    app.editor = Some((0, 130.));
+    let ctx = Context::default();
+    view::style(&ctx);
+    let click = |app: &mut Studio, label| click_label(app, &ctx, label);
+    click(&mut app, "+1 ms");
+    assert_eq!(app.library.rows[0].timing.shift, 0.001);
+    assert_eq!(app.library.rows[0].tempo_window_seconds, Some(6));
+    click(&mut app, "At playhead");
+    assert!(!app.library.rows[0].timing.markers.is_empty());
+    assert_eq!(app.library.rows[0].tempo_window_seconds, Some(6));
+    click(&mut app, "Set fixed grid here");
+    assert_eq!(app.library.rows[0].tempo_window_seconds, None);
+    click(&mut app, "Undo last edit");
+    assert_eq!(app.library.rows[0].tempo_window_seconds, Some(6));
+    drop(app);
+    let reopened = set.open();
+    assert_eq!(reopened.library.rows[0].tempo_window_seconds, Some(6));
+    assert!(!reopened.library.rows[0].timing.markers.is_empty());
 }
 
 #[test]

@@ -121,3 +121,23 @@ fn reanalysis_range_selects_half_tempo_without_changing_imports() {
             .draft_sections()
     );
 }
+
+#[test]
+fn bounds_apply_before_picking_the_tempo_octave() {
+    // At 200 hops/s a 63-hop pulse just exceeds 190 BPM. Its 126-hop
+    // octave is supported by exactly the same transients.
+    let mut samples = vec![[0.; 2]; 8000 * 40];
+    for at in (1280..samples.len()).step_by(2520) {
+        samples[at] = [1., -1.];
+    }
+    let reanalyze = |max| BpmRange { min: 80, max }.analyze(&samples, 8000);
+    let estimates =
+        [analyze(&samples, 8000), reanalyze(190), reanalyze(191)].map(|grid| grid.map(|g| g.bpm));
+    let fast = 60. * 8000. / 2520.;
+    for (actual, expected) in estimates.into_iter().zip([fast / 2., fast / 2., fast]) {
+        assert!(
+            actual.is_some_and(|bpm| (bpm - expected).abs() < 0.1),
+            "import, max 190, max 191: {estimates:?}"
+        );
+    }
+}

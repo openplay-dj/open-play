@@ -100,8 +100,22 @@ impl Studio {
     }
 
     pub fn sync_deck(&mut self, d: usize) -> Result<(), String> {
-        self.audio.edit(|e| e.sync(d))?;
-        self.midi.faders[d].relative = false;
+        let mut loading = self.pending.map(|job| job.is_some());
+        for command in &self.midi.browse {
+            if let BrowseAction::Load(index) = *command {
+                loading[index] = true;
+            }
+        }
+        let (leader, follower) = self.audio.edit(|e| {
+            let (leader, follower) = e.sync_pair(d, self.count)?;
+            if loading[leader] || loading[follower] {
+                return Err("Wait for the track to load before syncing.".to_owned());
+            }
+            e.sync(follower)?;
+            Ok((leader, follower))
+        })?;
+        self.midi.faders[leader].relative = false;
+        self.midi.faders[follower].relative = false;
         Ok(())
     }
 

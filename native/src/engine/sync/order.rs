@@ -13,11 +13,38 @@ impl Deck {
 }
 
 impl Engine {
-    pub(super) fn sync_leader(&self, incoming: usize) -> Option<(usize, Reference)> {
+    // Resolve the leader before interpreting the button, as in sync-master.js.
+    // Excluding the pressed deck first can retime the outgoing song.
+    pub(crate) fn sync_pair(
+        &self,
+        clicked: usize,
+        count: usize,
+    ) -> Result<(usize, usize), &'static str> {
+        let visible = self.decks.get(..count).ok_or("Invalid deck count.")?;
+        if clicked >= count {
+            return Err("Choose a visible deck.");
+        }
+        let (leader, _) = self
+            .sync_leader(None)
+            .filter(|(index, _)| *index < count)
+            .ok_or("Play a deck with a beatgrid first.")?;
+        let follower = if leader == clicked {
+            let pair = leader ^ 1;
+            (0..count)
+                .filter(|&i| i != leader && visible[i].track.is_some())
+                .min_by_key(|&i| (i != pair, i))
+                .ok_or("Load another track before using Sync.")?
+        } else {
+            clicked
+        };
+        Ok((leader, follower))
+    }
+
+    pub(super) fn sync_leader(&self, incoming: Option<usize>) -> Option<(usize, Reference)> {
         self.decks
             .iter()
             .enumerate()
-            .filter(|(i, _)| *i != incoming)
+            .filter(|(i, _)| Some(*i) != incoming)
             .filter_map(|(i, _)| self.reference(i).map(|clock| (i, clock)))
             .min_by_key(|&(i, _)| (self.master_deck != Some(i), self.decks[i].started))
     }

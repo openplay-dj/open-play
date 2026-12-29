@@ -144,7 +144,7 @@ impl super::Studio {
             next.fixed = Some(bpm);
         }
         if next != self.library.rows[row].timing {
-            self.change_grid(d, next.clone());
+            self.adjust_grid(d, next.clone());
             if self.library.rows[row].timing != next {
                 return None;
             }

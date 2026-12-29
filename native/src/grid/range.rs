@@ -18,6 +18,10 @@ impl BpmRange {
         30 <= self.min && self.min < self.max && self.max <= 300
     }
 
+    pub(super) fn contains(self, bpm: f64) -> bool {
+        (f64::from(self.min)..=f64::from(self.max)).contains(&bpm)
+    }
+
     /// The search bounds select a pulse level. Real tempo changes may
     /// cross them locally, but each editable section must remain valid.
     pub fn analyze(self, samples: &[[f32; 2]], rate: u32) -> Option<Grid> {
@@ -25,11 +29,6 @@ impl BpmRange {
             return None;
         }
         let grid = estimate(samples, rate, Phase::BassAttack, self)?;
-        if self != Self::default()
-            && !(f64::from(self.min)..=f64::from(self.max)).contains(&grid.bpm)
-        {
-            return None;
-        }
         let valid = grid
             .anchors
             .iter()

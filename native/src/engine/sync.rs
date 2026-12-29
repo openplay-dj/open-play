@@ -124,7 +124,7 @@ impl Engine {
             return Err("Press Sync on the incoming deck.".into());
         }
         let (index, master) = self
-            .sync_leader(d)
+            .sync_leader(Some(d))
             .ok_or("Play another deck with a beatgrid first.")?;
         self.decks[d].follow(master, true)?;
         // A new clock must not retime a previously paused group.
@@ -221,7 +221,10 @@ impl Engine {
             let Some(i) = self
                 .decks
                 .iter()
-                .position(|deck| deck.synced && deck.reference(self.bar_sync).is_some())
+                .enumerate()
+                .filter(|(_, deck)| deck.synced && deck.reference(self.bar_sync).is_some())
+                .min_by_key(|(_, deck)| deck.started)
+                .map(|(i, _)| i)
             else {
                 return;
             };

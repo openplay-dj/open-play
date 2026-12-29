@@ -93,6 +93,13 @@ impl Timing {
     }
 }
 
+#[derive(PartialEq, Eq)]
+enum GridEdit {
+    Adjust,
+    Replace,
+    Undo,
+}
+
 impl Studio {
     pub fn timing_row(&self, d: usize) -> Option<usize> {
         let path = self.loaded[d].as_ref()?;
@@ -103,15 +110,20 @@ impl Studio {
         if let Some(i) = self.timing_row(d)
             && let Some(previous) = self.library.rows[i].previous_timing.clone()
         {
-            self.update_grid(d, previous, true);
+            self.update_grid(d, previous, GridEdit::Undo);
         }
     }
 
     pub fn change_grid(&mut self, d: usize, timing: Timing) {
-        self.update_grid(d, timing, false);
+        self.update_grid(d, timing, GridEdit::Replace);
     }
 
-    fn update_grid(&mut self, d: usize, timing: Timing, undo: bool) {
+    pub fn adjust_grid(&mut self, d: usize, timing: Timing) {
+        self.update_grid(d, timing, GridEdit::Adjust);
+    }
+
+    fn update_grid(&mut self, d: usize, timing: Timing, edit: GridEdit) {
+        let undo = edit == GridEdit::Undo;
         let Some(i) = self.timing_row(d) else {
             self.message = "Reload the relinked track before editing its grid.".into();
             return;
@@ -124,7 +136,11 @@ impl Studio {
             self.message = "Check BPM, anchor or grid offset.".into();
             return;
         }
-        if self.library.rows[i].timing == timing && !undo {
+        let row = &self.library.rows[i];
+        // Shifting a grid or adding a later marker does not extend the
+        // source interval used to estimate its base tempo.
+        let keep_window = edit == GridEdit::Adjust && row.timing.fixed == timing.fixed;
+        if row.timing == timing && !undo && (keep_window || row.tempo_window_seconds.is_none()) {
             return;
         }
         let affected = self.loaded.each_ref().map(|p| p == &self.loaded[d]);
@@ -175,6 +191,9 @@ impl Studio {
             row.tempo_window_seconds = row.previous_tempo_window_seconds.take();
         } else {
             row.previous_tempo_window_seconds = prior_window;
+            if keep_window {
+                row.tempo_window_seconds = prior_window;
+            }
         }
         row.batch_grid = false;
         row.previous_timing = (!undo).then_some(previous);
