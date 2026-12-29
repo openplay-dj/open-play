@@ -15,6 +15,7 @@ mod hot_pads;
 mod identity;
 mod interruption;
 mod library_mix;
+mod midi;
 mod navigation;
 mod ownership;
 mod pad_keys;

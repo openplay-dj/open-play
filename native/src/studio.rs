@@ -10,6 +10,7 @@ pub use folders::{CrateEdit, Destination};
 pub mod gain;
 mod install;
 mod loading;
+pub mod midi;
 mod pads;
 mod performance;
 mod persistence;
@@ -58,6 +59,7 @@ pub struct Studio {
     autoplay: autoplay::Autoplay,
     staged_backup: Option<Library>,
     session_load: session::SessionLoad,
+    pub midi: midi::Midi,
     pub audio: Audio,
     pub audible: bool,
     pub cue_output: bool,
@@ -171,6 +173,7 @@ impl Studio {
             autoplay: Default::default(),
             staged_backup: None,
             session_load: Default::default(),
+            midi: Default::default(),
             audio,
             audible,
             cue_output,
@@ -227,6 +230,7 @@ impl Studio {
             for i in 2..4 {
                 self.cancel_autoplay(i);
                 self.end_scratch(i);
+                self.midi.reset(i);
             }
             self.cancel_hidden_loads();
             self.pads = None;

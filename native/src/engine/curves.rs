@@ -1,4 +1,12 @@
-use super::{Engine, level};
+use super::Engine;
+
+pub(super) fn level(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(0., 4.)
+    } else {
+        0.
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]

@@ -48,7 +48,7 @@ impl Engine {
             deck.leave();
             deck.position = target;
             deck.stopped = false;
-            deck.playing = true;
+            deck.begin_playback();
         }
         if let Some(shift) = shift {
             deck.apply_pitch(true, shift);

@@ -164,7 +164,9 @@ impl super::Engine {
         dest.reader = src.reader;
         dest.reverse = src.reverse;
         dest.repeat = src.repeat;
-        dest.playing = src.playing;
+        if src.playing {
+            dest.begin_playback();
+        }
         dest.stopped = src.stopped;
         dest.loop_beats = src.loop_beats;
         dest.region = src.region;

@@ -241,6 +241,7 @@ impl Studio {
     }
     pub fn draw(&mut self, ctx: &Context) {
         // Let this frame's Stop claim the old deck before installing a ready load.
+        self.poll_midi();
         let pending = self.pending;
         let after_input = self.autoplay_waiting() || pending.iter().any(Option::is_some);
         if !after_input {

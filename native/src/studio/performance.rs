@@ -86,6 +86,7 @@ impl Studio {
             self.active_deck = Some(d);
         }
         self.unloaded = retired;
+        self.midi.reset(d);
         self.advance_deck(d);
         self.session_unloaded(d, prior);
         self.loaded[d] = None;
@@ -219,6 +220,7 @@ impl Studio {
             self.retire(track);
         }
         self.active_deck = Some(dest);
+        self.midi.reset(dest);
         self.advance_deck(dest);
         self.loaded[dest] = self.loaded[src].clone();
         self.session_loaded(dest, row, prior);

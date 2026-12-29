@@ -20,6 +20,10 @@ impl Default for PitchRange {
 }
 
 impl PitchRange {
+    pub(crate) fn hardware_span(&self) -> f64 {
+        f64::from(self.selected) / 100.
+    }
+
     pub(crate) fn reset_display(&mut self) {
         self.displayed = self.selected;
     }

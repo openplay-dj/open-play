@@ -13,8 +13,8 @@ pub fn lane(ui: &Ui, area: Rect, d: usize, state: &Channel, zoom: f64, scroll: &
             draw,
             track,
             state.position,
-            state.rate * (1. + state.bend),
-            zoom,
+            zoom * (state.rate * (1. + state.bend)),
+            !state.playing,
         );
         super::timing::ticks(p, draw, state, track, zoom);
     } else {

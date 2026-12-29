@@ -72,19 +72,18 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &Snaps
     .on_hover_text("Set tempo reference · click again to release")
     .clicked()
     {
-        let result = app.audio.edit(|e| {
-            if s.leader {
-                e.unsync(d);
-                Ok(())
-            } else {
-                e.select_master(d)
-            }
-        });
+        let result = if s.leader {
+            app.release_sync(d)
+        } else {
+            app.choose_master(d)
+        };
         app.message = result.err().unwrap_or_default();
     }
     let warning = super::phase::sync_warning(snapshot, d, app.library.bar_sync);
     let label = if s.sync_loss.is_some() {
         "Off !"
+    } else if app.midi.relative(d) && !s.leader && !s.synced {
+        "REL"
     } else if !s.synced {
         "Sync"
     } else if warning.is_some() {
@@ -108,6 +107,8 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &Snaps
         reason
     } else if s.synced {
         "Release Sync at the current tempo"
+    } else if app.midi.relative(d) && !s.leader {
+        "Relative MIDI tempo. Click to sync again or restore physical pitch under Library → MIDI tempo."
     } else if app.library.bar_sync {
         "Match the master’s four-beat grid on launch or now. Short loops match tempo only."
     } else {
@@ -116,14 +117,11 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &Snaps
     .clicked()
     {
         let align = ui.input(|i| i.modifiers.shift_only());
-        let result = app.audio.edit(|e| {
-            if s.synced && !align {
-                e.unsync(d);
-                Ok(())
-            } else {
-                e.sync(d)
-            }
-        });
+        let result = if s.synced && !align {
+            app.release_sync(d)
+        } else {
+            app.sync_deck(d)
+        };
         app.message = result.err().unwrap_or_default();
     }
 }

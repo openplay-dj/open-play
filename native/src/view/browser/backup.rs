@@ -1,5 +1,6 @@
 use super::*;
 mod files;
+mod midi;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn picker() -> rfd::FileDialog {
@@ -10,6 +11,10 @@ fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) -> Result<(), String> {
     ui.set_width(245.);
     if ui.button("Files and playlists…").clicked() {
         files::open(ui, opener);
+        ui.close();
+    }
+    if ui.button("MIDI tempo…").clicked() {
+        midi::open(ui, opener);
         ui.close();
     }
     if ui.button("New smart crate…").clicked() {
@@ -209,6 +214,7 @@ pub(super) enum Dialog {
     Analysis(Id),
     Columns,
     Files,
+    Midi,
     Backup,
 }
 
@@ -217,6 +223,9 @@ pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> Option<Dialog> 
     let opener = button(ui, rect, "library backup", "Library ▾", INK, CTRL).on_hover_text(
         "Analysis, columns, preview preparation, playback keys, Instant Doubles, Prepare, seek protection and backups",
     );
+    if midi::panel(ui, app, &opener) {
+        return Some(Dialog::Midi);
+    }
     if files::panel(ui, app, &opener) {
         return Some(Dialog::Files);
     }

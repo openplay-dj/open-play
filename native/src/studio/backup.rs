@@ -88,6 +88,7 @@ impl Studio {
         }
         self.set_autoplay(false);
         self.relocation = Default::default();
+        self.midi.select(None);
         self.library = self.staged_backup.take().unwrap();
         self.dirty = false;
         self.batch_dirty = false;

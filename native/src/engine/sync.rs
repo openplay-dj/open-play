@@ -1,6 +1,7 @@
 use super::{Arc, Deck, Engine, Fade, Grid, Track};
 
 mod alignment;
+mod order;
 use alignment::Alignment;
 mod tempo;
 pub(super) use tempo::{RANGE_ERROR, bounded_rate};
@@ -123,11 +124,7 @@ impl Engine {
             return Err("Press Sync on the incoming deck.".into());
         }
         let (index, master) = self
-            .master_deck
-            .into_iter()
-            .chain(0..self.decks.len())
-            .filter(|&i| i != d)
-            .find_map(|i| self.reference(i).map(|clock| (i, clock)))
+            .sync_leader(d)
             .ok_or("Play another deck with a beatgrid first.")?;
         self.decks[d].follow(master, true)?;
         // A new clock must not retime a previously paused group.

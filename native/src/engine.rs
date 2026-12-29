@@ -1,4 +1,5 @@
 mod curves;
+use curves::level;
 mod end;
 mod fade;
 mod filter;
@@ -72,14 +73,6 @@ impl Default for Engine {
     }
 }
 
-fn level(value: f32) -> f32 {
-    if value.is_finite() {
-        value.clamp(0., 4.)
-    } else {
-        0.
-    }
-}
-
 pub struct Deck {
     pub track: Option<Arc<Track>>,
     pub grid: Option<Arc<Grid>>,
@@ -107,6 +100,7 @@ pub struct Deck {
     fade: Option<Fade>,
     pub position: f64,
     pub playing: bool,
+    started: u64,
     pub rate: f64,
     pub bend: f64,
     pub gain: f32,
@@ -152,6 +146,7 @@ impl Default for Deck {
             fade: None,
             position: 0.,
             playing: false,
+            started: 0,
             rate: 1.,
             bend: 0.,
             gain: 0.8,
@@ -205,7 +200,7 @@ impl Deck {
             self.pitch_return = None;
             self.rewind_for_play();
             self.stopped = false;
-            self.playing = true;
+            self.begin_playback();
         }
     }
 
@@ -273,7 +268,7 @@ impl Deck {
             self.rewind_for_play();
             self.audition = true;
             self.stopped = false;
-            self.playing = true;
+            self.begin_playback();
         }
     }
 

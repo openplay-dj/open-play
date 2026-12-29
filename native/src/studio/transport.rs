@@ -15,6 +15,9 @@ impl Studio {
     }
 
     pub fn stop_all(&mut self) {
+        for d in 0..4 {
+            self.midi.invalidate(d);
+        }
         self.scratch = Default::default();
         self.pending.fill(None);
         self.cancel_advances();

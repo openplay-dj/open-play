@@ -216,3 +216,85 @@ fn performance_repeat_wraps_only_the_selected_deck_and_can_be_disabled() {
     });
     fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn sync_release_keeps_speed_and_isolates_manual_tempo_step() {
+    let dir = std::env::temp_dir().join(format!("openplay-unlink-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut app = Studio::new(4, None, false).unwrap();
+    let paths = (0..4)
+        .map(|i| {
+            let path = dir.join(format!("{i}.wav"));
+            fs::write(&path, recovery::fixture_wav()).unwrap();
+            path
+        })
+        .collect();
+    app.import(paths, true);
+    recovery::settle(&mut app);
+    fs::remove_dir_all(dir).unwrap();
+    for (i, bpm) in [132., 120., 128., 125.].into_iter().enumerate() {
+        app.change_grid(
+            i,
+            studio::timing::Timing {
+                fixed: Some(bpm),
+                ..Default::default()
+            },
+        );
+    }
+    app.audio.edit(|e| {
+        e.decks[0].toggle();
+        for i in 1..4 {
+            e.sync(i).unwrap();
+            e.decks[i].toggle();
+        }
+        e.render(&mut [[0.; 2]; 4096], 8000);
+    });
+    let ctx = Context::default();
+    view::style(&ctx);
+    let inspect = |app: &Studio, linked| {
+        app.audio.edit(|e| {
+            assert_eq!(e.master_deck, Some(0));
+            assert!(e.decks.iter().all(|d| d.playing));
+            assert_eq!(e.decks[1].synced, linked);
+            assert!(e.decks[2..].iter().all(|d| d.synced));
+            e.decks.each_ref().map(|d| (d.position, d.rate))
+        })
+    };
+    // The muted mixer advances too. Compare source travel against A’s clock.
+    let before = inspect(&app, true);
+    assert!((before[1].1 - 1.1).abs() < 1e-8);
+    frame(&mut app, &ctx, vec![]);
+    click(&mut app, &ctx, 1324., 265.);
+    let released = inspect(&app, false);
+    for i in 0..4 {
+        assert_eq!(released[i].1, before[i].1);
+        let travel = (released[0].0 - before[0].0) * before[i].1;
+        assert!((released[i].0 - before[i].0 - travel).abs() < 1e-5);
+    }
+    let screen = frame(&mut app, &ctx, vec![]);
+    let step = screen
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            egui::Shape::Text(t)
+                if t.galley.text() == "+"
+                    && t.pos.x > 1100.
+                    && (300.0..430.0).contains(&t.pos.y) =>
+            {
+                Some(t.pos + t.galley.rect.center().to_vec2())
+            }
+            _ => None,
+        })
+        .expect("B tempo increase");
+    click(&mut app, &ctx, step.x, step.y);
+    let after = inspect(&app, false);
+    let elapsed = after[0].0 - released[0].0;
+    for i in [0, 2, 3] {
+        assert_eq!(after[i].1, before[i].1);
+        assert!((after[i].0 - released[i].0 - elapsed * after[i].1).abs() < 1e-5);
+    }
+    let b = after[1].0 - released[1].0;
+    assert!((elapsed * 1.1 - 1e-5..=elapsed * 1.101 + 1e-5).contains(&b));
+    assert!((after[1].1 - 1.101).abs() < 1e-8);
+    app.stop_all();
+}

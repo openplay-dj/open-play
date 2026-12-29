@@ -74,6 +74,7 @@ impl Studio {
             }
             let maintain_sync =
                 self.library.maintain_sync_on_load && !autoplay && restore.is_none();
+            let absolute = self.midi.reload_rate(d, self.pitch[d].hardware_span());
             let retired = self.audio.edit(|engine| {
                 let deck = &mut engine.decks[d];
                 if deck.playing
@@ -87,6 +88,13 @@ impl Studio {
                 }
                 let prior = session::seconds(deck);
                 let old = deck.replace_paused(Arc::clone(track), grid.clone(), maintain_sync);
+                if !autoplay
+                    && seek.is_none()
+                    && !deck.synced
+                    && let Some(rate) = absolute
+                {
+                    deck.rate = rate;
+                }
                 deck.track_gain_db = gain_db;
                 if let Some(seconds) = seek.or(first_cue) {
                     deck.seek(seconds * track.rate as f64 / track.samples.len() as f64);
@@ -101,6 +109,7 @@ impl Studio {
                 }
                 self.loaded[d] = Some(job.path.clone());
                 self.session_loaded(d, i, prior);
+                self.midi.reset(d);
                 self.advance_deck(d);
                 if autoplay {
                     self.act(d, Deck::toggle);
