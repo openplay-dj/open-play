@@ -147,10 +147,42 @@ impl Browse {
                 INK,
                 CTRL,
             )
-            .on_hover_text("Choose crate");
-            if let Some(index) = chooser::pick(&menu, crates, self.target, &mut self.find) {
-                self.target = index;
-                self.open = true;
+            .on_hover_text("Choose, move or remove a crate");
+            if let Some(choice) = chooser::pick(
+                &menu,
+                crates,
+                self.target,
+                &mut self.find,
+                app.crate_order_busy(),
+            ) {
+                use crate::studio::CrateEdit;
+                let edit = match choice {
+                    chooser::Choice::Select(i) => {
+                        self.target = i;
+                        self.open = true;
+                        return;
+                    }
+                    chooser::Choice::Move(i) => CrateEdit::MoveTo(i),
+                    chooser::Choice::Remove => CrateEdit::Remove,
+                };
+                match app.edit_crate_order(self.target, edit) {
+                    Ok(()) => {
+                        self.reveal = None;
+                        if let CrateEdit::MoveTo(i) = edit {
+                            self.target = i;
+                        } else {
+                            self.target = self
+                                .target
+                                .min(app.library.crates().len().saturating_sub(1));
+                            if self.open {
+                                app.set_autoplay(false);
+                            }
+                            self.open = false;
+                        }
+                    }
+                    Err(reason) => app.message = reason,
+                }
+                return;
             }
         }
         let add = button(

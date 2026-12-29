@@ -122,6 +122,22 @@ impl Library {
         Ok(())
     }
 
+    pub fn move_crate(&mut self, from: usize, to: usize) -> Result<(), String> {
+        if from >= self.crates.len() || to >= self.crates.len() || from.abs_diff(to) != 1 {
+            return Err("Choose an adjacent crate.".into());
+        }
+        self.crates.swap(from, to);
+        Ok(())
+    }
+
+    pub fn remove_crate(&mut self, index: usize) -> Result<(), String> {
+        if index >= self.crates.len() {
+            return Err("Missing crate.".into());
+        }
+        self.crates.remove(index);
+        Ok(())
+    }
+
     pub fn move_crate_track(&mut self, index: usize, from: usize, to: usize) -> Result<(), String> {
         let tracks = &mut self.crates.get_mut(index).ok_or("Missing crate")?.tracks;
         if from >= tracks.len() || to >= tracks.len() || from.abs_diff(to) != 1 {

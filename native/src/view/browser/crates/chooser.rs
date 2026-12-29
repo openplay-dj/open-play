@@ -1,5 +1,10 @@
 use super::*;
 use crate::library::Crate;
+pub(super) enum Choice {
+    Select(usize),
+    Move(usize),
+    Remove,
+}
 
 // Keep a separate query so picking a crate never erases a track search.
 pub(super) fn pick(
@@ -7,7 +12,8 @@ pub(super) fn pick(
     crates: &[Crate],
     current: usize,
     query: &mut String,
-) -> Option<usize> {
+    busy: bool,
+) -> Option<Choice> {
     menu.widget_info(|| WidgetInfo::labeled(WidgetType::Button, menu.enabled(), "Choose crate"));
     let mut picked = None;
     Popup::menu(menu)
@@ -15,8 +21,29 @@ pub(super) fn pick(
         .width(260.)
         .show(|ui| {
             let opening = menu.clicked();
+            let confirm = ui.id().with(("remove crate", current));
             if opening {
+                ui.data_mut(|d| d.remove::<String>(confirm));
                 query.clear();
+            }
+            if let Some(name) = ui.data(|d| d.get_temp::<String>(confirm))
+                && crates.get(current).is_some_and(|c| c.name == name)
+            {
+                ui.strong(format!("Remove “{name}”?"));
+                ui.label("The songs stay in All tracks and on disk.");
+                ui.horizontal(|ui| {
+                    if ui.button("Cancel").clicked() {
+                        ui.close();
+                    }
+                    if ui.add_enabled(!busy, Button::new("Remove crate")).clicked() {
+                        picked = Some(Choice::Remove);
+                        ui.close();
+                    }
+                });
+                if busy {
+                    ui.weak("Waiting for file registration.");
+                }
+                return;
             }
             let field = ui.add(
                 TextEdit::singleline(query)
@@ -44,7 +71,7 @@ pub(super) fn pick(
                 && ui.input(|i| i.modifiers.is_none() && i.key_pressed(Key::Enter))
             {
                 if len == 1 {
-                    picked = Some(index(0));
+                    picked = Some(Choice::Select(index(0)));
                     ui.close();
                 } else {
                     field.request_focus();
@@ -71,11 +98,36 @@ pub(super) fn pick(
                         Button::selectable(current == i, &label).truncate(),
                     );
                     if row.on_hover_text(label).clicked() {
-                        picked = Some(i);
+                        picked = Some(Choice::Select(i));
                         ui.close();
                     }
                 }
             });
+            if key.is_empty()
+                && let Some(c) = crates.get(current)
+            {
+                ui.separator();
+                ui.add(Label::new(format!("Selected · {}", c.name)).truncate());
+                ui.add_enabled_ui(!busy, |ui| {
+                    ui.horizontal(|ui| {
+                        for (title, offset) in [("Move up", -1), ("Move down", 1)] {
+                            let dest = current
+                                .checked_add_signed(offset)
+                                .filter(|i| *i < crates.len());
+                            if ui.add_enabled(dest.is_some(), Button::new(title)).clicked() {
+                                picked = dest.map(Choice::Move);
+                                ui.close();
+                            }
+                        }
+                        if ui.button("Remove…").clicked() {
+                            ui.data_mut(|d| d.insert_temp(confirm, c.name.clone()));
+                        }
+                    });
+                });
+                if busy {
+                    ui.weak("Waiting for file registration.");
+                }
+            }
         });
     picked
 }

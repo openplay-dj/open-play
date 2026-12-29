@@ -1,7 +1,7 @@
 mod autoplay;
 mod backup;
 mod folders;
-pub use folders::Destination;
+pub use folders::{CrateEdit, Destination};
 mod install;
 mod loading;
 mod performance;

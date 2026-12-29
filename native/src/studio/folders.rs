@@ -111,7 +111,31 @@ fn collect(paths: Vec<PathBuf>, dest: Destination, tx: mpsc::SyncSender<Result<B
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum CrateEdit {
+    MoveTo(usize),
+    Remove,
+}
+
 impl Studio {
+    // Existing-crate drops hold a numeric destination until registration finishes.
+    // Once rows are registered the decoder works exclusively with track IDs.
+    pub fn crate_order_busy(&self) -> bool {
+        self.folders.busy() || self.registering()
+    }
+
+    pub fn edit_crate_order(&mut self, from: usize, edit: CrateEdit) -> Result<(), String> {
+        if self.crate_order_busy() {
+            return Err("Wait for file registration to finish.".into());
+        }
+        match edit {
+            CrateEdit::MoveTo(index) => self.library.move_crate(from, index)?,
+            CrateEdit::Remove => self.library.remove_crate(from)?,
+        }
+        self.mark_dirty();
+        Ok(())
+    }
+
     pub fn import_folder(&mut self, path: PathBuf) {
         self.import_drop(vec![path], Destination::NewCrates);
     }

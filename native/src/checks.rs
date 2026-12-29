@@ -2,6 +2,7 @@ mod audition;
 mod autoplay;
 mod backup;
 pub(crate) mod cost;
+mod crate_management;
 mod doubles;
 mod during_import;
 mod folders;
