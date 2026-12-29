@@ -24,6 +24,12 @@ fn lag(reference: f64, deck: f64) -> f64 {
     beats - beats.round()
 }
 
+pub(super) fn offset_ms(s: &Snapshot, d: usize) -> Option<i32> {
+    let master = pulse(s.decks.iter().find(|c| c.leader && c.playing)?)?;
+    let deck = pulse(&s.decks[d])?;
+    Some((lag(master.beat, deck.beat) * 60000. / master.bpm).round() as i32)
+}
+
 fn readout(d: &Channel, reference: Option<Pulse>) -> (String, Option<f64>) {
     if d.track.is_none() {
         return ("Empty".into(), None);

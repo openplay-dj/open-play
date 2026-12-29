@@ -117,7 +117,7 @@ fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
                 row_h - 3.,
             );
             ui.push_id(("deck", d), |ui| {
-                decks::panel(ui, app, d, &s.decks[d], area);
+                decks::panel(ui, app, d, s, area);
                 browser::drag::deck(ui, app, d, area, &s.decks[d]);
             });
         }

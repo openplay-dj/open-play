@@ -93,7 +93,7 @@ pub(super) fn control(
             }
         };
         if let Some(next) = next {
-            app.advance_autoplay(deck, from, next);
+            app.advance_autoplay(deck, from, next, list == Some(List::Prepare));
         }
     }
 }

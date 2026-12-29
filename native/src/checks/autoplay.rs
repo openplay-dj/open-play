@@ -34,7 +34,7 @@ fn autoplay_decode_yields_to_manual_transport_and_failed_load_stays_paused() {
     });
     assert_eq!(app.autoplay_ended(), [Some(source); 4]);
     for d in 0..4 {
-        app.advance_autoplay(d, source, successor);
+        app.advance_autoplay(d, source, successor, false);
         assert_eq!(app.autoplay_pending(d), Some(successor));
     }
 
@@ -72,7 +72,7 @@ fn autoplay_decode_yields_to_manual_transport_and_failed_load_stays_paused() {
         engine.render(&mut [[0.; 2]; 128], 8000);
     });
     assert_eq!(app.autoplay_ended(), [None, Some(source), None, None]);
-    app.advance_autoplay(1, source, missing);
+    app.advance_autoplay(1, source, missing, false);
     settle(&mut app);
     assert!(app.failed.contains(&missing));
     assert_eq!(app.loaded[1].as_ref(), Some(&first));

@@ -59,6 +59,7 @@ impl Deck {
 
 #[derive(Default)]
 pub(super) struct Mixer {
+    pub(super) last_input: [f32; 2],
     filter: super::filter::Filter,
     pfl: super::monitor::Ramp<1>,
     low: [f32; 2],
@@ -99,6 +100,7 @@ impl Mixer {
         pole: [f32; 2],
         peak: &mut f32,
     ) {
+        self.last_input = input;
         // One 5 ms ramp per stereo frame, carried across render calls.
         if self.remaining > 0 {
             for (value, target) in self.current.iter_mut().zip(self.target) {

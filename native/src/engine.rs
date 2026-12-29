@@ -17,6 +17,7 @@ mod repeat;
 mod reverse;
 mod roll;
 mod scratch;
+mod seek;
 mod slip;
 mod sync;
 #[cfg(test)]
@@ -242,7 +243,6 @@ impl Deck {
         self.position = fraction.clamp(0., 1.) * self.frames();
         self.audition = false;
         self.pitch_return = None;
-        self.mixer = Mixer::default();
         if !reverse::available(self.reverse, self.position, self.frames()) {
             self.pause();
         }

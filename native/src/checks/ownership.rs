@@ -60,3 +60,53 @@ fn replacing_d_does_not_transfer_play_or_cue_to_a_different_load() {
     app.stop_all();
     fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn prepare_autoplay_drops_removed_successor_during_decode() {
+    let dir = std::env::temp_dir().join(format!("openplay-unqueue-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let files = ["next", "ending"].map(|s| dir.join(format!("{s}.wav")));
+    for file in &files {
+        fs::write(file, recovery::fixture_wav()).unwrap();
+    }
+    let trial = |retain, remove| {
+        let mut app = Studio::new(4, None, false).unwrap();
+        app.import(vec![files[0].clone(), files[1].clone()], true);
+        recovery::settle(&mut app);
+        app.library.retain_prepared = retain;
+        for row in [1, 0] {
+            app.library.add_to_prepare(row);
+        }
+        let ctx = Context::default();
+        recovery::click_label(&mut app, &ctx, "Prepare");
+        recovery::click_label(&mut app, &ctx, "Autoplay off");
+        app.act(1, engine::Deck::toggle);
+        app.audio.edit(|e| {
+            e.decks[1].seek(0.999);
+            e.render(&mut [[0.; 2]; 128], 8000);
+        });
+        frame(&mut app, &ctx, vec![]);
+        assert_eq!(app.autoplay_pending(1), Some(0));
+        app.tick();
+        if remove {
+            assert!(app.library.remove_from_prepare(0));
+        } else {
+            // A manual launch consumes this Prepare entry unless Retain is on.
+            app.act(0, engine::Deck::toggle);
+        }
+        recovery::settle(&mut app);
+        assert!(app.autoplay_enabled() && !app.autoplay_waiting() && !app.audible);
+        (
+            app.loaded[1].clone(),
+            app.audio.edit(|e| e.decks[1].playing),
+            app.library.rows[0].plays,
+        )
+    };
+    let consumed = trial(false, false);
+    let removed = trial(true, true);
+    let retained = trial(true, false);
+    fs::remove_dir_all(dir).unwrap();
+    assert_eq!(consumed, (Some(files[1].clone()), false, 1));
+    assert_eq!(removed, (Some(files[1].clone()), false, 0));
+    assert_eq!(retained, (Some(files[0].clone()), true, 2));
+}

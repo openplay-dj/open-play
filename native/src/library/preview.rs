@@ -44,3 +44,9 @@ pub(super) fn compact(overview: &[[f32; 3]]) -> Arc<[[f32; 3]]> {
         })
         .collect()
 }
+
+impl super::Row {
+    pub(crate) fn matches_preview(&self, overview: &[[f32; 3]]) -> bool {
+        !self.overview.is_empty() && matches(&self.overview, overview)
+    }
+}

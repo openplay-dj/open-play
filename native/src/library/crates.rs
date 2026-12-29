@@ -8,6 +8,8 @@ use std::collections::HashSet;
 pub struct Crate {
     pub name: String,
     pub tracks: Vec<usize>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub favorite: bool,
 }
 
 fn check_name(name: &str) -> Result<(), String> {
@@ -68,6 +70,7 @@ impl Library {
         self.crates.push(Crate {
             name,
             tracks: Vec::new(),
+            favorite: false,
         });
         Ok(index)
     }
@@ -114,6 +117,12 @@ impl Library {
             target.tracks.len() - before,
             target.name
         ))
+    }
+
+    pub fn toggle_crate_favorite(&mut self, index: usize) -> Result<(), String> {
+        let target = self.crates.get_mut(index).ok_or("Missing crate.")?;
+        target.favorite = !target.favorite;
+        Ok(())
     }
 
     pub fn rename_crate(&mut self, index: usize, name: &str) -> Result<(), String> {

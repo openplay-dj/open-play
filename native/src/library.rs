@@ -55,6 +55,8 @@ pub struct Library {
     pub columns: Columns,
     #[serde(default)]
     pub instant_doubles: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub protect_seek: bool,
     #[serde(default)]
     pub platter_speed: crate::studio::PlatterSpeed,
     #[serde(default)]
@@ -82,10 +84,6 @@ pub struct Library {
 }
 
 impl Row {
-    pub(crate) fn matches_preview(&self, overview: &[[f32; 3]]) -> bool {
-        !self.overview.is_empty() && preview::matches(&self.overview, overview)
-    }
-
     fn marks_fit(&self, duration: f64) -> bool {
         self.cues.iter().flatten().all(|t| *t <= duration + 1e-6)
             && self.loops.iter().flatten().all(|r| r[1] <= duration + 1e-6)
@@ -118,6 +116,7 @@ impl Library {
             rows: Vec::new(),
             columns: Columns::default(),
             instant_doubles: false,
+            protect_seek: false,
             platter_speed: Default::default(),
             division: Default::default(),
             session: Default::default(),

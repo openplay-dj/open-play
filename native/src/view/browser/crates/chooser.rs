@@ -2,6 +2,7 @@ use super::*;
 use crate::library::Crate;
 pub(super) enum Choice {
     Select(usize),
+    Favorite,
     Move(usize),
     Remove,
 }
@@ -55,7 +56,7 @@ pub(super) fn pick(
                 field.request_focus();
             }
             let key = query.trim().to_lowercase();
-            // The common unfiltered case needs only the visible rows.
+            // Shortcuts point to existing crates. Count unique matches for Enter.
             let matches = (!key.is_empty()).then(|| {
                 crates
                     .iter()
@@ -88,11 +89,18 @@ pub(super) fn pick(
             if opening || field.changed() {
                 list = list.vertical_scroll_offset(0.);
             }
-            list.show_rows(ui, 24., len, |ui, range| {
+            let favorites: Vec<_> = (0..len)
+                .map(index)
+                .filter(|&i| crates[i].favorite)
+                .collect();
+            list.show_rows(ui, 24., len + favorites.len(), |ui, range| {
                 for pos in range {
-                    let i = index(pos);
+                    let (i, prefix) = match favorites.get(pos) {
+                        Some(&i) => (i, "Favorite · "),
+                        None => (index(pos - favorites.len()), ""),
+                    };
                     let c = &crates[i];
-                    let label = format!("{} · {}", c.name, c.tracks.len());
+                    let label = format!("{prefix}{} · {}", c.name, c.tracks.len());
                     let row = ui.add_sized(
                         [ui.available_width(), 24.],
                         Button::selectable(current == i, &label).truncate(),
@@ -107,7 +115,18 @@ pub(super) fn pick(
                 && let Some(c) = crates.get(current)
             {
                 ui.separator();
-                ui.add(Label::new(format!("Selected · {}", c.name)).truncate());
+                ui.horizontal(|ui| {
+                    let mut favorite = c.favorite;
+                    if ui
+                        .checkbox(&mut favorite, "Favorite")
+                        .on_hover_text("Show a shortcut at the top of the crate list")
+                        .changed()
+                    {
+                        picked = Some(Choice::Favorite);
+                        ui.close();
+                    }
+                    ui.add(Label::new(format!("Selected · {}", c.name)).truncate());
+                });
                 ui.add_enabled_ui(!busy, |ui| {
                     ui.horizontal(|ui| {
                         for (title, offset) in [("Move up", -1), ("Move down", 1)] {

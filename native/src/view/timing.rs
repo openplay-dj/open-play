@@ -46,7 +46,8 @@ pub fn ticks(p: &Painter, rect: Rect, s: &Channel, t: &Track, zoom: f64) {
     p.vline(rect.center().x, rect.y_range(), (2., Color32::WHITE));
 }
 
-pub fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, body: Rect) {
+pub fn controls(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &Snapshot, body: Rect) {
+    let s = &snapshot.decks[d];
     let x = body.right();
     let y = body.top() + 2.;
     let bpm = s.grid.as_ref().map_or("Grid".to_owned(), |g| {
@@ -79,10 +80,14 @@ pub fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, body: Rect
         });
         app.message = result.err().unwrap_or_default();
     }
+    let offset =
+        s.synced && s.playing && super::phase::offset_ms(snapshot, d).is_some_and(|ms| ms != 0);
     let label = if s.sync_loss.is_some() {
         "Off !"
     } else if !s.synced {
         "Sync"
+    } else if offset {
+        "Tempo"
     } else if s.playing {
         "Synced"
     } else {
@@ -98,6 +103,8 @@ pub fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, body: Rect
     )
     .on_hover_text(if let Some(reason) = s.sync_loss {
         reason
+    } else if offset {
+        "Tempo linked, beats offset. Shift-click to align beats or click to release Sync."
     } else if s.synced {
         "Release Sync at the current tempo"
     } else {
@@ -105,8 +112,9 @@ pub fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, body: Rect
     })
     .clicked()
     {
+        let align = ui.input(|i| i.modifiers.shift_only());
         let result = app.audio.edit(|e| {
-            if s.synced {
+            if s.synced && !align {
                 e.unsync(d);
                 Ok(())
             } else {

@@ -13,6 +13,7 @@ struct Advance {
     from: usize,
     row: usize,
     epoch: u64,
+    from_prepare: bool,
 }
 
 impl Studio {
@@ -65,7 +66,7 @@ impl Studio {
         })
     }
 
-    pub fn advance_autoplay(&mut self, d: usize, from: usize, next: usize) {
+    pub fn advance_autoplay(&mut self, d: usize, from: usize, next: usize, from_prepare: bool) {
         if d >= self.count
             || !self.autoplay.enabled
             || self.audio.failed()
@@ -82,6 +83,7 @@ impl Studio {
             from,
             row: next,
             epoch: self.deck_epoch[d],
+            from_prepare,
         });
     }
 
@@ -97,6 +99,9 @@ impl Studio {
             && !self.held[d]
             && self.pending[d].is_none()
             && self.staged_backup.is_none()
+            // Prepare can lose a song during decode through Remove, Clear
+            // or another deck playing it. Library and crate loads are independent.
+            && (!a.from_prepare || self.library.prepared().contains(&row))
             && a.epoch == self.deck_epoch[d]
             && self.timing_row(d) == Some(a.from)
     }

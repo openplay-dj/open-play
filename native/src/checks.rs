@@ -22,6 +22,7 @@ mod recording;
 pub(crate) mod recovery;
 mod replacement;
 mod reverse;
+mod seek;
 mod setlist;
 mod tempo_controls;
 use super::*;

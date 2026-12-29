@@ -25,6 +25,19 @@ fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) -> Result<(), String> {
         app.mark_settings_dirty();
     }
     ui.separator();
+    if ui
+        .checkbox(
+            &mut app.library.protect_seek,
+            "Protect playing decks from seeks",
+        )
+        .on_hover_text(
+            "Hold Shift to move the playhead on a playing deck. Paused decks always allow seeking.",
+        )
+        .changed()
+    {
+        app.mark_settings_dirty();
+    }
+    ui.separator();
     ui.strong("Library backup");
     ui.label("Includes file paths and metadata. Audio stays in its original location.");
     ui.separator();
@@ -119,7 +132,7 @@ pub(super) enum Dialog {
 pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> Option<Dialog> {
     history_export::poll(ui, app);
     let opener = button(ui, rect, "library backup", "Library ▾", INK, CTRL)
-        .on_hover_text("Columns, Instant Doubles, Prepare and library backups");
+        .on_hover_text("Columns, Instant Doubles, Prepare, seek protection and library backups");
     if columns::configure(ui, app, &opener) {
         return Some(Dialog::Columns);
     }

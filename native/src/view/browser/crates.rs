@@ -147,7 +147,7 @@ impl Browse {
                 INK,
                 CTRL,
             )
-            .on_hover_text("Choose, move or remove a crate");
+            .on_hover_text("Choose, favorite, move or remove a crate");
             if let Some(choice) = chooser::pick(
                 &menu,
                 crates,
@@ -160,6 +160,13 @@ impl Browse {
                     chooser::Choice::Select(i) => {
                         self.target = i;
                         self.open = true;
+                        return;
+                    }
+                    chooser::Choice::Favorite => {
+                        match app.library.toggle_crate_favorite(self.target) {
+                            Ok(()) => app.mark_settings_dirty(),
+                            Err(reason) => app.message = reason,
+                        }
                         return;
                     }
                     chooser::Choice::Move(i) => CrateEdit::MoveTo(i),

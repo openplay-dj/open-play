@@ -1,3 +1,4 @@
+mod seek;
 use super::{Channel, controls::*};
 use crate::{engine::Deck, studio::Studio, wave};
 use eframe::egui::*;
@@ -94,7 +95,8 @@ fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rect) 
     r(stop_x, y - 17., 38., 34.)
 }
 
-pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
+pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &super::Snapshot, area: Rect) {
+    let s = &snapshot.decks[d];
     let color = CHANNEL[d];
     ui.painter().rect_filled(area, 0., PANEL);
     ui.painter()
@@ -255,24 +257,9 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
                 app.pads = Some(d);
             }
 
-            super::timing::controls(ui, app, d, s, body);
-            let seek = ui
-                .interact(preview, ui.id().with("seek"), Sense::click_and_drag())
-                .on_hover_cursor(CursorIcon::PointingHand);
-            if !pending
-                && !app.held[d]
-                && let Some(p) = seek.interact_pointer_pos()
-            {
-                app.cancel_autoplay(d);
-                let fraction = ((p.x - preview.left()) / w) as f64;
-                app.audio.edit(|e| {
-                    e.decks[d].seek(fraction);
-                    if e.decks[d].playing {
-                        e.grid_changed(d);
-                    } else {
-                        e.transport_changed();
-                    }
-                });
+            super::timing::controls(ui, app, d, snapshot, body);
+            if !pending {
+                seek::preview(ui, app, d, preview, s.playing);
             }
             let stop = transport(ui, app, d, s, strip);
             super::tempo::controls(ui, app, d, s, strip);

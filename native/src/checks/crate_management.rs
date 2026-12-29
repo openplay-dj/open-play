@@ -65,3 +65,50 @@ fn crate_picker_moves_confirms_and_keeps_music_on_disk() {
     assert_eq!(fs::read(track).unwrap(), bytes);
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn crate_favorites_open_the_same_crate_without_moving_it() {
+    let dir = std::env::temp_dir().join(format!("openplay-favorites-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let file = dir.join("state.json");
+    let backup = dir.join("backup.json");
+    let mut app = Studio::new(4, Some(file.clone()), false).unwrap();
+    let first = app.library.create_crate("Opening").unwrap();
+    let last = app.library.create_crate("Closing").unwrap();
+    let track = app.library.add(dir.join("finale.wav"));
+    app.library.toggle_member(last, track).unwrap();
+    let ctx = Context::default();
+    view::style(&ctx);
+    let hit = |app: &mut Studio, label: &str| click_label(app, &ctx, label);
+    hit(&mut app, "▾");
+    hit(&mut app, "Closing · 1");
+    hit(&mut app, "▾");
+    hit(&mut app, "Favorite");
+    assert!(app.library.crates()[last].favorite);
+    assert_eq!(app.library.crates()[first].name, "Opening");
+    text_position(&mut app, &ctx, "finale");
+    hit(&mut app, "▾");
+    hit(&mut app, "Opening · 0");
+    hit(&mut app, "▾");
+    let shortcut = text_position(&mut app, &ctx, "Favorite · Closing · 1");
+    assert!(shortcut.y < text_position(&mut app, &ctx, "Opening · 0").y);
+    hit(&mut app, "Favorite · Closing · 1");
+    text_position(&mut app, &ctx, "finale");
+    app.library.export_backup(&backup).unwrap();
+    let saved = library::Library::read_backup(&backup).unwrap();
+    assert!(saved.crates()[last].favorite);
+    assert_eq!(saved.crates()[last].tracks, [track]);
+    drop(app);
+    let mut resumed = Studio::new(4, Some(file.clone()), false).unwrap();
+    assert!(resumed.library.crates()[last].favorite);
+    hit(&mut resumed, "▾");
+    hit(&mut resumed, "Favorite · Closing · 1");
+    hit(&mut resumed, "▾");
+    hit(&mut resumed, "Favorite");
+    assert!(!resumed.library.crates()[last].favorite);
+    assert_eq!(resumed.library.crates()[last].tracks, [track]);
+    assert!(resumed.loaded.iter().all(Option::is_none));
+    drop(resumed);
+    assert!(!library::Library::open(Some(file)).unwrap().crates()[last].favorite);
+    fs::remove_dir_all(dir).unwrap();
+}
