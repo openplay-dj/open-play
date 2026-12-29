@@ -61,10 +61,10 @@ impl Audio {
     }
 
     pub fn edit<T>(&self, f: impl FnOnce(&mut Engine) -> T) -> T {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "window-trace"))]
         let mut engine =
             crate::checks::cost::measure(|c| &mut c.lock_wait, || self.engine.lock().unwrap());
-        #[cfg(not(test))]
+        #[cfg(not(any(test, feature = "window-trace")))]
         let mut engine = self.engine.lock().unwrap();
         if self.failed() {
             pause_all(&mut engine);

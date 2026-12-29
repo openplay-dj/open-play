@@ -2,6 +2,10 @@
 mod audio;
 #[cfg(test)]
 mod checks;
+#[cfg(all(feature = "window-trace", not(test)))]
+mod checks {
+    pub(crate) mod cost;
+}
 mod engine;
 mod grid;
 mod key;
@@ -11,11 +15,20 @@ mod recording;
 mod studio;
 mod view;
 mod wave;
+#[cfg(feature = "window-trace")]
+mod window_trace;
 
 use eframe::egui;
 use std::path::PathBuf;
 
 fn main() -> eframe::Result {
+    #[cfg(feature = "window-trace")]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|s| s == "--trace-replacement")
+    {
+        return window_trace::run();
+    }
     let mut audible = false;
     let mut cue_output = false;
     let mut decks = 2;

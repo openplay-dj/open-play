@@ -114,6 +114,24 @@ Four local MP3s near 128, 125, 127 and 125 BPM produced nonzero channel peaks an
 A muted restore rejected a one-sample change at the original path even though both persisted previews matched. After relinking, **Retry D** returned to 3.5 seconds paused while A stayed in play. A separate muted recovery check moved a generated WAV after loading, rendered to its end, relinked it, reopened an isolated library and clicked Restore decks. All four positions returned paused, a saved hot cue started at its timestamp and the original bytes matched. A separate muted child process exited after the first completed checkpoint without shutdown cleanup. With D’s file missing, A–C loaded and the last complete snapshot survived. Restoring the file and reopening returned all four paused with D at 3.5 s. This does not cover a power loss during a write or a physical disconnect. Key tests used controlled chord and noise inputs. Accuracy on real music remains open.
 
 
+### Native window timing
+
+For one cold replacement in the real window, use five different local tracks. The first four need compatible beat grids. Expect a temporary window that can come to the front and closes automatically. The probe opens no audio device and stores no library.
+
+```sh
+cargo run --release --locked --features window-trace -- --trace-replacement "$A" "$B" "$C" "$D" "$NEW"
+```
+
+The check starts all four decks, links B–D to A and pauses D to load the fifth file. It checks continued A–C playback, follower phase against the detected grids, the paused assignment and five stored previews. It measures gaps between native updates and reports time inside the UI, including waveform lanes and library rendering. The eframe timer includes tessellation and painting but excludes the swap. The timers overlap and have different boundaries. Neither measures physical display time or audible alignment. Avoid attaching a sampler while collecting these gaps.
+
+At 1360 × 900 points and 2× scale, the first diagnostic run overlapped a process sampler. Two of 1,921 replacement intervals exceeded 33 ms, with a peak of 98.08 ms after 0.29 ms of UI work. The follow-up added eframe timing and ran without that sampler on the same five files.
+
+| Follow-up during replacement | Intervals | Median | 95th percentile | Longest | Above 33 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native update start to next update start | 827 | 8.32 ms | 13.33 ms | 13.80 ms | 0 |
+
+The assignment frame spent 0.59 ms in the UI. The largest eframe time excluding swap was 2.38 ms during replacement. Both runs retained A–C playback, reported grid residual below 0.0001 beat, and left D paused. All five file hashes and modification times were unchanged. The earlier gap remains unexplained. This short run cannot establish long-session stability.
+
 ### Muted replacement check
 
 With the same file variable, run `cargo test --release --locked muted_four_deck_replacement -- --ignored --nocapture`. The check drives the 16-second view at 1360 × 900, pauses D and loads A’s source into D again. It checks the three advancing transports, their track identities, both follower offsets, retirement of D’s old buffer and the new paused position. CPU timings cover offscreen egui drawing and tessellation. They exclude GPU presentation, the native window and audio devices.

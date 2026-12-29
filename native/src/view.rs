@@ -82,11 +82,11 @@ pub fn style(ctx: &Context) {
 
 macro_rules! timed {
     ($bucket:ident, $draw:expr) => {{
-        #[cfg(test)]
+        #[cfg(any(test, feature = "window-trace"))]
         {
             crate::checks::cost::measure(|c| &mut c.$bucket, || $draw)
         }
-        #[cfg(not(test))]
+        #[cfg(not(any(test, feature = "window-trace")))]
         {
             $draw
         }

@@ -1,4 +1,4 @@
-// Only the ignored replacement check reads these wall-clock attribution buckets.
+// Muted replacement checks read these wall-clock attribution buckets.
 use std::{
     cell::Cell,
     time::{Duration, Instant},
@@ -27,6 +27,7 @@ pub(crate) fn take() -> Cost {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(test)]
 pub fn cpu_time() -> Option<Duration> {
     use rustix::time::{ClockId, clock_gettime};
     let t = clock_gettime(ClockId::ThreadCPUTime);
@@ -34,6 +35,7 @@ pub fn cpu_time() -> Option<Duration> {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(test)]
 pub fn cpu_time() -> Option<Duration> {
     None
 }
