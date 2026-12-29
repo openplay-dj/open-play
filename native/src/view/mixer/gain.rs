@@ -1,4 +1,7 @@
 use super::*;
+use crate::view::gain_gesture::{self, Reset};
+#[cfg(test)]
+mod tests;
 
 pub(in crate::view) fn level_label(lufs: Option<f64>, peak: Option<f32>) -> String {
     let Some(peak) = peak else {
@@ -29,7 +32,7 @@ fn track_slider(ui: &mut Ui, gain: &mut f32) -> Response {
                 .text("Track gain"),
         )
         .on_hover_text(
-            "Arrows adjust 0.1 dB · Shift adjusts 0.01 dB. Saved for all decks using this track. Double-click to reset.",
+            "Arrows adjust 0.1 dB · Shift adjusts 0.01 dB. Saved for all decks using this track.\nCmd/Ctrl-click for 0 dB · Alt-click for Auto Gain · Double-click to reset.",
         );
     if slider.is_pointer_button_down_on()
         && slider
@@ -100,6 +103,7 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, deck: usize) {
     ui.horizontal(|ui| {
         ui.spacing_mut().slider_width = 88.;
         let slider = track_slider(ui, &mut gain);
+        let shortcut = gain_gesture::action(ui, &slider);
         let reset = if use_base {
             ui.button("Reset Auto")
                 .on_hover_text("Restore the measured gain for this track")
@@ -107,14 +111,22 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, deck: usize) {
             ui.button("0 dB")
                 .on_hover_text("Restore this track to unity gain")
         };
-        if reset.clicked() || slider.double_clicked() {
-            if use_base {
-                app.reset_auto_gain(deck);
+        let action = shortcut.or_else(|| {
+            (reset.clicked() || slider.double_clicked()).then_some(if use_base {
+                Reset::Alternate
             } else {
-                app.set_track_gain(deck, 0.);
+                Reset::Unity
+            })
+        });
+        match action {
+            Some(Reset::Unity) => app.set_track_gain(deck, 0.),
+            Some(Reset::Alternate) if !info.auto => app.message = "Enable Auto Gain first.".into(),
+            Some(Reset::Alternate) if info.base.is_none() => {
+                app.message = "Analyze a local track with measurable loudness first.".into();
             }
-        } else if slider.changed() && gain != info.db {
-            app.set_track_gain(deck, gain);
+            Some(Reset::Alternate) => app.reset_auto_gain(deck),
+            None if slider.changed() && gain != info.db => app.set_track_gain(deck, gain),
+            Some(Reset::Held) | None => {}
         }
     });
     ui.small(level_label(info.lufs, info.peak))
@@ -154,73 +166,4 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, deck: usize) {
             }
         }
     }
-}
-
-#[cfg(test)]
-#[test]
-fn track_gain_arrows_are_fine_only_on_the_focused_slider() {
-    let ctx = Context::default();
-    crate::view::style(&ctx);
-    let mut app = Studio::new(4, None, false).unwrap();
-    let dir = std::env::temp_dir().join(format!("openplay-gain-{}", std::process::id()));
-    std::fs::create_dir(&dir).unwrap();
-    let file = dir.join("shared.wav");
-    std::fs::write(&file, crate::checks::recovery::fixture_wav()).unwrap();
-    app.import(vec![file; 2], true);
-    crate::checks::recovery::settle(&mut app);
-    std::fs::remove_dir_all(dir).unwrap();
-    let mut draw = |events: Vec<Event>| {
-        let _ = ctx.run(
-            RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400., 320.))),
-                events,
-                ..Default::default()
-            },
-            |ctx| {
-                CentralPanel::default().show(ctx, |ui| controls(ui, &mut app, 0));
-            },
-        );
-        let db = app.gain_info(0).unwrap().db;
-        assert_eq!(db, app.gain_info(1).unwrap().db);
-        db
-    };
-    let arrow = |key, modifiers| {
-        [true, false]
-            .into_iter()
-            .map(|pressed| Event::Key {
-                key,
-                pressed,
-                physical_key: None,
-                repeat: false,
-                modifiers,
-            })
-            .collect()
-    };
-    assert_eq!(draw(arrow(Key::ArrowUp, Modifiers::SHIFT)), 0.);
-    let pos = pos2(52., 26.);
-    for pressed in [true, false] {
-        draw(vec![
-            Event::PointerMoved(pos),
-            Event::PointerButton {
-                pos,
-                button: PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            },
-        ]);
-    }
-    let base = draw(vec![]);
-    let check = |db: f32, offset: f32| {
-        assert!(
-            (db - base - offset).abs() < 0.0001,
-            "{db} vs {base} + {offset}"
-        )
-    };
-    check(draw(arrow(Key::ArrowUp, Modifiers::NONE)), 0.1);
-    check(draw(arrow(Key::ArrowLeft, Modifiers::SHIFT)), 0.09);
-    check(draw(vec![]), 0.09);
-    check(draw(arrow(Key::ArrowRight, Modifiers::COMMAND)), 0.09);
-    check(draw(arrow(Key::ArrowDown, Modifiers::CTRL)), 0.09);
-    check(draw(arrow(Key::ArrowRight, Modifiers::SHIFT)), 0.1);
-    check(draw(arrow(Key::ArrowDown, Modifiers::NONE)), 0.);
 }

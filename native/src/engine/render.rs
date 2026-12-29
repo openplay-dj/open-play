@@ -40,6 +40,8 @@ impl Engine {
             [250., 4000.].map(|hz| 1. - (-std::f32::consts::TAU * hz / sample_rate as f32).exp());
         self.prepare_monitor(sample_rate);
         let sides = self.crossfader_levels();
+        // Scale only the main bus. The mixer ramps changes across render blocks.
+        let master = level(self.master).min(1.) * 10_f32.powf(self.mixer.master_db / 20.);
         let mut elapsed = [0.; 256];
         self.transport_changed();
         let pre_master = self.recording.as_ref().is_some_and(|tap| tap.pre_master());
@@ -63,7 +65,7 @@ impl Engine {
                 if !deck.playing && !deck.scratch_only() && !deck.slice_preview() {
                     continue;
                 }
-                deck.prepare_mixer(index, self.mixer, sides, level(self.master), sample_rate);
+                deck.prepare_mixer(index, self.mixer, sides, master, sample_rate);
                 let linked = deck.synced || self.master_deck == Some(index);
                 deck.mix(
                     Buses {

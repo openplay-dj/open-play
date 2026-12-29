@@ -70,7 +70,7 @@ pub struct Library {
     #[serde(default)]
     pub session: crate::studio::session::Session,
     #[serde(default)]
-    pub mixer: crate::engine::MixerSettings,
+    pub mixer: backup::StoredMixer,
     #[serde(default)]
     pub routes: [crate::engine::Route; 4],
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

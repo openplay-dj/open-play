@@ -111,6 +111,7 @@ pub struct Studio {
     job: Option<Job>,
     dirty: bool,
     batch_dirty: bool,
+    gain_pointer_down: bool,
     gain_changed: Option<std::time::Instant>,
     last_write: std::time::Instant,
     temporary: bool,
@@ -128,10 +129,10 @@ pub fn title(path: &Path) -> String {
 
 impl Studio {
     pub fn mixer_settings(&mut self, settings: crate::engine::MixerSettings) {
-        if settings.valid() && settings != self.library.mixer {
+        if settings.valid() && settings != self.library.mixer.settings {
             self.midi.mixer_settings(settings);
             self.audio.edit(|e| e.apply_mixer(settings));
-            self.library.mixer = settings;
+            self.library.mixer.settings = settings;
             self.dirty = true;
         }
     }
@@ -170,7 +171,7 @@ impl Studio {
             .map_err(|e| format!("Cannot start buffer cleanup: {e}"))?;
         let audio = Audio::with_cue(audible, cue_output)?;
         audio.edit(|e| {
-            e.apply_mixer(library.mixer);
+            e.apply_mixer(library.mixer.settings);
             e.bar_sync = library.bar_sync;
             for (deck, route) in e.decks.iter_mut().zip(library.routes) {
                 deck.route = route;
@@ -232,6 +233,7 @@ impl Studio {
             job: None,
             dirty: false,
             batch_dirty: false,
+            gain_pointer_down: false,
             gain_changed: None,
             last_write: std::time::Instant::now(),
             temporary,

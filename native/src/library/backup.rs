@@ -1,4 +1,6 @@
+mod mixer;
 use super::{Arc, BufReader, File, Library, Path, PathBuf, Row, VERSION, fs, io, path};
+pub use mixer::StoredMixer;
 use std::path::Component;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -96,7 +98,7 @@ impl Library {
         if !self.import_analysis.valid() {
             return Err("Invalid import analysis fields or BPM range.".into());
         }
-        if !self.mixer.valid() {
+        if !self.mixer.settings.valid() {
             return Err("Invalid mixer settings.".into());
         }
         Ok(())
@@ -154,6 +156,7 @@ impl Library {
 
     // The staged library has no save destination until the replacement succeeds.
     pub fn install_backup(&mut self, current: &Library) -> Result<Option<PathBuf>, String> {
+        self.mixer.restore_gains(current.mixer.settings);
         self.check_backup()?;
         let Some(path) = &current.file else {
             self.file = None;
@@ -213,7 +216,7 @@ mod tests {
         assert!(current.export_backup(&live).is_err());
         let mut staged = Library::read_backup(&backup)?;
         let mut invalid = staged.clone();
-        invalid.mixer.amount = 1.1;
+        invalid.mixer.settings.amount = 1.1;
         let unchanged = fs::read(&live).unwrap();
         assert!(invalid.install_backup(&current).is_err());
         assert_eq!(fs::read(&live).unwrap(), unchanged);

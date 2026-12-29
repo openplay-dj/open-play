@@ -2,6 +2,7 @@ mod artwork;
 mod browser;
 mod controls;
 mod decks;
+mod gain_gesture;
 mod header;
 mod lanes;
 mod mixer;
@@ -273,6 +274,7 @@ impl Studio {
         tempo::finish_jog(ctx, self);
         header::zoom_keys(ctx, self, blocked);
         transport::keys(ctx, self, blocked);
+        self.gain_pointer(ctx.input(|i| i.focused && i.pointer.primary_down()));
         if after_input {
             timed!(load, self.tick());
             if pending != self.pending || (pending == [None; 4] && !self.autoplay_waiting()) {

@@ -45,10 +45,10 @@ impl Studio {
             || self.audio.edit(|e| {
                 e.decks
                     .iter()
-                    .any(|d| d.playing || d.auditioning() || d.scratching())
+                    .any(|d| d.playing || d.auditioning() || d.scratching() || d.rolling())
             })
         {
-            return Some("Pause all decks and release Cue and scratch controls first.");
+            return Some("Pause all decks and release Cue, scratch and pad controls first.");
         }
         None
     }
@@ -92,8 +92,10 @@ impl Studio {
         self.library = self.staged_backup.take().unwrap();
         self.dirty = false;
         self.batch_dirty = false;
+        self.gain_changed = None;
+        self.gain_pointer_down = false;
         self.audio.edit(|e| {
-            e.apply_mixer(self.library.mixer);
+            e.apply_mixer(self.library.mixer.settings);
             e.bar_sync = self.library.bar_sync;
             for (d, route) in e.decks.iter_mut().zip(self.library.routes) {
                 d.division = self.library.division;

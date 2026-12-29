@@ -11,6 +11,8 @@ pub(super) fn level(value: f32) -> f32 {
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MixerSettings {
+    pub master_volume: f32,
+    pub master_db: f32,
     pub mono: bool,
     pub boost_12_db: bool,
     pub filters: bool,
@@ -25,6 +27,8 @@ pub struct MixerSettings {
 impl Default for MixerSettings {
     fn default() -> Self {
         Self {
+            master_volume: 0.7,
+            master_db: 0.,
             mono: false,
             boost_12_db: false,
             filters: false,
@@ -53,6 +57,8 @@ impl MixerSettings {
 
     pub fn valid(self) -> bool {
         !(self.power && self.equal_power)
+            && (0.0..=1.).contains(&self.master_volume)
+            && (-12.0..=12.).contains(&self.master_db)
             && (0.0..=1.).contains(&self.amount)
             && (0.0..=1.).contains(&self.upfader)
     }
@@ -79,6 +85,7 @@ impl Engine {
                 }
             }
         }
+        self.master = settings.master_volume;
         self.mixer = settings;
     }
 
@@ -118,6 +125,8 @@ fn mixer_curve_and_d_assignment_survive_reopening_without_live_levels() {
     let path = std::env::temp_dir().join(format!("openplay-curve-{}.json", std::process::id()));
     assert!(!path.exists());
     let settings = MixerSettings {
+        master_volume: 0.5,
+        master_db: -6.,
         power: true,
         mono: true,
         boost_12_db: true,
@@ -138,6 +147,7 @@ fn mixer_curve_and_d_assignment_survive_reopening_without_live_levels() {
         e.crossfade = 0.5;
         let levels = e.crossfader_levels();
         let mixer = e.mixer;
+        assert_eq!(e.master, settings.master_volume);
         e.mixer.disabled = true;
         (
             mixer,
@@ -163,7 +173,10 @@ fn eq_range_keeps_angles_and_ramps_master_and_cue() {
         cue_mix: 0.,
         ..Default::default()
     };
-    let standard = e.mixer;
+    let standard = MixerSettings {
+        master_volume: e.master,
+        ..e.mixer
+    };
     let wide = MixerSettings {
         boost_12_db: true,
         ..standard
@@ -202,4 +215,59 @@ fn eq_range_keeps_angles_and_ramps_master_and_cue() {
     for d in &e.decks[..3] {
         assert_eq!(d.eq, [-24., 0., 3.]);
     }
+}
+
+#[test]
+fn master_output_combines_volume_and_trim_only_on_the_main_bus() {
+    let legacy: MixerSettings = serde_json::from_str(r#"{"filters":true}"#).unwrap();
+    assert_eq!((legacy.master_volume, legacy.master_db), (0.7, 0.));
+    let mut settings = MixerSettings {
+        master_volume: 0.5,
+        master_db: -6.,
+        ..Default::default()
+    };
+    assert!(settings.valid());
+    for (master_volume, master_db) in [(1.1, 0.), (-0.1, 0.), (0., -13.), (1., 13.)] {
+        assert!(
+            !MixerSettings {
+                master_volume,
+                master_db,
+                ..settings
+            }
+            .valid()
+        );
+    }
+
+    let mut engine = Engine {
+        cue_mix: 0.,
+        ..Default::default()
+    };
+    engine.apply_mixer(settings);
+    let deck = &mut engine.decks[3];
+    deck.load(super::tests::track(8000, 120., |_| [0.25, -0.5]));
+    deck.headphone = true;
+    deck.gain = 1.;
+    deck.toggle();
+    let mut main = [[0.; 2]; 32];
+    let mut cue = main;
+    engine.render_with_cue(&mut main, &mut cue, 8000);
+    let expected = 0.5 * 10_f32.powf(-6. / 20.);
+    assert!((engine.master_peak - 0.5 * expected).abs() < 1e-6);
+    assert_eq!(main[31], [0.25 * expected, -0.5 * expected]);
+    assert_eq!(engine.peaks[3], 0.5);
+    assert_eq!(cue[31], [0.25, -0.5]);
+
+    settings.master_volume = 0.;
+    engine.apply_mixer(settings);
+    for block in 0..2 {
+        engine.render_with_cue(&mut main, &mut cue, 8000);
+        for (i, frame) in main.iter().enumerate() {
+            let at = (block * 32 + i + 1).min(40);
+            let ramp = 1. - at as f32 / 40.;
+            assert!((frame[1] + 0.5 * expected * ramp).abs() < 1e-6);
+            assert_eq!(cue[i], [0.25, -0.5]);
+        }
+    }
+    assert_eq!(main[31], [0.; 2]);
+    assert_eq!(engine.peaks[3], 0.5);
 }

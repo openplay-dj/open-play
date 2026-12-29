@@ -15,6 +15,7 @@ mod hot_pads;
 mod identity;
 mod interruption;
 mod library_mix;
+mod master_restore;
 mod midi;
 mod navigation;
 mod orientation;

@@ -1,3 +1,4 @@
+mod master;
 use super::*;
 
 fn zoom(app: &mut Studio, inward: bool) {
@@ -168,25 +169,7 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
         13.,
         if app.audio.failed() { GOLD } else { ON },
     );
-    text(
-        ui,
-        pos2(master_x, y + 22.),
-        Align2::LEFT_CENTER,
-        "Master",
-        13.,
-        SUB,
-    );
-    let mut master = s.master;
-    if fader(
-        ui,
-        r(master_x + 53., y + 8., end - master_x - 181., 28.),
-        "Master",
-        &mut master,
-        0.7,
-        ON,
-    ) {
-        app.audio.edit(|e| e.master = master);
-    }
+    master::controls(ui, app, s, r(master_x, y + 8., end - master_x - 128., 28.));
     let pause = button(
         ui,
         r(end - 104., y + 8., 90., 28.),

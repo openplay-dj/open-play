@@ -50,11 +50,13 @@ impl Studio {
         let now = std::time::Instant::now();
         self.checkpoint(now);
         // Never wait for the entire analysis queue to commit a user edit.
-        let gain_ready = self
-            .gain_changed
-            .is_some_and(|t| now.duration_since(t).as_millis() >= 250);
+        let gain_ready = !self.gain_pointer_down
+            && self
+                .gain_changed
+                .is_some_and(|t| now.duration_since(t).as_millis() >= 250);
+        let overdue = now.duration_since(self.last_write) >= super::session::CHECKPOINT_INTERVAL;
         let batch_ready = (self.gain_changed.is_none() && !self.busy())
-            || now.duration_since(self.last_write) >= super::session::CHECKPOINT_INTERVAL;
+            || (overdue && !(self.gain_pointer_down && self.gain_changed.is_some()));
         if self.dirty || (self.batch_dirty && (gain_ready || batch_ready)) {
             self.save();
         }

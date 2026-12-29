@@ -135,6 +135,25 @@ impl Studio {
         }
     }
 
+    pub fn set_master(&mut self, volume: f32, db: f32) {
+        let mut settings = self.library.mixer.settings;
+        settings.master_volume = volume;
+        settings.master_db = db;
+        if !settings.valid() || settings == self.library.mixer.settings {
+            return;
+        }
+        self.audio.edit(|e| e.apply_mixer(settings));
+        self.library.mixer.settings = settings;
+        self.defer_gain_save();
+    }
+
+    pub fn gain_pointer(&mut self, down: bool) {
+        if self.gain_pointer_down && !down && self.gain_changed.is_some() {
+            self.mark_settings_dirty();
+        }
+        self.gain_pointer_down = down;
+    }
+
     // Only explicit user adjustments affect decks already on air.
     fn update_gains(&mut self, only: Option<usize>) {
         let values = self.loaded.each_ref().map(|path| {
@@ -149,6 +168,10 @@ impl Studio {
                 }
             }
         });
+        self.defer_gain_save();
+    }
+
+    fn defer_gain_save(&mut self) {
         self.batch_dirty = true;
         self.gain_changed = Some(std::time::Instant::now());
     }

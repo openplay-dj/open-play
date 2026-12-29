@@ -73,9 +73,11 @@ Right-click a saved pad and choose **Edit cue…** or **Edit loop…** to change
 
 **Match levels across tracks**
 
+Open **Master ▾** for separate volume and output level controls. The header fader adjusts volume. The output slider spans −12 to +12 dB. Cmd/Ctrl-click sets 0 dB and Option/Alt-click sets +3 dB. Both settings are saved. Restoring an older backup keeps any master value that the backup omits. Start low and watch for **CLIP**.
+
 Click a mixer letter and select **EQ boost**. **+6 dB** is the default. Choose **+12 dB** for more boost. A knob halfway above neutral goes from +3 to +6 dB. Neutral and cuts down to −24 dB stay where they are. This affects all four channels, including hidden C and D. The choice is saved. Watch the master meter when boosting.
 
-Click a loaded mixer letter to set **Track gain** (±24 dB). With that slider focused, use the arrows for 0.1 dB steps or Shift+arrows for 0.01 dB. This follows the file on every deck. **Trim** stays with its channel. At the default 80% channel and 70% Master, a single track plays about 5 dB below its source with the linear crossfader centered.
+Click a loaded mixer letter to set **Track gain** (±24 dB). With that slider focused, use the arrows for 0.1 dB steps or Shift+arrows for 0.01 dB. Cmd/Ctrl-click the slider for 0 dB. Option/Alt-click restores the measured level when Auto Gain is on. This follows the file on every deck. **Trim** stays with its channel. At the default 80% channel and 70% Master, a single track plays about 5 dB below its source with the linear crossfader centered.
 
 **Auto Gain · all decks** starts off. Switching it on changes loaded decks together. Reference 92 targets −15 LUFS. Automatic boosts leave 1 dB of space below full scale where the measured sample peak allows it. This does not limit true peaks, EQ boosts, manual changes or summed tracks. Watch Master when layering. **Reset Auto** clears your adjustment to the measured gain. Turn Auto Gain off to return to the saved manual value.
 
