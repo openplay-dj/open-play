@@ -3,7 +3,8 @@ use super::*;
 #[derive(Clone)]
 pub(super) struct Draft {
     pub(super) name: String,
-    pub(super) rename: bool,
+    // Show in crate can switch the browser target while the editor is open.
+    pub(super) rename: Option<usize>,
     pub(super) focus: bool,
     pub(super) error: String,
 }
@@ -29,7 +30,11 @@ impl Browse {
             ui,
             r(end - 150., y, 72., 28.),
             "save crate",
-            if draft.rename { "Save" } else { "Create" },
+            if draft.rename.is_some() {
+                "Save"
+            } else {
+                "Create"
+            },
             INK,
             BLUE,
         )
@@ -50,10 +55,10 @@ impl Browse {
                 app.message.clear();
             }
             if !cancel {
-                let result = if draft.rename {
+                let result = if let Some(target) = draft.rename {
                     app.library
-                        .rename_crate(self.target, &draft.name)
-                        .map(|()| self.target)
+                        .rename_crate(target, &draft.name)
+                        .map(|()| target)
                 } else {
                     app.library.create_crate(&draft.name)
                 };

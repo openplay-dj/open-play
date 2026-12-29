@@ -14,7 +14,7 @@ pub(super) fn choose_parent(
         .selectable_label(c.parent.is_none(), "Top level")
         .clicked()
     {
-        *picked = Some(Choice::Parent(None));
+        *picked = Some(Choice::Parent(current, None));
         ui.close();
     }
     let mut excluded = vec![false; crates.len()];
@@ -39,7 +39,7 @@ pub(super) fn choose_parent(
                         Button::selectable(c.parent == Some(i), name).truncate(),
                     );
                     if row.on_hover_text(name).clicked() {
-                        *picked = Some(Choice::Parent(Some(i)));
+                        *picked = Some(Choice::Parent(current, Some(i)));
                         ui.close();
                     }
                 });
@@ -82,6 +82,8 @@ pub(super) fn options(
     }
 }
 
+struct DragCrate(usize);
+
 pub(super) fn list(
     ui: &mut Ui,
     crates: &[Crate],
@@ -111,6 +113,17 @@ pub(super) fn list(
     if rows.is_empty() {
         ui.weak("No matching crates");
         return None;
+    }
+    if crates.iter().any(|c| c.parent.is_some()) {
+        let root = ui
+            .add_sized(
+                [ui.available_width(), 22.],
+                Label::new("Drop here for top level").sense(Sense::hover()),
+            )
+            .on_hover_text("Drop a crate here to move it to the top level");
+        if let Some(child) = drag::drop_target::<DragCrate>(ui, &root) {
+            return Some(Choice::Parent(child.0, None));
+        }
     }
     let mut list = ScrollArea::vertical()
         .id_salt("choose crate")
@@ -151,14 +164,22 @@ pub(super) fn list(
                 };
                 let row = ui.add_sized(
                     [ui.available_width(), 24.],
-                    Button::selectable(current == i, &label).truncate(),
+                    Button::selectable(current == i, &label)
+                        .sense(Sense::click_and_drag())
+                        .truncate(),
                 );
                 color::tag(ui, &row, c.color);
+                row.dnd_set_drag_payload(DragCrate(i));
+                if let Some(child) = drag::drop_target::<DragCrate>(ui, &row)
+                    && child.0 != i
+                {
+                    choice = Some(Choice::Parent(child.0, Some(i)));
+                }
                 if row
                     .on_hover_text(if c.smart.is_some() {
-                        format!("Smart crate · {label}")
+                        format!("Smart crate · {label}. Drag onto another crate to nest.")
                     } else {
-                        format!("{label} direct tracks")
+                        format!("{label} direct tracks. Drag onto another crate to nest.")
                     })
                     .clicked()
                 {

@@ -13,6 +13,7 @@ mod crates;
 mod details;
 pub(super) mod drag;
 mod history_export;
+mod navigation;
 mod row;
 mod setlist;
 mod table;
@@ -64,7 +65,8 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     }
     let toolbar = import + 134.;
     let mut browse = crates::toolbar(ui, app, r(toolbar, y + 9., end - toolbar - 272., 28.));
-    if modal.is_none() && !browse.editing_smart && !details::dialog(ui, app) {
+    let editing = modal.is_some() || browse.editing_smart || details::dialog(ui, app);
+    if !editing {
         crates::dropped(ui, app, area, &browse);
     }
     table::search(ui, &mut app.search, end, y);
@@ -143,8 +145,12 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
         };
         text(ui, list.center(), Align2::CENTER_CENTER, msg, 14., SUB);
     }
-    let mut action = None;
-    crates::containing::list(&filtered, browse.reveal, list.height()).show_rows(
+    let mut action = if editing || browse.renaming_or_creating() {
+        None
+    } else {
+        navigation::keys(ui, &filtered, &mut browse)
+    };
+    navigation::list(ui, &filtered, &browse, list.height()).show_rows(
         &mut rows,
         ROW_HEIGHT,
         filtered.len(),

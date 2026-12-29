@@ -146,10 +146,9 @@ impl Results {
             let other = &library.rows[i];
             let order = match query.sort {
                 None => Ordering::Equal,
-                Some((
-                    col @ (Column::Track | Column::Artist | Column::Album | Column::Type),
-                    desc,
-                )) => compare(col.sort_key(other).as_deref(), name.as_deref(), desc),
+                Some((col, desc)) if col.text_sort() => {
+                    compare(col.sort_key(other).as_deref(), name.as_deref(), desc)
+                }
                 Some((column, desc)) => column.compare_rows(other, row, desc),
             };
             order.then_with(|| rank(i).cmp(&rank(id))).is_lt()
@@ -172,10 +171,20 @@ impl Results {
 }
 
 impl Column {
+    pub(super) fn text_sort(self) -> bool {
+        matches!(
+            self,
+            Self::Track | Self::Artist | Self::Album | Self::Type | Self::Comment
+        )
+    }
+
     pub(super) fn sort_key(self, row: &Row) -> Option<String> {
         match self {
             Column::Track => Some(track_name(row).to_lowercase()),
             Column::Type => file_type(row).map(str::to_ascii_lowercase),
+            Column::Comment if !row.tags.comment.trim().is_empty() => {
+                Some(row.tags.comment.trim().to_lowercase())
+            }
             Column::Artist if !row.tags.artist().is_empty() => {
                 Some(row.tags.artist().to_lowercase())
             }
@@ -195,7 +204,7 @@ impl Column {
             Column::Key => compare(a.key.as_deref(), b.key.as_deref(), desc),
             Column::Rating => compare(a.tags.rating, b.tags.rating, desc),
             Column::Plays => compare(Some(a.plays), Some(b.plays), desc),
-            Column::Track | Column::Artist | Column::Album | Column::Type => {
+            Column::Track | Column::Artist | Column::Album | Column::Type | Column::Comment => {
                 unreachable!("text sorts use cached lowercase keys")
             }
         }

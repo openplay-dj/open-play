@@ -119,10 +119,7 @@ impl Query {
             return ids;
         };
         let text_key = |&i: &T| column.sort_key(&rows[key(i)]);
-        if matches!(
-            column,
-            Column::Artist | Column::Album | Column::Track | Column::Type
-        ) {
+        if column.text_sort() {
             if descending {
                 ids.sort_by_cached_key(|i| std::cmp::Reverse(text_key(i)));
             } else {
@@ -210,7 +207,6 @@ pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, browse: &crates::Bro
     };
     for (col, bounds) in std::iter::once((Column::Track, track)).chain(layout.cells()) {
         let name = col.heading();
-        let left = bounds.left();
         let cell = bounds.translate(vec2(-4., 0.));
         let response = ui.interact(cell, id.with(col), Sense::click());
         response.widget_info(|| {
@@ -230,12 +226,12 @@ pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, browse: &crates::Bro
                 _ => Some((col, false)),
             };
         }
-        let (caption, color) = match sort {
-            Some((c, desc)) if c == col => (format!("{name} {}", if desc { "↓" } else { "↑" }), ON),
-            _ => (name.to_string(), SUB),
-        };
-        let font = if layout.tight { 10. } else { 11. };
-        text(ui, pos2(left, y), Align2::LEFT_CENTER, caption, font, color);
+        layout.heading(
+            ui,
+            bounds,
+            name,
+            sort.filter(|&(c, _)| c == col).map(|(_, desc)| desc),
+        );
     }
     if !manual && browse.list.is_none() {
         ui.data_mut(|d| match sort {

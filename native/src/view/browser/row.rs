@@ -12,36 +12,6 @@ pub(super) fn selection_id() -> Id {
     Id::new("library track selection")
 }
 
-fn prepare_shortcut(ui: &Ui) -> bool {
-    let ctx = ui.ctx();
-    if Popup::is_any_open(ctx) || ctx.memory(|m| m.top_modal_layer().is_some()) {
-        return false;
-    }
-    if ctx
-        .memory(|m| m.focused())
-        .is_some_and(|id| TextEdit::load_state(ctx, id).is_some())
-    {
-        return false;
-    }
-    ui.input(|input| {
-        input.focused
-            && !input
-                .events
-                .iter()
-                .any(|e| matches!(e, Event::Ime(_) | Event::WindowFocused(false)))
-            && input.events.iter().any(|event| match event {
-                Event::Key {
-                    key: Key::P,
-                    pressed: true,
-                    repeat: false,
-                    modifiers,
-                    ..
-                } => modifiers.matches_exact(Modifiers::COMMAND),
-                _ => false,
-            })
-    })
-}
-
 pub(super) fn row(
     ui: &mut Ui,
     rect: Rect,
@@ -63,10 +33,12 @@ pub(super) fn row(
     let title = ui.interact(target, ui.id().with(("file", i)), Sense::click_and_drag());
     let name = table::track_name(t);
     if title.clicked() || title.secondary_clicked() {
-        ui.data_mut(|d| d.insert_temp(selection_id(), i));
-        ui.ctx().request_repaint();
+        navigation::select(ui, browse.list, i, slot);
     }
-    let selected = ui.data(|d| d.get_temp::<usize>(selection_id()) == Some(i));
+    let selected = navigation::selected(ui, browse.list, i, slot);
+    if title.has_focus() {
+        navigation::title_focus(ui, title.id);
+    }
     title.widget_info(|| {
         WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, name.as_ref())
     });
@@ -162,7 +134,8 @@ pub(super) fn row(
             ui.label(format!("Comment · {}", t.tags.comment));
         }
         ui.weak(t.path.display().to_string());
-        ui.label("Click to select. Cmd/Ctrl+P adds the selected track to Prepare.");
+        ui.label("Click to select. ↑/↓ moves through matching tracks.");
+        ui.label("Shift+←/→ loads A/B. Cmd/Ctrl+P adds to Prepare.");
         ui.label("Drag onto a paused deck. Right-click for details, Prepare, History and crates.");
     });
     for (column, rect) in layout.cells() {
@@ -245,9 +218,6 @@ pub(super) fn row(
         if load.is_pointer_button_down_on() && ui.input(|input| input.pointer.primary_down()) {
             return Some(Action::Claim(d));
         }
-    }
-    if selected && ui.is_rect_visible(rect) && prepare_shortcut(ui) {
-        return Some(Action::List(setlist::Edit::Queue(i)));
     }
     picked
 }

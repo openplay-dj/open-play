@@ -21,6 +21,10 @@ pub(super) struct Browse {
 }
 
 impl Browse {
+    pub(super) fn renaming_or_creating(&self) -> bool {
+        self.draft.is_some()
+    }
+
     fn controls(&mut self, ui: &mut Ui, app: &mut Studio, area: Rect) {
         let x = area.left();
         let y = area.top();
@@ -69,7 +73,7 @@ impl Browse {
                     c.name
                 )
             } else {
-                dropped = drag::crate_target(ui, &response);
+                dropped = drag::track_target(ui, &response);
                 format!(
                     "Open {} · {} tracks. Drop a track title here to add it.",
                     c.name,
@@ -102,9 +106,21 @@ impl Browse {
                         self.open = true;
                         return;
                     }
-                    chooser::Choice::Parent(parent) => {
-                        match app.library.set_parent(self.target, parent) {
-                            Ok(()) => app.mark_dirty(),
+                    chooser::Choice::Parent(child, parent) => {
+                        match app.library.set_parent(child, parent) {
+                            Ok(()) => {
+                                app.message = match parent {
+                                    Some(p) => format!(
+                                        "{} under {}",
+                                        app.library.crates()[child].name,
+                                        app.library.crates()[p].name
+                                    ),
+                                    None => {
+                                        format!("{} at top level", app.library.crates()[child].name)
+                                    }
+                                };
+                                app.mark_dirty();
+                            }
                             Err(reason) => app.message = reason,
                         }
                         return;
@@ -182,7 +198,7 @@ impl Browse {
                     .filter(|_| rename)
                     .map(|c| c.name.clone())
                     .unwrap_or_default(),
-                rename,
+                rename: rename.then_some(self.target),
                 focus: true,
                 error: String::new(),
             });

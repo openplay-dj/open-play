@@ -259,3 +259,31 @@ fn file_type_filter_sort_and_relink_preserve_crate_order() {
     assert!(layout.title.left() > 204.);
     assert_eq!(layout.cells().last().unwrap().1.right(), 970. - 332.);
 }
+
+#[test]
+fn comment_edit_reorders_filtered_crate_without_moving_ties() {
+    let mut lib = Library::open(None).unwrap();
+    let set = lib.create_crate("Set").unwrap();
+    for (i, comment) in ["club intro", "Club ending", "CLUB INTRO", "other"]
+        .into_iter()
+        .enumerate()
+    {
+        let id = lib.add(format!("song-{i}.wav").into());
+        lib.edit_row(id).tags.comment = comment.into();
+    }
+    lib.append_tracks(set, vec![2, 0, 3, 1]).unwrap();
+    let mut query = Query {
+        generation: 1,
+        scope: Some(set),
+        search: "club".into(),
+        sort: Some((Column::Comment, false)),
+    };
+    let result = query.clone().resolve(&lib, None, None);
+    assert_eq!(ids(&result.rows), [1, 2, 0]);
+    lib.edit_row(3).tags.comment = "Club break".into();
+    query.generation += 1;
+    let result = query.clone().resolve(&lib, Some(result), Some((2, 3)));
+    assert_eq!(ids(&result.rows), [3, 1, 2, 0]);
+    assert_eq!(ids(&result.rows), query.run(&lib));
+    assert_eq!(lib.crate_members(set).unwrap(), [2, 0, 3, 1]);
+}

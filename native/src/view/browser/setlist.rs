@@ -98,16 +98,25 @@ pub(super) fn tabs(ui: &mut Ui, rect: Rect, app: &mut Studio, browse: &mut crate
     ] {
         let selected = matches!(browse.list, Some(List::History(_))) && list == List::History(None)
             || browse.list == Some(list);
-        if button(
+        let tab = button(
             ui,
             r(x, rect.top(), 74., 24.),
             name,
             name,
             INK,
             if selected { BLUE } else { CTRL },
-        )
-        .clicked()
+        );
+        if list == List::Prepare
+            && let Some(row) = drag::track_target(ui, &tab)
         {
+            if app.library.prepared().contains(&row) {
+                app.message = "Already in Prepare".into();
+            } else if row < app.library.rows.len() {
+                Edit::Queue(row).apply(app);
+                app.message = "Added to Prepare".into();
+            }
+        }
+        if tab.clicked() {
             browse.open = false;
             browse.reveal = None;
             browse.list = Some(list);

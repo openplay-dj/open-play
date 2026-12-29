@@ -1,0 +1,91 @@
+use super::*;
+use egui::{Key, Modifiers};
+use std::fs;
+
+fn key(app: &mut Studio, ctx: &Context, key: Key, modifiers: Modifiers) {
+    let events = [true, false].map(|pressed| Event::Key {
+        key,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers,
+    });
+    frame(app, ctx, events.into());
+}
+
+#[test]
+fn filtered_library_keys_follow_order_and_protect_playback() {
+    let dir = std::env::temp_dir().join(format!("openplay-library-keys-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let paths = ["mix-zulu", "skip", "mix-alpha"].map(|s| dir.join(format!("{s}.wav")));
+    for file in &paths {
+        fs::write(file, recovery::fixture_wav()).unwrap();
+    }
+    let mut app = Studio::new(4, None, false).unwrap();
+    app.import(paths.to_vec(), false);
+    recovery::settle(&mut app);
+    let ctx = Context::default();
+    view::style(&ctx);
+    app.search = "mix".into();
+    let hit = |app: &mut Studio, name| {
+        let p = text_position(app, &ctx, name);
+        click(app, &ctx, p.x, p.y);
+    };
+    hit(&mut app, "TRACK");
+    hit(&mut app, "mix-alpha");
+    key(&mut app, &ctx, Key::ArrowDown, Modifiers::NONE);
+    key(&mut app, &ctx, Key::P, Modifiers::COMMAND);
+    assert_eq!(
+        app.library.prepared(),
+        &[app.library.index(&paths[0]).unwrap()]
+    );
+    key(&mut app, &ctx, Key::ArrowRight, Modifiers::SHIFT);
+    recovery::settle(&mut app);
+    assert_eq!(app.loaded[1].as_ref(), Some(&paths[0]));
+    app.act(1, engine::Deck::toggle);
+    key(&mut app, &ctx, Key::ArrowUp, Modifiers::NONE);
+    key(&mut app, &ctx, Key::ArrowRight, Modifiers::SHIFT);
+    assert!(app.message.contains("Pause"));
+    key(
+        &mut app,
+        &ctx,
+        Key::ArrowLeft,
+        Modifiers::SHIFT | Modifiers::ALT,
+    );
+    assert!(app.pending[0].is_none());
+    key(&mut app, &ctx, Key::ArrowLeft, Modifiers::SHIFT);
+    recovery::settle(&mut app);
+    assert_eq!(app.loaded[0].as_ref(), Some(&paths[2]));
+    assert_eq!(app.loaded[1].as_ref(), Some(&paths[0]));
+    assert!(app.audio.edit(|e| e.decks[1].playing));
+    app.stop_all();
+    app.search = "skip".into();
+    key(&mut app, &ctx, Key::ArrowRight, Modifiers::SHIFT);
+    assert!(app.pending[1].is_none());
+    app.search.clear();
+    hit(&mut app, "Search tracks or type:flac");
+    key(&mut app, &ctx, Key::ArrowRight, Modifiers::SHIFT);
+    assert!(app.pending[1].is_none());
+    assert!(!app.audible);
+    drop(app);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn keyboard_history_tracks_repeated_entries_by_slot() {
+    let mut app = Studio::new(4, None, false).unwrap();
+    let ctx = Context::default();
+    view::style(&ctx);
+    let a = app.library.add("first.wav".into());
+    let b = app.library.add("repeat.wav".into());
+    for id in [a, b, b] {
+        assert!(app.library.record_play(id, 0, true));
+    }
+    let p = text_position(&mut app, &ctx, "History");
+    click(&mut app, &ctx, p.x, p.y);
+    for _ in 0..3 {
+        key(&mut app, &ctx, Key::ArrowDown, Modifiers::NONE);
+    }
+    key(&mut app, &ctx, Key::P, Modifiers::COMMAND);
+    assert_eq!(app.library.prepared(), [a]);
+}

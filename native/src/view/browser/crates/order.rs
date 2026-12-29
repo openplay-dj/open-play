@@ -1,8 +1,13 @@
 use super::*;
 
+struct OrderTrack {
+    set: usize,
+    row: usize,
+}
+
 pub(super) fn order(ui: &mut Ui, app: &mut Studio, index: usize, rect: Rect) {
     let response = button(ui, rect, "crate order", "Order", ON, CTRL)
-        .on_hover_text("Move tracks up or down in the saved crate order");
+        .on_hover_text("Drag titles or use Up and Down to change saved order");
     let mut movement = None;
     Popup::from_toggle_button_response(&response)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
@@ -13,7 +18,7 @@ pub(super) fn order(ui: &mut Ui, app: &mut Studio, index: usize, rect: Rect) {
             ui.add(
                 Label::new(RichText::new(format!("Saved order · {}", c.name)).strong()).truncate(),
             );
-            ui.weak("This list ignores search and column sorting.");
+            ui.weak("Drag to a position. Search and sorting are ignored.");
             ui.separator();
             ScrollArea::vertical()
                 .max_height(232.)
@@ -27,8 +32,18 @@ pub(super) fn order(ui: &mut Ui, app: &mut Studio, index: usize, rect: Rect) {
                             ui.allocate_exact_size(vec2(ui.available_width(), 28.), Sense::hover());
                         let name = line.with_max_x(line.right() - 110.);
                         label(ui, name, &format!("{}. {title}", pos + 1), 13., INK);
-                        ui.interact(name, ui.id().with(("order title", row)), Sense::hover())
+                        let title = ui
+                            .interact(name, ui.id().with(("order title", row)), Sense::drag())
+                            .on_hover_cursor(CursorIcon::Grab)
                             .on_hover_text(track.path.display().to_string());
+                        title.dnd_set_drag_payload(OrderTrack { set: index, row });
+                        if let Some(source) = drag::drop_target::<OrderTrack>(ui, &title)
+                            && source.set == index
+                            && source.row != row
+                            && let Some(from) = c.tracks.iter().position(|&id| id == source.row)
+                        {
+                            movement = Some((from, pos));
+                        }
                         for (direction, adjust, x) in [
                             ("Up", -1, line.right() - 104.),
                             ("Down", 1, line.right() - 50.),

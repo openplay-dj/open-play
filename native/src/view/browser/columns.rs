@@ -14,32 +14,31 @@ impl Column {
             Self::Plays => "PLAYS",
             Self::Type => "TYPE",
             Self::Rating => "RATING",
+            Self::Comment => "COMMENT",
         }
     }
 
-    fn width(self, extra: f32, tight: bool) -> f32 {
-        if tight {
-            return match self {
-                Self::Track => unreachable!("title takes the remaining width"),
-                Self::Bpm => 48.,
-                Self::Key => 36.,
-                Self::Length => 53.,
-                Self::Artist => 44.,
-                Self::Album => 45.,
-                Self::Plays => 42.,
-                Self::Type => 40.,
-                Self::Rating => 46.,
-            };
-        }
-        match self {
+    fn width(self, size: Sizing) -> f32 {
+        // At the minimum width an inline sort arrow no longer fits. Reserve
+        // space for the label alone and draw the indicator below it.
+        let (normal, tight, narrow) = match self {
             Self::Track => unreachable!("title takes the remaining width"),
-            Self::Bpm => 58. + extra.min(10.),
-            Self::Key => 46. + extra.min(12.),
-            Self::Length => 64. + extra.min(4.),
-            Self::Artist | Self::Album => 58. + extra,
-            Self::Plays => 52.,
-            Self::Type => 46.,
-            Self::Rating => 56.,
+            Self::Bpm => (58. + size.extra.min(10.), 48., 46.),
+            Self::Key => (46. + size.extra.min(12.), 36., 28.),
+            Self::Length => (64. + size.extra.min(4.), 53., 44.),
+            Self::Artist => (58. + size.extra, 44., 37.),
+            Self::Album => (58. + size.extra, 45., 38.),
+            Self::Plays => (52., 42., 34.),
+            Self::Type => (46., 40., 30.),
+            Self::Rating => (56., 46., 40.),
+            Self::Comment => (86. + size.extra, 62., 57.),
+        };
+        if size.narrow {
+            narrow
+        } else if size.tight {
+            tight
+        } else {
+            normal
         }
     }
 
@@ -60,6 +59,7 @@ impl Column {
             Self::Length => ("".into(), SUB),
             Self::Artist => (row.tags.artist().into(), INK),
             Self::Album => (row.tags.album().into(), INK),
+            Self::Comment => (row.tags.comment.trim().into(), INK),
             Self::Plays => (row.plays.to_string().into(), SUB),
             Self::Rating => match row.tags.rating {
                 Some(stars) => (format!("{stars}/5").into(), GOLD),
@@ -82,15 +82,21 @@ impl Column {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct Sizing {
+    extra: f32,
+    tight: bool,
+    narrow: bool,
+}
+
 // Headers and rows use the same boundaries. Tabs can sit over the preview
 // instead of squeezing the title when all optional fields are requested.
 pub(super) struct Layout<'a> {
     fields: &'a [Column],
-    extra: f32,
+    size: Sizing,
     pub title: Rect,
     pub tabs: f32,
     pub compact: bool,
-    pub tight: bool,
 }
 
 impl<'a> Layout<'a> {
@@ -99,14 +105,20 @@ impl<'a> Layout<'a> {
         // Preserve the full waveform, a readable title and all deck buttons
         // even at minimum window width with every column selected.
         let extra = if fields.len() >= 7 {
-            let base = if fields.len() == 8 { 1056. } else { 1000. };
+            let base = 1000. + 56. * (fields.len() - 7) as f32;
             ((area.width() - base) / 5.).clamp(-6., 108.)
         } else {
             ((area.width() - 970.) / 4.).clamp(0., 108.)
         };
-        let total = |tight| fields.iter().map(|c| c.width(extra, tight)).sum::<f32>();
-        let tight = area.width() - 332. - 228. - total(false) < 56.;
-        let width = total(tight);
+        let total = |size| fields.iter().map(|c| c.width(size)).sum::<f32>();
+        let available = area.width() - 332. - 228. - 56.;
+        let mut size = Sizing {
+            extra,
+            ..Default::default()
+        };
+        size.tight = total(size) > available;
+        size.narrow = size.tight && total(size) > available;
+        let width = total(size);
         let right = area.right() - 332. - width;
         let title = area.with_min_x(area.left() + 220.).with_max_x(right - 8.);
         let compact = title.width() < 216.;
@@ -118,11 +130,38 @@ impl<'a> Layout<'a> {
         Self {
             fields,
             title,
-            extra,
+            size,
             tabs,
             compact,
-            tight,
         }
+    }
+
+    pub fn heading(&self, ui: &Ui, bounds: Rect, name: &str, descending: Option<bool>) {
+        let font = if self.size.tight { 10. } else { 11. };
+        let (caption, color) = match descending {
+            Some(desc) if self.size.narrow => {
+                let pos = bounds.center_bottom() - vec2(0., 4.);
+                let delta = if desc { 2. } else { -2. };
+                let points = vec![
+                    pos + vec2(-4., -delta),
+                    pos + vec2(4., -delta),
+                    pos + vec2(0., delta),
+                ];
+                ui.painter()
+                    .add(Shape::convex_polygon(points, ON, Stroke::NONE));
+                (name.into(), ON)
+            }
+            Some(desc) => (format!("{name} {}", if desc { "↓" } else { "↑" }), ON),
+            None => (name.to_owned(), SUB),
+        };
+        text(
+            ui,
+            bounds.left_center(),
+            Align2::LEFT_CENTER,
+            caption,
+            font,
+            color,
+        );
     }
 
     pub fn cells(&self) -> impl Iterator<Item = (Column, Rect)> + '_ {
@@ -131,7 +170,7 @@ impl<'a> Layout<'a> {
             let rect = r(
                 left,
                 self.title.top(),
-                col.width(self.extra, self.tight),
+                col.width(self.size),
                 self.title.height(),
             );
             left = rect.right();

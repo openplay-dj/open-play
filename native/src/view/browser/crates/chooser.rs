@@ -3,7 +3,7 @@ use crate::library::Crate;
 pub(super) enum Choice {
     Select(usize),
     Settings(Setting),
-    Parent(Option<usize>),
+    Parent(usize, Option<usize>),
     Include,
     Move(usize),
     Remove,

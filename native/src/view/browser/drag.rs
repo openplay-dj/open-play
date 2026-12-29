@@ -9,8 +9,15 @@ pub(super) fn start(title: &Response, row: usize) {
     title.clone().on_hover_cursor(CursorIcon::Grab);
 }
 
-pub(super) fn crate_target(ui: &Ui, target: &Response) -> Option<usize> {
-    target.dnd_hover_payload::<TrackRow>()?;
+pub(super) fn track_target(ui: &Ui, target: &Response) -> Option<usize> {
+    drop_target::<TrackRow>(ui, target).map(|row| row.0)
+}
+
+pub(super) fn drop_target<T: Send + Sync + 'static>(
+    ui: &Ui,
+    target: &Response,
+) -> Option<std::sync::Arc<T>> {
+    target.dnd_hover_payload::<T>()?;
     if !ui.input(|i| i.focused) {
         return None;
     }
@@ -19,7 +26,7 @@ pub(super) fn crate_target(ui: &Ui, target: &Response) -> Option<usize> {
     if !ui.input(|i| i.pointer.primary_released()) {
         return None;
     }
-    target.dnd_release_payload::<TrackRow>().map(|row| row.0)
+    target.dnd_release_payload::<T>()
 }
 
 // File events on some platforms only carry paths. A stale pointer position

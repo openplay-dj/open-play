@@ -163,10 +163,11 @@ impl Library {
 
     pub fn move_crate_track(&mut self, index: usize, from: usize, to: usize) -> Result<(), String> {
         let tracks = self.manual_tracks(index)?;
-        if from >= tracks.len() || to >= tracks.len() || from.abs_diff(to) != 1 {
-            return Err("Choose an adjacent track in this crate.".into());
+        if from >= tracks.len() || to >= tracks.len() {
+            return Err("Choose a track in this crate.".into());
         }
-        tracks.swap(from, to);
+        let row = tracks.remove(from);
+        tracks.insert(to, row);
         Ok(())
     }
 
