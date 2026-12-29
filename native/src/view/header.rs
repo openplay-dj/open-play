@@ -1,4 +1,51 @@
 use super::*;
+
+fn zoom(app: &mut Studio, inward: bool) {
+    let factor = if inward { 0.5 } else { 2. };
+    app.zoom = (app.zoom * factor).clamp(1., 16.);
+}
+
+pub(super) fn zoom_keys(ctx: &Context, app: &mut Studio, was_blocked: bool) {
+    if was_blocked || transport::blocked(ctx, app) {
+        return;
+    }
+    let before = app.zoom;
+    ctx.input(|input| {
+        let allowed = |mods: Modifiers| mods.is_none() || mods == Modifiers::SHIFT;
+        if !input.focused
+            || !allowed(input.modifiers)
+            || input.pointer.any_down()
+            || input.pointer.any_released()
+            || input.key_pressed(Key::Escape)
+            || input
+                .events
+                .iter()
+                .any(|e| matches!(e, Event::Ime(_) | Event::WindowFocused(false)))
+        {
+            return;
+        }
+        for event in &input.events {
+            if let Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } = event
+                && allowed(*modifiers)
+            {
+                match key {
+                    Key::Plus | Key::Equals => zoom(app, true),
+                    Key::Minus => zoom(app, false),
+                    _ => {}
+                }
+            }
+        }
+    });
+    if app.zoom != before {
+        ctx.request_repaint();
+    }
+}
+
 pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     let (x, y, end) = (rect.left() + 16., rect.top(), rect.right());
     let compact = rect.width() < 1080.;
@@ -50,8 +97,11 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
             vec2(30., 28.),
         ),
     );
-    if button(ui, r(zoom_x, y + 8., 27., 28.), "out", "−", INK, CTRL).clicked() {
-        app.zoom = (app.zoom * 2.).min(16.);
+    if button(ui, r(zoom_x, y + 8., 27., 28.), "out", "−", INK, CTRL)
+        .on_hover_text("Zoom waveforms out (− or _)")
+        .clicked()
+    {
+        zoom(app, false);
     }
     text(
         ui,
@@ -61,8 +111,11 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
         13.,
         SUB,
     );
-    if button(ui, r(zoom_x + 68., y + 8., 27., 28.), "in", "+", INK, CTRL).clicked() {
-        app.zoom = (app.zoom / 2.).max(1.);
+    if button(ui, r(zoom_x + 68., y + 8., 27., 28.), "in", "+", INK, CTRL)
+        .on_hover_text("Zoom waveforms in (+ or =)")
+        .clicked()
+    {
+        zoom(app, true);
     }
     if app.loaded.iter().all(Option::is_none)
         && !app.busy()

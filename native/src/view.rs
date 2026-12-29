@@ -239,6 +239,7 @@ impl Studio {
             timed!(load, self.tick());
         }
         scratch::release_stale(ctx, self);
+        decks::cue::release_stale(ctx, self);
         transport::pointer_cue(ctx, self);
         let blocked = transport::blocked(ctx, self);
         roll::release_stale(ctx, self);
@@ -264,7 +265,9 @@ impl Studio {
         performance::panel(ctx, self, &s);
         slip::release_stale(ctx, self);
         pitch_play::release_stale(ctx, self);
+        decks::cue::release_stale(ctx, self);
         tempo::finish_jog(ctx, self);
+        header::zoom_keys(ctx, self, blocked);
         transport::keys(ctx, self, blocked);
         if after_input {
             timed!(load, self.tick());

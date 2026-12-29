@@ -4,6 +4,7 @@ use super::{Deck, Studio};
 pub(super) enum CueSource {
     Pointer,
     Keyboard,
+    FocusedButton,
     Midi,
 }
 
@@ -12,6 +13,15 @@ impl Studio {
         // A newer on-screen Stop or Play retires older queued MIDI commands.
         self.midi.invalidate(d);
         self.act_from(d, action, CueSource::Pointer);
+    }
+
+    pub fn press_cue_button(&mut self, d: usize) {
+        self.midi.invalidate(d);
+        self.act_from(d, Deck::cue_down, CueSource::FocusedButton);
+    }
+
+    pub fn release_cue_button(&mut self, d: usize) {
+        self.release_from(CueSource::FocusedButton, Some(d));
     }
 
     pub fn press_cue_key(&mut self, d: usize) {

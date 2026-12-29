@@ -16,7 +16,7 @@ pub(super) fn blocked(ctx: &Context, app: &Studio) -> bool {
     app.pads.is_some()
         || app.editor.is_some()
         || app.restore_summary().is_some()
-        || ctx.wants_keyboard_input()
+        || (ctx.wants_keyboard_input() && !decks::shortcut_focus(ctx, app))
         || Popup::is_any_open(ctx)
         || ctx.memory(|m| m.top_modal_layer().is_some())
 }

@@ -85,7 +85,7 @@ pub(in crate::view) fn finish_jog(ctx: &Context, app: &Studio) {
         || app.restore_summary().is_some()
         || Popup::is_any_open(ctx)
         || ctx.memory(|m| m.top_modal_layer().is_some());
-    let typing = ctx.wants_keyboard_input();
+    let typing = ctx.wants_keyboard_input() && !crate::view::decks::shortcut_focus(ctx, app);
     ctx.input(|i| {
         if blocked
             || !i.focused

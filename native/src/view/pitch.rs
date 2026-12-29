@@ -121,7 +121,7 @@ pub(super) fn key_sync(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
 }
 
 pub(super) fn shortcuts(ctx: &Context, app: &mut Studio) {
-    if super::transport::blocked(ctx, app) || ctx.memory(|m| m.focused().is_some()) {
+    if super::transport::blocked(ctx, app) {
         return;
     }
     let mut toggle = [false; 2];

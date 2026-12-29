@@ -1,4 +1,91 @@
 use super::*;
+use egui::{Key, Modifiers};
+
+fn seek_key(app: &mut Studio, ctx: &Context, key: Key, modifiers: Modifiers, hold: bool) {
+    for &(pressed, repeat) in &[(true, false), (true, true), (false, false)] {
+        if repeat && !hold {
+            continue;
+        }
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360., 900.))),
+            modifiers,
+            events: vec![Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed,
+                repeat,
+                modifiers,
+            }],
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| app.draw(ctx));
+    }
+}
+
+#[test]
+fn overview_keyboard_tracks_focus_protection_and_replacement() {
+    let dir = std::env::temp_dir().join(format!("openplay-seek-keys-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let paths = ["first", "next"].map(|s| dir.join(format!("{s}.wav")));
+    for file in &paths {
+        std::fs::write(file, recovery::fixture_wav()).unwrap();
+    }
+    let mut app = Studio::new(4, None, false).unwrap();
+    assert!(!app.audible);
+    app.import(paths.to_vec(), true);
+    recovery::settle(&mut app);
+    let ctx = Context::default();
+    view::style(&ctx);
+    frame(&mut app, &ctx, vec![]);
+    let at = |app: &Studio| app.audio.edit(|e| e.decks[0].position);
+    let key = |app: &mut Studio, k, m| seek_key(app, &ctx, k, m, false);
+    click(&mut app, &ctx, 282., 310.);
+    let start = at(&app);
+    assert!((38000. ..42000.).contains(&start));
+    seek_key(&mut app, &ctx, Key::ArrowRight, Modifiers::NONE, true);
+    assert!((at(&app) - start - 16000.).abs() < 1e-5);
+    key(&mut app, Key::ArrowLeft, Modifiers::NONE);
+    assert!((at(&app) - start - 8000.).abs() < 1e-5);
+    key(&mut app, Key::End, Modifiers::NONE);
+    assert_eq!(at(&app), 80000.);
+    key(&mut app, Key::Home, Modifiers::NONE);
+    assert_eq!(at(&app), 0.);
+    for modifiers in [Modifiers::COMMAND, Modifiers::CTRL, Modifiers::ALT] {
+        key(&mut app, Key::ArrowRight, modifiers);
+        assert_eq!(at(&app), 0.);
+    }
+    app.library.protect_seek = true;
+    click(&mut app, &ctx, 282., 310.);
+    // Muted playback still advances. Use B at the same rate as a reference.
+    let gap = |app: &Studio| {
+        app.audio
+            .edit(|e| e.decks[0].position - e.decks[1].position)
+    };
+    app.audio.edit(|e| {
+        e.decks[0].toggle();
+        e.decks[1].toggle();
+    });
+    key(&mut app, Key::ArrowLeft, Modifiers::NONE);
+    assert!(app.message.contains("protected") && (gap(&app) - start).abs() < 1e-5);
+    key(&mut app, Key::ArrowRight, Modifiers::SHIFT);
+    assert!((gap(&app) - start - 8000.).abs() < 1e-5);
+    assert!(app.audio.edit(|e| e.decks[0].playing && e.decks[1].playing));
+    app.act(0, engine::Deck::toggle);
+    app.act(1, engine::Deck::toggle);
+    let paused = at(&app);
+    frame(&mut app, &ctx, vec![Event::WindowFocused(false)]);
+    key(&mut app, Key::Home, Modifiers::NONE);
+    assert_eq!(at(&app), paused);
+
+    click(&mut app, &ctx, 282., 310.);
+    app.request(1, 0);
+    recovery::settle(&mut app);
+    key(&mut app, Key::ArrowRight, Modifiers::NONE);
+    assert_eq!(app.loaded[0], Some(paths[1].clone()));
+    assert_eq!(at(&app), 0.);
+    drop(app);
+    std::fs::remove_dir_all(dir).unwrap();
+}
 
 #[test]
 fn preview_hold_and_release_do_not_repeat_a_seek() {
@@ -79,6 +166,19 @@ fn local_needle_lock_and_phase_recovery() {
     });
     shift_click(&mut app, &ctx, pos2(x, 502.));
     assert!((0.23..0.29).contains(&at(&app)), "Shift seek {}", at(&app));
+    let relative = |app: &Studio, step: f64| {
+        app.audio.edit(|e| {
+            let a = &e.decks[0];
+            let d = &e.decks[3];
+            let target = d.position + step * d.track.as_ref().unwrap().rate as f64;
+            d.grid.as_ref().unwrap().beat_at(target) - a.grid.as_ref().unwrap().beat_at(a.position)
+        })
+    };
+    for (key, step) in [(Key::ArrowRight, 1.), (Key::ArrowLeft, -1.)] {
+        let expected = relative(&app, step);
+        seek_key(&mut app, &ctx, key, Modifiers::SHIFT, false);
+        assert!((relative(&app, 0.) - expected).abs() < 0.0001);
+    }
     let offset = |app: &Studio| {
         app.audio.edit(|e| {
             let beats = e

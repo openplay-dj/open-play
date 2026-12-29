@@ -1,4 +1,9 @@
+pub(super) mod cue;
 mod seek;
+
+pub(super) fn shortcut_focus(ctx: &Context, app: &Studio) -> bool {
+    seek::owns_focus(ctx, app) || cue::owns_focus(ctx, app)
+}
 use super::{Channel, controls::*};
 use crate::{engine::Deck, studio::Studio, wave};
 use eframe::egui::*;
@@ -15,9 +20,9 @@ fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rect) 
     let stop_x = play_x + play_w + gap;
     let cue =
         button(ui, r(x, y - 17., cue_w, 34.), "cue", "CUE", GOLD, CTRL).on_hover_text(match d {
-            0 => "Cue A (I) · hold to audition · W to keep playing",
-            1 => "Cue B (K) · hold to audition · S to keep playing",
-            _ => "Set while paused · hold to audition · press Space to latch",
+            0 => "Cue A · Hold I or focus and hold Space/Enter · W to keep playing",
+            1 => "Cue B · Hold K or focus and hold Space/Enter · S to keep playing",
+            _ => "Set while paused · hold Cue or focus and hold Space/Enter · Play to latch",
         });
     if (cue.is_pointer_button_down_on() || cue.clicked_by(PointerButton::Primary))
         // A release over Cue and a fresh press elsewhere can share one frame.
@@ -27,6 +32,7 @@ fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rect) 
         && ui.is_enabled()
         && !app.held[d]
     {
+        cue.request_focus();
         app.act(d, Deck::cue_down);
         // A short tap can arrive entirely within one paint interval.
         if !ui.input(|i| i.pointer.primary_down()) {
@@ -47,6 +53,7 @@ fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rect) 
         INK,
         if s.playing { BLUE } else { CTRL },
     );
+    cue::keyboard(app, d, &cue, &play);
     if play.is_pointer_button_down_on() {
         app.cancel_autoplay(d);
     }
@@ -206,7 +213,7 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, snapshot: &super::Snapshot
 
             super::timing::controls(ui, app, d, snapshot, body);
             if !pending {
-                seek::preview(ui, app, d, preview, s.playing);
+                seek::preview(ui, app, d, preview, s);
             }
             let stop = transport(ui, app, d, s, strip);
             super::tempo::controls(ui, app, d, s, strip);

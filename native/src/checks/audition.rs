@@ -150,3 +150,75 @@ fn short_cue_tap_in_one_frame_returns_a_playing_deck_to_cue() {
         assert!(!app.held[0]);
     }
 }
+
+#[test]
+fn focused_cue_owns_its_key_until_release_blur_or_latch() {
+    use egui::{Key, Modifiers};
+    let path = std::env::temp_dir().join(format!("openplay-focuscue-{}.wav", std::process::id()));
+    std::fs::write(&path, recovery::fixture_wav()).unwrap();
+    let mut app = Studio::new(4, None, false).unwrap();
+    assert!(!app.audible);
+    app.import(vec![path.clone(); 4], true);
+    recovery::settle(&mut app);
+    std::fs::remove_file(path).unwrap();
+    let ctx = Context::default();
+    view::style(&ctx);
+    let press = |key, pressed, modifiers| Event::Key {
+        key,
+        pressed,
+        physical_key: Some(key),
+        repeat: false,
+        modifiers,
+    };
+    let space = |pressed| press(Key::Space, pressed, Modifiers::NONE);
+    let enter = |pressed| press(Key::Enter, pressed, Modifiers::NONE);
+    let check = |app: &Studio, d: usize, playing: bool, held: bool| {
+        assert_eq!(app.held[d], held);
+        assert_eq!(app.audio.edit(|e| e.decks[d].playing), playing);
+    };
+    frame(&mut app, &ctx, vec![]);
+    click(&mut app, &ctx, 831., 579.);
+    frame(
+        &mut app,
+        &ctx,
+        vec![press(Key::Space, true, Modifiers::COMMAND), space(false)],
+    );
+    check(&app, 3, false, false);
+    frame(&mut app, &ctx, vec![space(true)]);
+    check(&app, 3, true, true);
+    frame(
+        &mut app,
+        &ctx,
+        vec![press(Key::Space, false, Modifiers::SHIFT)],
+    );
+    check(&app, 3, false, false);
+    assert_eq!(app.audio.edit(|e| e.decks[3].position), 0.);
+    frame(&mut app, &ctx, vec![enter(true)]);
+    check(&app, 3, true, true);
+    frame(&mut app, &ctx, vec![Event::WindowFocused(false)]);
+    check(&app, 3, false, false);
+    frame(&mut app, &ctx, vec![enter(false)]);
+    assert!(app.library.history().is_empty());
+    click(&mut app, &ctx, 831., 579.);
+    frame(&mut app, &ctx, vec![space(true)]);
+    check(&app, 3, true, true);
+    app.audio.edit(|e| e.render(&mut [[0.; 2]; 1024], 8000));
+    let before = app.audio.edit(|e| e.decks[3].position);
+    click(&mut app, &ctx, 897., 579.);
+    frame(&mut app, &ctx, vec![space(false)]);
+    check(&app, 3, true, false);
+    assert!(app.audio.edit(|e| e.decks[3].position) >= before);
+    assert_eq!(app.library.history().len(), 1);
+    app.stop_all();
+    click(&mut app, &ctx, 32., 391.);
+    frame(&mut app, &ctx, vec![enter(true)]);
+    check(&app, 0, true, true);
+    frame(&mut app, &ctx, vec![press(Key::W, true, Modifiers::NONE)]);
+    frame(
+        &mut app,
+        &ctx,
+        vec![enter(false), press(Key::W, false, Modifiers::NONE)],
+    );
+    check(&app, 0, true, false);
+    app.stop_all();
+}
