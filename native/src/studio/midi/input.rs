@@ -28,7 +28,7 @@ impl Sender {
                 11 => {
                     matches!((ch, n), (1 | 2 | 4 | 5, 8 | 40))
                         || self.mapping == Mapping::HerculesMixer
-                            && extra_cc(ch, n, value).is_some()
+                            && extra_cc(ch, n, value, when).is_some()
                 }
                 _ => false,
             },
@@ -118,6 +118,24 @@ impl Input {
         Ok(input)
     }
 
+    // Retire the gesture without releasing the physical key. A late surface
+    // tick must not become a bend or a seek on the next transport.
+    pub(super) fn retire_touch(&mut self, deck: usize) {
+        if deck < 2 {
+            for ch in [deck + 1, deck + 4] {
+                if self.pressed[ch][8].is_some() {
+                    self.pressed[ch][8] = Some(self.since[deck]);
+                }
+            }
+        }
+    }
+
+    fn retired_touch(&self, deck: usize) -> bool {
+        [deck + 1, deck + 4]
+            .into_iter()
+            .any(|ch| self.pressed[ch][8].is_some_and(|start| start <= self.since[deck]))
+    }
+
     pub(super) fn next(&mut self) -> Result<Option<(usize, Action)>, &'static str> {
         while let Ok((when, [status, n, v])) = self.queue.pop() {
             if self.overflow.load(Ordering::Acquire) || when.elapsed() > Duration::from_millis(500)
@@ -139,12 +157,20 @@ impl Input {
                     let Some(action) = note(self.mapping, ch, n, when) else {
                         continue;
                     };
+                    let down = status >> 4 == 9 && v != 0;
+                    if down && let Action::Touch { fast, .. } = action {
+                        // Only the bank that began the gesture may release it.
+                        let other = if fast { d + 1 } else { d + 4 };
+                        if self.pressed[other][8].is_some() {
+                            continue;
+                        }
+                    }
                     // A Stop or load invalidates actions, not the physical
                     // button. Wait for its release even if the press was stale.
                     let Some(held) = self.pressed[usize::from(ch)].get_mut(usize::from(n)) else {
                         continue;
                     };
-                    if status >> 4 == 9 && v != 0 {
+                    if down {
                         if held.is_some() {
                             continue;
                         }
@@ -155,18 +181,25 @@ impl Input {
                         action
                     } else {
                         let Some(start) = held.take() else { continue };
-                        if stale(start) || !matches!(action, Action::Cue(_)) {
+                        if stale(start) {
                             continue;
                         }
-                        Action::Cue(false)
+                        match action {
+                            Action::Cue(_) => Action::Cue(false),
+                            Action::Touch { fast, .. } => Action::Touch { fast, down: false },
+                            _ => continue,
+                        }
                     }
                 }
                 _ if stale(when) => continue,
                 14 => Action::Position(bipolar(v, n), false),
                 11 if !matches!(n, 8 | 40) => {
-                    let Some(extra) = extra_cc(ch, n, v) else {
+                    let Some(extra) = extra_cc(ch, n, v, when) else {
                         continue;
                     };
+                    if matches!(extra, Action::Jog { surface: true, .. }) && self.retired_touch(d) {
+                        continue;
+                    }
                     extra
                 }
                 11 => {

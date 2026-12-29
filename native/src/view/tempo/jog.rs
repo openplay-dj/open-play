@@ -141,7 +141,7 @@ pub(in crate::view) fn finish_jog(ctx: &Context, app: &Studio) {
             if d >= app.count
                 || !deck.playing
                 || app.pending[d].is_some()
-                || app.scratch.active(d)
+                || deck.scratching()
                 || deck.auditioning()
             {
                 next.clear(d);
@@ -160,7 +160,7 @@ pub(in crate::view) fn finish_jog(ctx: &Context, app: &Studio) {
                     next.pointer = None;
                 }
             }
-            deck.bend = next.bend(d);
+            deck.set_hand_bend(next.bend(d));
         }
     });
     ctx.data_mut(|data| data.insert_temp(id, next));

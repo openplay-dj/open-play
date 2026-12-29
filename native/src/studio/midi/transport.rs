@@ -23,6 +23,9 @@ impl Studio {
             Action::Channel(cc, raw) => self
                 .audio
                 .edit(|e| self.midi.mixer.channel(e, d, cc, raw))?,
+            Action::Jog { surface, delta, at } => self.jog_motion(d, surface, delta, at)?,
+            Action::Touch { fast, .. } => self.press_wheel(d, fast)?,
+            Action::Vinyl => self.toggle_vinyl(d),
             Action::Play => self.act_from(d, Deck::toggle, CueSource::Midi),
             Action::Cue(true) if !self.held[d] => self.act_from(d, Deck::cue_down, CueSource::Midi),
             Action::Cue(_) => (),

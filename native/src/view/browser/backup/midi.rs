@@ -37,7 +37,7 @@ impl Picker {
             ui.label("Enables Play, Cue, loops and shifted controls on A/B. Play can start audio.");
         }
         if self.mapping == Mapping::HerculesMixer {
-            ui.label("Move each control through its displayed position to take over. Load replaces a paused deck.");
+            ui.label("Move mixer controls through their displayed positions to take over. Load replaces a paused deck. Jog wheels can scratch.");
         }
         if ui.button("Scan MIDI inputs").clicked() {
             self.sources.clear();
@@ -80,6 +80,18 @@ impl Picker {
             Mapping::PitchBend => "Pitch bend on channels 1–4.",
         });
         let decks = app.count.min(input.mapping.decks());
+        if input.mapping == Mapping::HerculesMixer {
+            ui.horizontal(|ui|{
+                for (d,name) in NAMES.iter().enumerate().take(decks) {
+                    let mut vinyl=app.midi.vinyl(d);
+                    if ui.checkbox(&mut vinyl,format!("Deck {name} Vinyl"))
+                        .on_hover_text("Scratch with platter touch. Disable to bend during playback. Shift + touch scratches at 4× speed.")
+                        .changed(){
+                        app.toggle_vinyl(d);
+                    }
+                }
+            });
+        }
         for (d, name) in NAMES.iter().enumerate().take(decks) {
             if app.midi.relative(d) && ui.button(format!("Deck {name} · Restore physical pitch"))
                 .on_hover_text("Speed may change immediately. Without a known position, the next fader message takes over.")

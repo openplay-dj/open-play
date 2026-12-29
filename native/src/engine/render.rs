@@ -43,9 +43,14 @@ impl Engine {
         self.transport_changed();
         let pre_master = self.recording.as_ref().is_some_and(|tap| tap.pre_master());
         let mut pre = [[0.; 2]; 256];
-        let mut buffers = headphones.chunks_mut(elapsed.len());
-        for chunk in output.chunks_mut(elapsed.len()) {
-            let phones = buffers.next().unwrap_or_default();
+        let mut start = 0;
+        while start < output.len() {
+            let size = self.bend_block_size(elapsed.len().min(output.len() - start), sample_rate);
+            let end = start + size;
+            let chunk = &mut output[start..end];
+            let phones_end = end.min(headphones.len());
+            let phones = headphones.get_mut(start..phones_end).unwrap_or_default();
+            start = end;
             let mix = if pre_master {
                 pre[..chunk.len()].fill([0.; 2]);
                 &mut pre[..chunk.len()]
@@ -74,6 +79,7 @@ impl Engine {
             if pre_master && let Some(tap) = &mut self.recording {
                 tap.capture(mix, sample_rate);
             }
+            self.advance_bends(size, sample_rate);
             self.transport_changed();
         }
         for sample in output.iter_mut().flatten() {

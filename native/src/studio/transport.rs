@@ -21,6 +21,7 @@ impl Studio {
 
     pub(super) fn act_from(&mut self, d: usize, action: fn(&mut Deck), source: CueSource) {
         self.cancel_autoplay(d);
+        self.midi.retire_jog(d);
         self.scratch.forget(d);
         self.pending[d] = None;
         self.cue_source[d] = source;

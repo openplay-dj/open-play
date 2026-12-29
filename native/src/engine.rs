@@ -3,6 +3,7 @@ use curves::level;
 mod end;
 mod fade;
 mod filter;
+mod jog;
 mod loops;
 mod manual;
 mod mixer;
@@ -103,6 +104,7 @@ pub struct Deck {
     started: u64,
     pub rate: f64,
     pub bend: f64,
+    jog: jog::Bends,
     pub gain: f32,
     pub muted: bool,
     pub headphone: bool,
@@ -149,6 +151,7 @@ impl Default for Deck {
             started: 0,
             rate: 1.,
             bend: 0.,
+            jog: Default::default(),
             gain: 0.8,
             muted: false,
             headphone: false,
@@ -213,7 +216,7 @@ impl Deck {
         self.roll = Default::default();
         self.fade = None;
         self.armed = self.synced;
-        self.bend = 0.;
+        self.clear_bends();
         self.audition = false;
         self.pitch_return = None;
         self.mixer = Mixer::default();

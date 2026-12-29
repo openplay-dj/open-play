@@ -1,4 +1,5 @@
 mod browse;
+mod jog;
 mod mixer;
 mod transport;
 use super::*;

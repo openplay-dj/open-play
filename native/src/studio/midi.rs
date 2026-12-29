@@ -1,5 +1,6 @@
 mod fader;
 mod input;
+mod jog;
 mod mixer;
 mod presence;
 mod preset;
@@ -19,6 +20,7 @@ use std::time::{Duration, Instant};
 pub struct Midi {
     input: Option<Input>,
     faders: [Fader; 4],
+    jogs: [jog::Jog; 4],
     mixer: mixer::Mixer,
     browse: VecDeque<BrowseAction>,
     watch: Option<(presence::Presence, Instant)>,
@@ -64,6 +66,7 @@ impl Midi {
     }
 
     pub(super) fn invalidate(&mut self, deck: usize) {
+        self.retire_jog(deck);
         if let Some(input) = &mut self.input {
             input.since[deck] = Instant::now();
         }
@@ -113,11 +116,13 @@ impl Studio {
     }
 
     pub fn disconnect_midi(&mut self) {
+        self.drop_wheels();
         self.midi.select(None);
         self.release_from(super::CueSource::Midi, None);
     }
 
     pub(crate) fn check_midi(&mut self, ctx: &Context) {
+        self.expire_wheels(ctx);
         let Some((source, next)) = &mut self.midi.watch else {
             return;
         };
@@ -154,7 +159,14 @@ impl Studio {
                 self.release_from(super::CueSource::Midi, Some(d));
                 continue;
             }
+            if let Action::Touch { down: false, fast } = action {
+                self.release_wheel(d, fast);
+                continue;
+            }
             if self.staged_backup.is_some() {
+                if matches!(action, Action::Touch { .. }) {
+                    input.retire_touch(d);
+                }
                 continue;
             }
             if let Action::Browse(command) = action {
@@ -175,6 +187,9 @@ impl Studio {
                     || self.pending[d].is_some()
                     || self.loaded[d].is_none())
             {
+                if matches!(action, Action::Touch { .. }) {
+                    input.retire_touch(d);
+                }
                 continue;
             }
             let label = if matches!(action, Action::Crossfade(_)) {

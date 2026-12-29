@@ -31,6 +31,16 @@ pub(super) enum Action {
     Browse(BrowseAction),
     Crossfade(u8),
     Channel(u8, u8),
+    Jog {
+        surface: bool,
+        delta: i32,
+        at: Instant,
+    },
+    Touch {
+        fast: bool,
+        down: bool,
+    },
+    Vinyl,
     Position(f64, bool),
     Sync,
     Off,
@@ -59,6 +69,13 @@ pub(super) fn note(mapping: Mapping, ch: u8, number: u8, when: Instant) -> Optio
             (0, 0) => return Some(Browse(BrowseAction::Focus)),
             (0, 3) => return Some(Browse(BrowseAction::PrepareAdd)),
             (3, 3) => return Some(Browse(BrowseAction::PrepareOpen)),
+            (1 | 2 | 4 | 5, 8) => {
+                return Some(Touch {
+                    fast: ch >= 4,
+                    down: true,
+                });
+            }
+            (4 | 5, 1) => return Some(Vinyl),
             (1 | 2, 13) => return Some(Browse(BrowseAction::Load(usize::from(ch - 1)))),
             _ => {}
         }
@@ -88,16 +105,24 @@ pub(super) fn note(mapping: Mapping, ch: u8, number: u8, when: Instant) -> Optio
     })
 }
 
-pub(super) fn extra_cc(ch: u8, n: u8, v: u8) -> Option<Action> {
+pub(super) fn extra_cc(ch: u8, n: u8, v: u8, at: Instant) -> Option<Action> {
+    let relative = || {
+        if v < 64 {
+            i32::from(v)
+        } else {
+            i32::from(v) - 128
+        }
+    };
     match (ch, n) {
         (0, 0) => Some(Action::Crossfade(v)),
         (1 | 2, 0..=5) => Some(Action::Channel(n, v)),
+        (1 | 2 | 4 | 5, 9 | 10) if v != 0 => Some(Action::Jog {
+            surface: n == 10,
+            delta: relative(),
+            at,
+        }),
         (0 | 3, 1) if v != 0 => {
-            let step = if v < 64 {
-                i32::from(v)
-            } else {
-                i32::from(v) - 128
-            };
+            let step = relative();
             Some(Action::Browse(BrowseAction::Step(if ch == 3 {
                 10 * step
             } else {

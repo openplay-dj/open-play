@@ -9,6 +9,8 @@ pub(super) struct Scratch {
     cursor: f64,
     velocity: f64,
     idle: f64,
+    // Source frame at the last controller tick and its velocity timeout.
+    wheel: Option<(f64, f64)>,
     last: [f32; 2],
     from: [f32; 2],
     blend: f64,
@@ -36,7 +38,10 @@ impl Scratch {
         let mut sample = backing;
         let mut reached_edge = false;
         if self.held {
-            if self.velocity != 0. && self.idle >= 0.120 {
+            if self.velocity != 0. && self.idle >= self.wheel.map_or(0.120, |(_, limit)| limit) {
+                if let Some((frame, _)) = self.wheel {
+                    self.cursor = frame;
+                }
                 self.velocity = 0.;
                 self.transition();
             }
@@ -109,9 +114,23 @@ impl Deck {
         head.velocity = velocity;
     }
 
+    pub fn wheel_held(&self) -> bool {
+        self.scratch.wheel.is_some()
+    }
+
+    pub fn move_wheel(&mut self, seconds: f64, velocity: f64, timeout: f64) {
+        self.scratch_to(seconds, velocity);
+        self.scratch.wheel = Some((self.scratch.cursor, timeout));
+    }
+
     pub fn end_scratch(&mut self) {
         if !self.scratching() {
             return;
+        }
+        // Interpolation fills time between motion packets. On release the
+        // physical angle, not an extrapolated read head, sets the needle.
+        if let Some((frame, _)) = self.scratch.wheel.take() {
+            self.scratch.cursor = frame;
         }
         if self.scratch.manual() {
             self.position = self.scratch.cursor;

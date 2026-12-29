@@ -74,7 +74,7 @@ impl Studio {
             e.decks[d].take_natural_end();
             e.decks[d].end_scratch();
             e.decks[d].end_roll();
-            e.decks[d].bend = 0.;
+            e.decks[d].clear_bends();
         });
         self.taps[d] = Default::default();
         self.midi.invalidate(d);
