@@ -36,6 +36,8 @@ impl Studio {
     }
 
     pub fn cancel_autoplay(&mut self, d: usize) {
+        // A manual transport action retires any deferred replacement too.
+        self.cancel_drop(d);
         self.autoplay.next[d] = None;
     }
 

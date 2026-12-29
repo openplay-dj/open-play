@@ -66,6 +66,7 @@ struct Channel {
     fraction: f64,
     cue: f64,
     playing: bool,
+    can_drop: bool,
     rate: f64,
     bend: f64,
     eq: [f32; 3],
@@ -101,6 +102,8 @@ fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     let middle = if app.count == 4 { 224. } else { 134. };
     let side = (w - middle) / 2. - 4.;
     let row_h = board_h / (app.count / 2) as f32;
+    let drop_pos = browser::drag::drop_position(ui);
+    let mut drop_deck = None;
     timed!(
         decks,
         for d in 0..app.count {
@@ -110,6 +113,9 @@ fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
                 side,
                 row_h - 3.,
             );
+            if drop_pos.is_some_and(|p| area.contains(p)) {
+                drop_deck = Some(d);
+            }
             ui.push_id(("deck", d), |ui| {
                 decks::panel(ui, app, d, s, area);
                 browser::drag::deck(ui, app, d, area, &s.decks[d]);
@@ -157,14 +163,8 @@ fn workspace(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
     );
     status::bar_status(ui, app, bar, s);
     monitor::controls(ui, app, bar, s);
-    timed!(
-        library,
-        browser::browser(
-            ui,
-            app,
-            Rect::from_min_max(bar.left_bottom() + vec2(0., 3.), rect.right_bottom()),
-        )
-    );
+    let area = Rect::from_min_max(bar.left_bottom() + vec2(0., 3.), rect.right_bottom());
+    timed!(library, browser::browser(ui, app, area, drop_deck));
 }
 
 fn latch_requested(ctx: &Context) -> bool {
@@ -211,6 +211,7 @@ impl Studio {
                     fraction: d.fraction(),
                     cue: d.cue_fraction(),
                     playing: d.playing,
+                    can_drop: self.file_drop_available(i, d),
                     rate: d.rate,
                     bend: d.bend,
                     eq: d.eq,
@@ -260,12 +261,8 @@ impl Studio {
             .show(ctx, |ui| {
                 let rect = ui.max_rect();
                 header::header(ui, self, r(rect.left(), rect.top(), rect.width(), 44.), &s);
-                workspace(
-                    ui,
-                    self,
-                    Rect::from_min_max(rect.min + vec2(0., 46.), rect.max),
-                    &s,
-                );
+                let body = Rect::from_min_max(rect.min + vec2(0., 46.), rect.max);
+                workspace(ui, self, body, &s);
             });
         timing::editor(ctx, self, &s, input_at);
         performance::panel(ctx, self, &s);

@@ -46,6 +46,7 @@ impl Studio {
             };
             let row = self.register(path, batch.epoch);
             batch.accepted(row);
+            batch.apply_file_drop(self, row);
             if start.elapsed() >= std::time::Duration::from_millis(2) {
                 break;
             }

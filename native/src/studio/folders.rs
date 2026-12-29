@@ -1,5 +1,7 @@
 use super::*;
 use std::collections::VecDeque;
+mod drop_load;
+use drop_load::{Claim, Drops};
 mod playlist;
 pub(crate) mod scan;
 
@@ -17,6 +19,7 @@ pub(super) struct Batch {
     name: String,
     rows: Vec<usize>,
     skipped: usize,
+    claim: Option<Claim>,
 }
 
 impl Batch {
@@ -28,6 +31,7 @@ impl Batch {
             name: String::new(),
             rows: Vec::new(),
             skipped: 0,
+            claim: None,
         }
     }
 
@@ -53,7 +57,8 @@ impl Batch {
 
 #[derive(Default)]
 pub(super) struct Folders {
-    requests: VecDeque<(Vec<PathBuf>, Destination, u64)>,
+    drops: Drops,
+    requests: VecDeque<Request>,
     worker: Option<Receiver<Result<Batch, String>>>,
     export: Option<Receiver<String>>,
 }
@@ -66,10 +71,20 @@ impl Folders {
 
 // A single bounded worker performs filesystem calls, including determining
 // whether a dropped path points at a directory on an external volume.
-fn collect(
+struct Request {
     paths: Vec<PathBuf>,
     dest: Destination,
     epoch: u64,
+    claim: Option<Claim>,
+}
+
+fn collect(
+    Request {
+        paths,
+        dest,
+        epoch,
+        claim,
+    }: Request,
     tx: mpsc::SyncSender<Result<Batch, String>>,
 ) {
     // Flush each run of loose tracks before the next folder or playlist.
@@ -79,6 +94,7 @@ fn collect(
             return Ok(());
         }
         let mut batch = Batch::files(std::mem::take(files).into_iter(), epoch);
+        batch.claim = claim;
         if let Destination::Existing(_) = dest {
             batch.dest = dest;
         }
@@ -177,9 +193,16 @@ impl Studio {
                 return;
             }
         }
-        self.folders
-            .requests
-            .push_back((paths, dest, self.preparation_epoch));
+        self.enqueue_drop(paths, dest, None);
+    }
+
+    fn enqueue_drop(&mut self, paths: Vec<PathBuf>, dest: Destination, claim: Option<Claim>) {
+        self.folders.requests.push_back(Request {
+            paths,
+            dest,
+            epoch: self.preparation_epoch,
+            claim,
+        });
         self.poll_folders();
     }
 
@@ -202,11 +225,11 @@ impl Studio {
                 }
             }
         }
-        if let Some((paths, dest, epoch)) = self.folders.requests.pop_front() {
+        if let Some(request) = self.folders.requests.pop_front() {
             let (tx, rx) = mpsc::sync_channel(1);
             match std::thread::Builder::new()
                 .name("open-play-folders".into())
-                .spawn(move || collect(paths, dest, epoch, tx))
+                .spawn(move || collect(request, tx))
             {
                 Ok(_) => self.folders.worker = Some(rx),
                 Err(error) => self.message = format!("Could not start import: {error}"),

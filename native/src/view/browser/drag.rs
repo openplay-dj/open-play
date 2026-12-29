@@ -31,15 +31,18 @@ pub(super) fn drop_target<T: Send + Sync + 'static>(
 
 // File events on some platforms only carry paths. A stale pointer position
 // from before the window lost focus must never select a crate or deck.
-pub(super) fn drop_position(ui: &Ui) -> Option<Pos2> {
+pub(in crate::view) fn drop_position(ui: &Ui) -> Option<Pos2> {
     ui.input(|i| {
+        if i.raw.dropped_files.is_empty() || !i.focused {
+            return None;
+        }
         i.raw
             .events
             .iter()
             .rev()
             .find_map(|event| match event {
                 Event::PointerMoved(pos) => Some(Some(*pos)),
-                Event::PointerGone => Some(None),
+                Event::PointerGone | Event::WindowFocused(false) => Some(None),
                 _ => None,
             })
             .flatten()
@@ -116,26 +119,29 @@ pub(super) fn crate_picker(ui: &Ui, menu: &Response, app: &Studio) -> Option<(us
 }
 
 pub(super) fn file_target(ui: &Ui, row: &Response) -> bool {
-    ui.input(|i| !i.raw.dropped_files.is_empty())
-        && row.enabled()
+    row.enabled()
         && drop_position(ui).is_some_and(|p| {
             row.interact_rect.contains(p) && ui.ctx().layer_id_at(p) == Some(row.layer_id)
         })
 }
 
-pub(super) fn files(ui: &Ui, app: &mut Studio, area: Rect, browse: &crates::Browse) {
+pub(super) fn files(
+    ui: &Ui,
+    app: &mut Studio,
+    area: Rect,
+    browse: &crates::Browse,
+    deck: Option<usize>,
+) {
     use crate::studio::Destination;
-    let paths: Vec<_> = ui.input_mut(|i| {
-        std::mem::take(&mut i.raw.dropped_files)
-            .into_iter()
-            .filter_map(|f| f.path)
-            .collect()
-    });
+    let position = drop_position(ui);
+    let files = ui.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
+    let single = files.len() == 1;
+    let paths: Vec<_> = files.into_iter().filter_map(|f| f.path).collect();
     if paths.is_empty() {
         return;
     }
     // A chooser row owns its drop even when it covers a different open crate.
-    let destination = match (browse.drop_target, drop_position(ui)) {
+    let destination = match (browse.drop_target, position) {
         (Some(i), _) => Destination::Existing(i),
         (_, Some(p))
             if ui
@@ -153,6 +159,14 @@ pub(super) fn files(ui: &Ui, app: &mut Studio, area: Rect, browse: &crates::Brow
             } else {
                 Destination::Library
             }
+        }
+        (_, None) => return app.drop_files(paths, None, single),
+        (_, Some(p))
+            if deck.is_some()
+                && ui.is_enabled()
+                && ui.ctx().layer_id_at(p) == Some(ui.layer_id()) =>
+        {
+            return app.drop_files(paths, deck, single);
         }
         _ => Destination::NewCrates,
     };

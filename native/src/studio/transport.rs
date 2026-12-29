@@ -54,6 +54,7 @@ impl Studio {
         }
         self.scratch = Default::default();
         self.pending.fill(None);
+        self.reset_drops();
         self.cancel_advances();
         self.finish_cues(false);
         self.audio.edit(|e| {
