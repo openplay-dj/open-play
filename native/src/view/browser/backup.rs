@@ -13,6 +13,13 @@ fn choose(ui: &mut Ui, app: &mut Studio) -> Result<(), String> {
     }
     ui.small("Loading a track already on another deck copies its position and play state. The new channel starts muted.");
     ui.separator();
+    if ui
+        .checkbox(&mut app.library.retain_prepared, "Retain tracks in Prepare")
+        .changed()
+    {
+        app.mark_settings_dirty();
+    }
+    ui.separator();
     ui.strong("Library backup");
     ui.label("Includes file paths and metadata. Audio stays in its original location.");
     ui.separator();
@@ -60,7 +67,7 @@ fn confirm(ui: &Ui, app: &mut Studio, tracks: usize, crates: usize) -> Result<()
         ui.label(format!("Current · {current}"));
         ui.strong(format!("Backup · {}", counts(tracks, crates)));
         ui.separator();
-        ui.label("This unloads paused decks and replaces tracks, crates, cues, grids, loops, Instant Doubles, mixer settings and the saved session. Music files stay in place.");
+        ui.label("This unloads paused decks and replaces tracks, crates, Prepare, History, cues, grids, loops, Instant Doubles, mixer settings and the saved session. Music files stay in place.");
         if app.is_temporary() {
             ui.colored_label(GOLD, "Temporary session. Export the current library first if you want to keep it.");
         } else {
@@ -89,6 +96,7 @@ fn confirm(ui: &Ui, app: &mut Studio, tracks: usize, crates: usize) -> Result<()
             return Err(e);
         }
         ui.data_mut(|data| {
+            data.remove::<table::ListResults>(ui.id().with("setlist results"));
             data.remove::<crates::Browse>(ui.id().with("crate browser"));
             data.remove::<table::Results>(ui.id().with("library results"));
         });
@@ -98,8 +106,9 @@ fn confirm(ui: &Ui, app: &mut Studio, tracks: usize, crates: usize) -> Result<()
 }
 
 pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> bool {
+    history_export::poll(ui, app);
     let opener = button(ui, rect, "library backup", "Library ▾", INK, CTRL)
-        .on_hover_text("Instant Doubles and library backups");
+        .on_hover_text("Instant Doubles, Prepare and library backups");
     let error_id = opener.id.with("error");
     if let Some(error) = ui.data(|d| d.get_temp::<String>(error_id)) {
         let dialog = Modal::new(error_id).show(ui.ctx(), |ui| {

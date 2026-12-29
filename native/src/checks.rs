@@ -16,6 +16,7 @@ mod recording;
 pub(crate) mod recovery;
 mod replacement;
 mod reverse;
+mod setlist;
 mod tempo_controls;
 use super::*;
 use egui::{Context, Event, Pos2, RawInput, Rect, pos2, vec2};
@@ -224,4 +225,19 @@ fn settle_writer(app: &mut Studio) {
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(2));
     }
+}
+
+fn text_position(app: &mut Studio, ctx: &Context, text: &str) -> Pos2 {
+    frame(app, ctx, vec![])
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == text => {
+                Some(t.pos + t.galley.rect.center().to_vec2())
+            }
+            _ => None,
+        })
+        // The same song can appear on multiple decks above the library.
+        .max_by(|a, b| a.y.total_cmp(&b.y))
+        .unwrap_or_else(|| panic!("Missing {text}"))
 }

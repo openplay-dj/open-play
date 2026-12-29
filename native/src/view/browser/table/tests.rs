@@ -124,3 +124,58 @@ fn library_refresh_follows_ties_membership_and_intervening_edits() {
         .resolve(&lib, Some(result), Some((q.generation, 0)));
     assert_eq!(ids(&result.rows), vec![1, 4, 3, 0]);
 }
+
+#[test]
+fn sorted_search_keeps_crate_ids_and_uses_the_displayed_bpm() {
+    let mut lib = Library::open(None).unwrap();
+    let set = lib.create_crate("Opening").unwrap();
+    for name in ["one", "two", "three", "four"] {
+        lib.add(name.into());
+    }
+    for id in [3, 1, 0] {
+        lib.toggle_member(set, id).unwrap();
+    }
+    lib.edit_row(0).bpm = Some(140.);
+    lib.edit_row(1).bpm = Some(105.);
+    lib.edit_row(1).timing.fixed = Some(150.);
+    lib.edit_row(1).tags.artist = "Música".into();
+    lib.edit_row(1).tags.album = "Night".into();
+    lib.edit_row(1).key = Some("C#m".into());
+    let mut query = Query {
+        generation: 0,
+        scope: Some(set),
+        search: String::new(),
+        sort: Some((Column::Bpm, false)),
+    };
+    assert_eq!(query.run(&lib), [0, 1, 3]);
+    query.sort = Some((Column::Bpm, true));
+    assert_eq!(query.run(&lib), [1, 0, 3]);
+    query.sort = None;
+    assert_eq!(query.run(&lib), [3, 1, 0]);
+    query.search = "c#m música night two".into();
+    assert_eq!(query.run(&lib), [1]);
+}
+
+#[test]
+fn unfiltered_batches_use_only_the_current_count() {
+    let mut library = Library::open(None).unwrap();
+    let query = Query {
+        generation: 0,
+        scope: None,
+        search: String::new(),
+        sort: None,
+    };
+    assert!(query.rows(&library).is_empty());
+    for name in ["one", "two", "three"] {
+        let index = library.add(name.into());
+        let view = query.rows(&library);
+        assert!(matches!(view, Rows::All(_)));
+        assert_eq!(view.row(view.len() - 1), index);
+    }
+    let sorted = Query {
+        sort: Some((Column::Track, false)),
+        ..query
+    }
+    .rows(&library);
+    assert_eq!(sorted.row(1), 2);
+}

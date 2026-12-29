@@ -35,7 +35,7 @@ impl Studio {
         if clear {
             *slot = None;
         } else if let Some(time) = *slot {
-            let result = self.audio.edit(|e| {
+            let result = self.edit_transport(|e| {
                 e.decks[d].recall_hotcue(time)?;
                 if e.master_deck == Some(d) {
                     e.unsync(d);

@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 mod backup;
 mod crates;
+mod setlist;
 pub use crates::Crate;
+pub use setlist::{Play, Session};
 
 const VERSION: u32 = 1;
 const BINS: usize = 240;
@@ -16,6 +18,8 @@ const BINS: usize = 240;
 #[serde(deny_unknown_fields)]
 pub struct Row {
     pub path: PathBuf,
+    #[serde(default)]
+    pub plays: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pcm_sha256: Option<[u8; 32]>,
     #[serde(with = "preview")]
@@ -56,6 +60,14 @@ pub struct Library {
     pub routes: [crate::engine::Route; 4],
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     crates: Vec<Crate>,
+    #[serde(default)]
+    pub retain_prepared: bool,
+    #[serde(default)]
+    prepared: Arc<Vec<usize>>,
+    #[serde(default)]
+    history: Arc<Vec<Play>>,
+    #[serde(default)]
+    sessions: Arc<Vec<Session>>,
     #[serde(skip)]
     file: Option<PathBuf>,
     #[serde(skip)]
@@ -102,6 +114,10 @@ impl Library {
             mixer: Default::default(),
             routes: Default::default(),
             crates: Vec::new(),
+            retain_prepared: false,
+            prepared: Arc::default(),
+            history: Arc::default(),
+            sessions: Arc::default(),
             file: None,
             by_path: Arc::default(),
         };
@@ -113,28 +129,6 @@ impl Library {
             }
         }
         library.file = file;
-        Ok(library)
-    }
-
-    fn decode(reader: File, path: &Path) -> Result<Self, String> {
-        let mut library: Self = serde_json::from_reader(BufReader::new(reader))
-            .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
-        if library.version != VERSION {
-            return Err(format!("Unsupported library version {}", library.version));
-        }
-        library.validate_crates()?;
-        if !library.mixer.valid() {
-            return Err("Invalid mixer settings".into());
-        }
-        let by_path = Arc::make_mut(&mut library.by_path);
-        for (index, row) in library.rows.iter().enumerate() {
-            if !row.valid() {
-                return Err(format!("Invalid library row {}", index + 1));
-            }
-            if by_path.insert(row.path.clone(), index).is_some() {
-                return Err(format!("Duplicate library path {}", row.path.display()));
-            }
-        }
         Ok(library)
     }
 
@@ -151,6 +145,7 @@ impl Library {
         Arc::make_mut(&mut self.by_path).insert(path.clone(), index);
         self.rows.push(Arc::new(Row {
             path,
+            plays: 0,
             pcm_sha256: None,
             overview: Arc::default(),
             seconds: 0.0,

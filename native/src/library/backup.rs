@@ -1,4 +1,4 @@
-use super::{File, Library, Path, PathBuf, Row, fs, io, path};
+use super::{Arc, BufReader, File, Library, Path, PathBuf, Row, VERSION, fs, io, path};
 use std::path::Component;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -32,11 +32,36 @@ impl Row {
 }
 
 impl Library {
-    fn check_backup(&self) -> Result<(), String> {
+    pub(super) fn decode(reader: File, path: &Path) -> Result<Self, String> {
+        let mut library: Self = serde_json::from_reader(BufReader::new(reader))
+            .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+        if library.version != VERSION {
+            return Err(format!("Unsupported library version {}", library.version));
+        }
+        library.check_metadata()?;
+        let by_path = Arc::make_mut(&mut library.by_path);
+        for (index, row) in library.rows.iter().enumerate() {
+            if !row.valid() {
+                return Err(format!("Invalid library row {}", index + 1));
+            }
+            if by_path.insert(row.path.clone(), index).is_some() {
+                return Err(format!("Duplicate library path {}", row.path.display()));
+            }
+        }
+        Ok(library)
+    }
+
+    fn check_metadata(&self) -> Result<(), String> {
         self.validate_crates()?;
+        self.validate_setlist()?;
         if !self.mixer.valid() {
             return Err("Invalid mixer settings.".into());
         }
+        Ok(())
+    }
+
+    fn check_backup(&self) -> Result<(), String> {
+        self.check_metadata()?;
         if !self.session.valid(&self.rows) {
             return Err("Invalid saved deck or position in backup.".into());
         }

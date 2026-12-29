@@ -1,6 +1,8 @@
+mod entries;
 mod refresh;
 use super::*;
 use crate::library::{Library, Row};
+pub(super) use entries::ListResults;
 use std::{borrow::Cow, cmp::Ordering, sync::Arc};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -31,6 +33,7 @@ pub(super) struct Results {
 pub(super) enum Rows {
     All(usize),
     Ordered(Arc<Vec<usize>>),
+    Entries(Arc<Vec<(usize, usize)>>),
 }
 
 impl Rows {
@@ -38,6 +41,7 @@ impl Rows {
         match self {
             Self::All(count) => *count,
             Self::Ordered(ids) => ids.len(),
+            Self::Entries(entries) => entries.len(),
         }
     }
 
@@ -45,10 +49,18 @@ impl Rows {
         self.len() == 0
     }
 
+    pub(super) fn slot(&self, index: usize) -> usize {
+        match self {
+            Self::Entries(entries) => entries[index].1,
+            _ => index,
+        }
+    }
+
     pub(super) fn row(&self, index: usize) -> usize {
         match self {
             Self::All(_) => index,
             Self::Ordered(ids) => ids[index],
+            Self::Entries(entries) => entries[index].0,
         }
     }
 }
@@ -98,37 +110,55 @@ impl Query {
 
     fn run(&self, library: &Library) -> Vec<usize> {
         let rows = &library.rows;
-        let mut ids = self
+        let ids: Vec<usize> = self
             .scope
             .and_then(|i| library.crates().get(i))
             .map_or_else(|| (0..rows.len()).collect(), |c| c.tracks.clone());
+        self.filter_sort(library, ids, |i| i)
+    }
+
+    fn filter_sort<T: Copy>(
+        &self,
+        library: &Library,
+        mut ids: Vec<T>,
+        key: impl Fn(T) -> usize,
+    ) -> Vec<T> {
+        let rows = &library.rows;
         if !self.search.is_empty() {
             let words: Vec<_> = self.search.split_whitespace().collect();
-            ids.retain(|&i| matches(&rows[i], &words));
+            ids.retain(|&i| matches(&rows[key(i)], &words));
         }
         let Some((column, descending)) = self.sort else {
             return ids;
         };
-        let track = |&i: &usize| track_name(&rows[i]).to_lowercase();
+        let track = |&i: &T| track_name(&rows[key(i)]).to_lowercase();
         match column {
             Column::Track if descending => ids.sort_by_cached_key(|i| std::cmp::Reverse(track(i))),
             Column::Track => ids.sort_by_cached_key(track),
-            other => ids.sort_by(|&a, &b| other.compare_rows(&rows[a], &rows[b], descending)),
+            other => {
+                ids.sort_by(|&a, &b| other.compare_rows(&rows[key(a)], &rows[key(b)], descending))
+            }
         }
         ids
     }
 }
 
-pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, scope: Option<usize>) -> Rows {
+pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, browse: &crates::Browse) -> Rows {
+    let scope = browse.open.then_some(browse.target);
     let id = ui.id().with("library results");
     let stored = ui.data(|data| data.get_temp::<Results>(id));
-    let mut sort = stored.as_ref().and_then(|last| last.query.sort);
+    let mut sort = if browse.list.is_some() {
+        ui.data(|d| d.get_temp::<ListResults>(ui.id().with("setlist results")))
+            .and_then(|prev| prev.query.sort)
+    } else {
+        stored.as_ref().and_then(|last| last.query.sort)
+    };
     let end = rect.right();
     let x = rect.left() + 14.;
     let y = rect.center().y;
-    ui.painter().rect_filled(rect, 0., PANEL);
+
     text(ui, pos2(x, y), Align2::LEFT_CENTER, "PREVIEW", 11., SUB);
-    if !app.library.crates().is_empty() {
+    if browse.list.is_none() && !app.library.crates().is_empty() {
         text(
             ui,
             pos2(end - 322., y),
@@ -160,7 +190,7 @@ pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, scope: Option<usize>
         sort = None;
     }
     for (col, name, left, width) in [
-        (Column::Track, "TRACK", x + 206., end - x - 736.),
+        (Column::Track, "TRACK", x + 206., end - x - 892.),
         (Column::Bpm, "BPM", end - 526., 66.),
         (Column::Key, "KEY", end - 458., 56.),
         (Column::Length, "LENGTH", end - 400., 66.),
@@ -196,6 +226,9 @@ pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, scope: Option<usize>
         search: app.search.trim().to_lowercase(),
         sort,
     };
+    if let Some(list) = browse.list {
+        return query.entries(ui, &app.library, list);
+    }
     if let Some(last) = &stored
         && last.query == query
     {
@@ -229,61 +262,6 @@ pub(super) fn search(ui: &mut Ui, query: &mut String, end: f32, y: f32) {
     {
         query.clear();
     }
-}
-
-#[test]
-fn sorted_search_keeps_crate_ids_and_uses_the_displayed_bpm() {
-    let mut lib = Library::open(None).unwrap();
-    let set = lib.create_crate("Opening").unwrap();
-    for name in ["one", "two", "three", "four"] {
-        lib.add(name.into());
-    }
-    for id in [3, 1, 0] {
-        lib.toggle_member(set, id).unwrap();
-    }
-    lib.edit_row(0).bpm = Some(140.);
-    lib.edit_row(1).bpm = Some(105.);
-    lib.edit_row(1).timing.fixed = Some(150.);
-    lib.edit_row(1).tags.artist = "Música".into();
-    lib.edit_row(1).tags.album = "Night".into();
-    lib.edit_row(1).key = Some("C#m".into());
-    let mut query = Query {
-        generation: 0,
-        scope: Some(set),
-        search: String::new(),
-        sort: Some((Column::Bpm, false)),
-    };
-    assert_eq!(query.run(&lib), [0, 1, 3]);
-    query.sort = Some((Column::Bpm, true));
-    assert_eq!(query.run(&lib), [1, 0, 3]);
-    query.sort = None;
-    assert_eq!(query.run(&lib), [3, 1, 0]);
-    query.search = "c#m música night two".into();
-    assert_eq!(query.run(&lib), [1]);
-}
-
-#[test]
-fn unfiltered_batches_use_only_the_current_count() {
-    let mut library = Library::open(None).unwrap();
-    let query = Query {
-        generation: 0,
-        scope: None,
-        search: String::new(),
-        sort: None,
-    };
-    assert!(query.rows(&library).is_empty());
-    for name in ["one", "two", "three"] {
-        let index = library.add(name.into());
-        let view = query.rows(&library);
-        assert!(matches!(view, Rows::All(_)));
-        assert_eq!(view.row(view.len() - 1), index);
-    }
-    let sorted = Query {
-        sort: Some((Column::Track, false)),
-        ..query
-    }
-    .rows(&library);
-    assert_eq!(sorted.row(1), 2);
 }
 
 #[cfg(test)]

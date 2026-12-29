@@ -1,0 +1,177 @@
+use super::*;
+
+pub(super) enum Action {
+    Load(usize, usize),
+    Relink(usize),
+    Toggle(usize),
+    Open(usize, usize),
+    List(setlist::Edit),
+}
+pub(super) fn row(
+    ui: &mut Ui,
+    rect: Rect,
+    app: &Studio,
+    i: usize,
+    browse: &crates::Browse,
+    slot: usize,
+) -> Option<Action> {
+    let t = &app.library.rows[i];
+    let x = rect.left() + 14.;
+    let y = rect.center().y;
+    let color = app
+        .loaded
+        .iter()
+        .position(|s| s.as_ref() == Some(&t.path))
+        .map(|d| CHANNEL[d]);
+    if rect.contains(ui.ctx().pointer_hover_pos().unwrap_or(Pos2::ZERO)) {
+        ui.painter().rect_filled(rect, 0., CTRL);
+    } else if i.is_multiple_of(2) {
+        ui.painter().rect_filled(rect, 0., PANEL);
+    }
+    if let Some(c) = color {
+        ui.painter()
+            .rect_filled(r(rect.left(), rect.top(), 3., rect.height()), 0., c);
+    }
+    let preview = r(x, y - 12., 190., 24.);
+    if t.overview.is_empty() {
+        text(
+            ui,
+            preview.left_center(),
+            Align2::LEFT_CENTER,
+            if app.failed.contains(&i) {
+                "Check file"
+            } else if app.preparation_paused {
+                "Load for preview"
+            } else if app.busy() {
+                "Preparing…"
+            } else {
+                "Load for preview"
+            },
+            12.,
+            SUB,
+        );
+    } else {
+        wave::preview(ui.painter(), preview, &t.overview);
+    }
+    let end = rect.right();
+    let info = r(x + 206., y - 16., end - x - 744., 32.);
+    let name = table::track_name(t);
+    if let Some(setlist::List::History(session)) = browse.list {
+        let play = &history_export::selected(&app.library, session)[slot];
+        let stamp = history_export::local_time(play.at_ms);
+        let source = if play.manual { " · Inserted" } else { "" };
+        label(ui, info.with_max_y(y + 1.), &name, 14., INK);
+        label(
+            ui,
+            info.with_min_y(y + 1.),
+            &format!("{} · {stamp}{source} · {}", NAMES[play.deck], t.tags.artist),
+            12.,
+            SUB,
+        );
+    } else if t.tags.artist.is_empty() {
+        label(ui, info, &name, 14., INK);
+    } else {
+        label(ui, info.with_max_y(y + 1.), &name, 14., INK);
+        label(ui, info.with_min_y(y + 1.), &t.tags.artist, 12., SUB);
+    }
+    let title = ui.interact(info, ui.id().with(("file", i)), Sense::click_and_drag());
+    drag::start(&title, i);
+    let picked = crates::containing::menu(&title, app, i, browse.list);
+    title.on_hover_ui(|ui| {
+        ui.label(name.as_ref());
+        ui.label(format!("Plays · {}", t.plays));
+        for field in [&t.tags.artist, &t.tags.album] {
+            if !field.is_empty() {
+                ui.label(field);
+            }
+        }
+        ui.weak(t.path.display().to_string());
+        ui.label("Drag onto a paused deck. Right-click for Prepare, History and crates.");
+    });
+    let bpm = t
+        .timing
+        .fixed
+        .or(t.bpm)
+        .map_or_else(|| "—".into(), |b| format!("{b:.2}"));
+    text(
+        ui,
+        pos2(end - 526., y),
+        Align2::LEFT_CENTER,
+        bpm,
+        13.,
+        if t.timing.fixed.is_some() { ON } else { INK },
+    );
+    label(
+        ui,
+        r(end - 458., y - 12., 52., 24.),
+        t.key.as_deref().unwrap_or("—"),
+        13.,
+        if t.key.is_some() { INK } else { SUB },
+    );
+    let len = if t.seconds > 0. {
+        time(t.seconds)
+    } else {
+        "—".into()
+    };
+    text(ui, pos2(end - 400., y), Align2::LEFT_CENTER, len, 13., SUB);
+    if let Some(list) = browse.list {
+        if let Some(edit) = setlist::remove(ui, r(end - 332., y - 12., 68., 24.), list, i, slot) {
+            return Some(Action::List(edit));
+        }
+    } else if let Some(c) = app.library.crates().get(browse.target) {
+        let member = c.tracks.contains(&i);
+        let action = if member { "Remove" } else { "Add" };
+        if button(
+            ui,
+            r(end - 332., y - 12., 68., 24.),
+            ("membership", i),
+            action,
+            if member { SUB } else { ON },
+            CTRL,
+        )
+        .on_hover_text(if member {
+            format!("Remove from {} only", c.name)
+        } else {
+            format!("Add to {}", c.name)
+        })
+        .clicked()
+        {
+            return Some(Action::Toggle(i));
+        }
+    }
+    if button(
+        ui,
+        r(end - 256., y - 12., 62., 24.),
+        ("link", i),
+        "Relink",
+        if app.failed.contains(&i) { GOLD } else { SUB },
+        DARK,
+    )
+    .on_hover_text(if app.failed.contains(&i) {
+        "Could not load this track. Reconnect the drive or locate the original audio."
+    } else {
+        "Locate a moved original while keeping its cues and grid."
+    })
+    .clicked()
+    {
+        return Some(Action::Relink(i));
+    }
+    for (d, &name) in NAMES.iter().enumerate().take(app.count) {
+        let active = app.loaded[d].as_ref() == Some(&t.path);
+        let x = end - 12. - 44. * (app.count - d) as f32;
+        if button(
+            ui,
+            r(x, y - 12., 38., 24.),
+            ("load", i, d),
+            name,
+            if active { DARK } else { CHANNEL[d] },
+            if active { CHANNEL[d] } else { CTRL },
+        )
+        .on_hover_text(format!("Load deck {name}"))
+        .clicked()
+        {
+            return Some(Action::Load(i, d));
+        }
+    }
+    picked
+}

@@ -135,21 +135,6 @@ fn drag_library_title_to_d_but_never_replace_playing_a() {
     fs::remove_dir_all(dir).unwrap();
 }
 
-fn text_position(app: &mut Studio, ctx: &Context, text: &str) -> Pos2 {
-    frame(app, ctx, vec![])
-        .shapes
-        .iter()
-        .filter_map(|s| match &s.shape {
-            egui::Shape::Text(t) if t.galley.text() == text => {
-                Some(t.pos + t.galley.rect.center().to_vec2())
-            }
-            _ => None,
-        })
-        // The same song can appear on multiple decks above the library.
-        .max_by(|a, b| a.y.total_cmp(&b.y))
-        .unwrap_or_else(|| panic!("Missing {text}"))
-}
-
 fn drag_title(app: &mut Studio, ctx: &Context, title: &str, to: Pos2) {
     let from = text_position(app, ctx, title);
     pointer(app, ctx, from.x, from.y, true);

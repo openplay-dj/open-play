@@ -8,6 +8,7 @@ mod pitch;
 mod pitch_play;
 mod scratch;
 pub mod session;
+mod setlist;
 mod tap;
 pub mod timing;
 use crate::{
@@ -209,7 +210,7 @@ impl Studio {
     pub fn act(&mut self, d: usize, action: fn(&mut Deck)) {
         self.scratch.forget(d);
         self.pending[d] = None;
-        self.held[d] = self.audio.edit(|e| {
+        self.held[d] = self.edit_transport(|e| {
             e.decks[d].end_scratch();
             action(&mut e.decks[d]);
             e.transport_changed();
@@ -232,7 +233,7 @@ impl Studio {
             return;
         }
         let held = std::mem::take(&mut self.held);
-        self.audio.edit(|e| {
+        self.edit_transport(|e| {
             for (deck, owner) in e.decks.iter_mut().zip(held) {
                 if owner && deck.auditioning() {
                     if latch { deck.toggle() } else { deck.cue_up() }

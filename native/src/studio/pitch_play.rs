@@ -32,7 +32,7 @@ impl Studio {
     }
 
     pub fn latch_pitch(&mut self, d: usize) {
-        self.audio.edit(|e| {
+        self.edit_transport(|e| {
             if e.decks[d].pitch_audition() {
                 e.decks[d].toggle();
                 e.transport_changed();

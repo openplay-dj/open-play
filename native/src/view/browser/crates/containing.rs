@@ -1,9 +1,16 @@
 use super::*;
 use crate::view::browser::table::Rows;
 
-pub(in crate::view::browser) fn menu(title: &Response, app: &Studio, row: usize) -> Option<usize> {
+pub(in crate::view::browser) fn menu(
+    title: &Response,
+    app: &Studio,
+    row: usize,
+    list: Option<setlist::List>,
+) -> Option<Action> {
     let mut picked = None;
     title.context_menu(|ui| {
+        picked = setlist::menu(ui, app, row, list).map(Action::List);
+        ui.separator();
         ui.label("Show in crate");
         ui.separator();
         let mut found = false;
@@ -12,7 +19,7 @@ pub(in crate::view::browser) fn menu(title: &Response, app: &Studio, row: usize)
                 if c.tracks.contains(&row) {
                     found = true;
                     if ui.button(&c.name).clicked() {
-                        picked = Some(i);
+                        picked = Some(Action::Open(i, row));
                         ui.close();
                     }
                 }
