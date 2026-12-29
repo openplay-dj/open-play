@@ -88,6 +88,7 @@ pub(super) fn draw(
     }
     let toolbar = import + 134.;
     let mut browse = crates::toolbar(ui, app, r(toolbar, y + 9., end - toolbar - 272., 28.));
+    navigation::restore(ui, app.library.selected_row, &mut browse);
     let editing = modal.is_some() || browse.editing_smart || details::dialog(ui, app);
     if !editing {
         drag::files(ui, app, area, &browse, drop_deck);
@@ -207,16 +208,14 @@ pub(super) fn draw(
     );
     if app.pads.is_some() && app.show_banks && !editing {
         let selection = match &filtered {
-            table::Rows::All(count) => ui
-                .data(|d| d.get_temp::<usize>(row::selection_id()))
-                .filter(|i| i < count),
+            table::Rows::All(count) => navigation::current(ui).filter(|i| i < count),
             _ => navigation::position(ui, &filtered, browse.list).map(|pos| filtered.row(pos)),
         };
         let pass = ui.ctx().cumulative_pass_nr();
         ui.data_mut(|d| d.insert_temp(row::selection_id().with("scratch"), (pass, selection)));
     }
     match action {
-        Some(Action::List(edit)) => edit.apply(app),
+        Some(Action::List(edit)) => edit.apply(app, ui),
         Some(Action::AddToCrate(target, i)) => crates::add_track(app, target, i),
         Some(Action::Open(target, i)) => crates::containing::open(ui, target, i),
         Some(Action::Preview(i)) => app.request_preview(i),
@@ -233,6 +232,7 @@ pub(super) fn draw(
         }
         None => {}
     }
+    app.library.selected_row = navigation::current(ui);
 }
 
 fn search(ui: &mut Ui, query: &mut String, end: f32, y: f32) -> Response {

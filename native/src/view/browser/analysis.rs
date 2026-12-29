@@ -29,9 +29,7 @@ pub(super) fn session_id() -> Id {
 
 impl Draft {
     fn new(ui: &Ui, app: &Studio, rows: &table::Rows) -> Self {
-        let selected = ui
-            .data(|d| d.get_temp::<usize>(row::selection_id()))
-            .filter(|&i| i < app.library.rows.len());
+        let selected = navigation::current(ui).filter(|&i| i < app.library.rows.len());
         let visible = selected.is_some_and(|id| (0..rows.len()).any(|i| rows.row(i) == id));
         let options = ui
             .data(|d| d.get_temp::<Options>(session_id()))

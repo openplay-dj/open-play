@@ -1,10 +1,13 @@
 use super::*;
-use crate::studio::midi::{Mapping, sources};
+use crate::studio::midi::{BackwardNote, Mapping, sources};
 
 #[derive(Default, Clone)]
 struct Picker {
     sources: Vec<(String, String)>,
     mapping: Mapping,
+    assign_backward: bool,
+    channel: String,
+    note: String,
     status: String,
 }
 
@@ -38,6 +41,20 @@ impl Picker {
         }
         if self.mapping == Mapping::HerculesMixer {
             ui.label("Move mixer controls through their displayed positions to take over. Load replaces a paused deck. Jog wheels can scratch. Shift + Hot Cue clears a cue.");
+            ui.checkbox(&mut self.assign_backward, "Assign Library backward");
+            if self.assign_backward {
+                ui.label("Use a spare button to fold or expand a parent crate. Elsewhere it switches between tracks and crates.");
+                ui.horizontal(|ui| {
+                    for (label, text) in [
+                        ("Channel (1–16)", &mut self.channel),
+                        ("Note (0–127)", &mut self.note),
+                    ] {
+                        let caption = ui.label(label);
+                        ui.add(TextEdit::singleline(text).desired_width(42.).char_limit(3))
+                            .labelled_by(caption.id);
+                    }
+                });
+            }
         }
         if ui.button("Scan MIDI inputs").clicked() {
             self.sources.clear();
@@ -55,7 +72,22 @@ impl Picker {
                     .inner
                     .clicked()
                 {
-                    match app.midi.connect(id, name, self.mapping, ui.ctx().clone()) {
+                    let backward = if self.mapping == Mapping::HerculesMixer && self.assign_backward
+                    {
+                        match BackwardNote::parse(&self.channel, &self.note) {
+                            Ok(key) => Some(key),
+                            Err(reason) => {
+                                self.status = reason;
+                                break;
+                            }
+                        }
+                    } else {
+                        None
+                    };
+                    match app
+                        .midi
+                        .connect(id, name, self.mapping, backward, ui.ctx().clone())
+                    {
                         Ok(()) => {
                             self.status.clear();
                             self.sources.clear();
@@ -81,6 +113,9 @@ impl Picker {
         });
         let decks = app.count.min(input.mapping.decks());
         if input.mapping == Mapping::HerculesMixer {
+            if let Some(key) = input.backward {
+                ui.label(format!("Library backward · {key}"));
+            }
             ui.checkbox(
                 &mut app.midi.full_loop_pads,
                 "Use all eight Auto Loop and Roll pads",

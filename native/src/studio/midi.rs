@@ -13,7 +13,7 @@ use fader::Fader;
 use input::Input;
 pub use input::sources;
 use preset::Action;
-pub use preset::{BrowseAction, Mapping};
+pub use preset::{BackwardNote, BrowseAction, Mapping};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
@@ -46,10 +46,11 @@ impl Midi {
         id: &str,
         name: &str,
         mapping: Mapping,
+        backward: Option<BackwardNote>,
         ctx: Context,
     ) -> Result<(), String> {
         let source = presence::Presence::new(id)?;
-        let input = Input::connect(id, name, mapping, ctx)?;
+        let input = Input::connect(id, name, mapping, backward, ctx)?;
         self.select(Some(input));
         self.watch = Some((source, Instant::now()));
         Ok(())
@@ -225,6 +226,14 @@ impl Studio {
 
 #[cfg(test)]
 pub(crate) fn simulated(mapping: Mapping) -> (Input, impl FnMut(&[u8]) -> bool) {
-    let (device, mut sender) = Input::channel("Test input".into(), mapping);
+    simulated_with_backward(mapping, None)
+}
+
+#[cfg(test)]
+pub(crate) fn simulated_with_backward(
+    mapping: Mapping,
+    backward: Option<BackwardNote>,
+) -> (Input, impl FnMut(&[u8]) -> bool) {
+    let (device, mut sender) = Input::channel("Test input".into(), mapping, backward);
     (device, move |bytes| sender.send(bytes))
 }

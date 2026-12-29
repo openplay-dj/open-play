@@ -22,9 +22,40 @@ impl Mapping {
 pub enum BrowseAction {
     Step(i32),
     Focus,
+    Backward,
     PrepareAdd,
     PrepareOpen,
     Load(usize),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct BackwardNote {
+    channel: u8,
+    number: u8,
+}
+
+impl std::fmt::Display for BackwardNote {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "channel {} · note {}", self.channel, self.number)
+    }
+}
+
+impl BackwardNote {
+    pub fn parse(channel: &str, number: &str) -> Result<Self, String> {
+        let (Ok(channel @ 1..=16), Ok(number @ 0..=127)) =
+            (channel.trim().parse::<u8>(), number.trim().parse::<u8>())
+        else {
+            return Err("Enter a MIDI channel from 1 to 16 and a note from 0 to 127.".into());
+        };
+        if note(Mapping::HerculesMixer, channel - 1, number, Instant::now()).is_some() {
+            return Err("That note already controls another action. Choose an unused note.".into());
+        }
+        Ok(Self { channel, number })
+    }
+
+    pub(super) fn matches(self, ch: u8, number: u8) -> bool {
+        self.channel == ch + 1 && self.number == number
+    }
 }
 
 pub(super) enum Action {

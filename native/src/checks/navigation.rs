@@ -156,3 +156,54 @@ fn crate_switch_clears_search_before_keyboard_load_and_preserves_order() {
     drop(app);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn restored_selection_only_loads_while_visible() {
+    let dir = std::env::temp_dir().join(format!("openplay-selection-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let state = dir.join("session.json");
+    let paths = ["other", "chosen"].map(|name| dir.join(format!("{name}.wav")));
+    for file in &paths {
+        fs::write(file, recovery::fixture_wav()).unwrap();
+    }
+    let open = || {
+        let app = Studio::new(4, Some(state.clone()), false).unwrap();
+        assert!(!app.audible && !app.cue_output);
+        let ctx = Context::default();
+        view::style(&ctx);
+        (app, ctx)
+    };
+    let highlighted = |app: &mut Studio, ctx: &Context| {
+        let y = text_position(app, ctx, "chosen").y;
+        frame(app, ctx, vec![]).shapes.iter().any(|s| {
+            matches!(&s.shape, egui::Shape::Rect(r)
+                if r.rect.width() == 3. && r.rect.height() == 26. && r.rect.y_range().contains(y))
+        })
+    };
+    {
+        let (mut app, ctx) = open();
+        app.import(paths.to_vec(), false);
+        recovery::settle(&mut app);
+        recovery::click_label(&mut app, &ctx, "chosen");
+        assert!(highlighted(&mut app, &ctx));
+        assert!(app.loaded.iter().all(Option::is_none));
+    }
+
+    let (mut app, ctx) = open();
+    assert!(highlighted(&mut app, &ctx), "selection was lost on reopen");
+    app.search = "other".into();
+    text_position(&mut app, &ctx, "other");
+    key(&mut app, &ctx, Key::ArrowRight, Modifiers::SHIFT);
+    assert!(app.pending.iter().all(Option::is_none));
+    recovery::settle(&mut app);
+    assert!(app.loaded.iter().all(Option::is_none));
+
+    app.search.clear();
+    assert!(highlighted(&mut app, &ctx));
+    key(&mut app, &ctx, Key::ArrowRight, Modifiers::SHIFT);
+    recovery::settle(&mut app);
+    assert_eq!(app.loaded[1].as_ref(), Some(&paths[1]));
+    assert!(app.audio.edit(|e| e.decks.iter().all(|d| !d.playing)));
+    drop(app);
+    fs::remove_dir_all(dir).unwrap();
+}

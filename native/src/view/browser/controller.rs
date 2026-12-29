@@ -94,7 +94,31 @@ pub(super) fn dispatch(ui: &Ui, app: &mut Studio, browse: &mut crates::Browse, e
     while let Some(command) = action {
         action = app.midi.take_browse();
         match command {
-            Focus => {
+            Backward
+                if crates
+                    && browse.open
+                    && app
+                        .library
+                        .crates()
+                        .iter()
+                        .any(|c| c.parent == Some(browse.target)) =>
+            {
+                match app.library.toggle_fold(browse.target) {
+                    Ok(()) => {
+                        app.mark_settings_dirty();
+                        let parent = &app.library.crates()[browse.target];
+                        let state = if parent.collapsed {
+                            "collapsed"
+                        } else {
+                            "expanded"
+                        };
+                        app.message = format!("{} {state}", parent.name);
+                    }
+                    Err(error) => app.message = error,
+                }
+                continue;
+            }
+            Focus | Backward => {
                 crates = !crates;
                 app.message = if crates {
                     "Browse crates"
@@ -149,7 +173,7 @@ pub(super) fn dispatch(ui: &Ui, app: &mut Studio, browse: &mut crates::Browse, e
                         load(app, id, deck);
                     } else if matches!(command, PrepareAdd) {
                         let queued = app.library.prepared().contains(&id);
-                        setlist::Edit::Queue(id).apply(app);
+                        setlist::Edit::Queue(id).apply(app, ui);
                         app.message = if queued {
                             "Already in Prepare"
                         } else {

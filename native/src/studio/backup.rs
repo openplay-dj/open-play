@@ -90,6 +90,7 @@ impl Studio {
         self.relocation = Default::default();
         self.disconnect_midi();
         self.library = self.staged_backup.take().unwrap();
+        self.saved_selection = self.library.selected_row;
         self.reset_drops();
         self.dirty = false;
         self.batch_dirty = false;

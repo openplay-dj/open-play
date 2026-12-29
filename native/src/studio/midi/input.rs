@@ -1,4 +1,4 @@
-use super::preset::{Action, Mapping, extra_cc, note};
+use super::preset::{Action, BackwardNote, BrowseAction, Mapping, extra_cc, note};
 use midir::{MidiInput, MidiInputConnection};
 use std::sync::{
     Arc,
@@ -10,6 +10,7 @@ type Packet = (Instant, [u8; 3]);
 pub(super) const CAPACITY: usize = 256;
 pub(super) struct Sender {
     mapping: Mapping,
+    backward: Option<BackwardNote>,
     queue: rtrb::Producer<Packet>,
     overflow: Arc<AtomicBool>,
 }
@@ -24,7 +25,10 @@ impl Sender {
         let wanted = match self.mapping {
             Mapping::PitchBend => matches!(status, 0xe0..=0xe3),
             _ => match status >> 4 {
-                8 | 9 => note(self.mapping, ch, n, when).is_some(),
+                8 | 9 => {
+                    self.backward.is_some_and(|key| key.matches(ch, n))
+                        || note(self.mapping, ch, n, when).is_some()
+                }
                 11 => {
                     matches!((ch, n), (1 | 2 | 4 | 5, 8 | 40))
                         || self.mapping == Mapping::HerculesMixer
@@ -47,6 +51,8 @@ pub struct Input {
     _connection: Option<MidiInputConnection<()>>,
     pub name: String,
     pub mapping: Mapping,
+    pub backward: Option<BackwardNote>,
+    backward_held: bool,
     queue: rtrb::Consumer<Packet>,
     overflow: Arc<AtomicBool>,
     // MSB and LSB must belong to the same input, channel and deck generation.
@@ -69,7 +75,12 @@ pub fn sources() -> Result<Vec<(String, String)>, String> {
 }
 
 impl Input {
-    pub(super) fn channel(name: String, mapping: Mapping) -> (Self, Sender) {
+    pub(super) fn channel(
+        name: String,
+        mapping: Mapping,
+        backward: Option<BackwardNote>,
+    ) -> (Self, Sender) {
+        let backward = backward.filter(|_| mapping == Mapping::HerculesMixer);
         let (tx, queue) = rtrb::RingBuffer::new(CAPACITY);
         let overflow = Arc::new(AtomicBool::new(false));
         (
@@ -77,6 +88,8 @@ impl Input {
                 _connection: None,
                 name,
                 mapping,
+                backward,
+                backward_held: false,
                 queue,
                 overflow: overflow.clone(),
                 halves: Default::default(),
@@ -86,6 +99,7 @@ impl Input {
             },
             Sender {
                 mapping,
+                backward,
                 queue: tx,
                 overflow,
             },
@@ -96,6 +110,7 @@ impl Input {
         id: &str,
         name: &str,
         mapping: Mapping,
+        backward: Option<BackwardNote>,
         ctx: eframe::egui::Context,
     ) -> Result<Self, String> {
         let c = client()?;
@@ -103,7 +118,7 @@ impl Input {
             .find_port_by_id(id)
             .filter(|p| c.port_name(p).is_ok_and(|s| s == name))
             .ok_or("Input changed. Refresh the list and choose again.")?;
-        let (mut input, mut sender) = Self::channel(name.to_owned(), mapping);
+        let (mut input, mut sender) = Self::channel(name.to_owned(), mapping, backward);
         input._connection = Some(
             c.connect(
                 &port,
@@ -145,6 +160,16 @@ impl Input {
                 return Err("MIDI disconnected after input delay. Reconnect to resume.");
             }
             let ch = status & 15;
+            // The assigned button is global even on a deck channel and can
+            // use notes outside the preset's fixed-size button banks.
+            if matches!(status >> 4, 8 | 9) && self.backward.is_some_and(|key| key.matches(ch, n)) {
+                let down = status >> 4 == 9 && v != 0;
+                let held = std::mem::replace(&mut self.backward_held, down);
+                if down && !held {
+                    return Ok(Some((0, Action::Browse(BrowseAction::Backward))));
+                }
+                continue;
+            }
             // Only validated packets from Sender enter this queue. Global
             // controls on channels 1 and 4 have no deck generation.
             let (d, since) = match (self.mapping, ch) {

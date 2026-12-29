@@ -9,6 +9,54 @@ impl Drop for Folder {
 }
 
 #[test]
+fn midi_library_backward_expands_parent_and_preserves_focus() {
+    use studio::midi::{BackwardNote, simulated_with_backward};
+    let dir = Folder(std::env::temp_dir().join(format!("openplay-fold-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let state = dir.0.join("library.json");
+    let mut app = Studio::new(4, Some(state.clone()), false).unwrap();
+    let parent = app.library.create_crate("Night").unwrap();
+    let child = app.library.create_crate("Warmup").unwrap();
+    app.library.set_parent(child, Some(parent)).unwrap();
+    app.library.toggle_fold(parent).unwrap();
+    app.mark_dirty();
+    settle_writer(&mut app);
+    let folded = || {
+        library::Library::open(Some(state.clone()))
+            .unwrap()
+            .crates()[parent]
+            .collapsed
+    };
+    assert!(folded());
+    let ctx = Context::default();
+    view::style(&ctx);
+    frame(&mut app, &ctx, vec![]);
+    let press = [0x9f, 127, 100];
+    assert!(!simulated(Mapping::HerculesMixer).1(&press));
+    assert!(BackwardNote::parse("2", "7").is_err()); // Play
+    let key = BackwardNote::parse("16", "127").unwrap();
+    let (input, mut send) = simulated_with_backward(Mapping::HerculesMixer, Some(key));
+    app.midi.select(Some(input));
+    let mut packet = |app: &mut Studio, packets: &[[u8; 3]]| {
+        for bytes in packets {
+            assert!(send(bytes));
+        }
+        frame(app, &ctx, vec![]);
+        settle_writer(app);
+    };
+    let next = [0xb0, 1, 1];
+    packet(&mut app, &[[0x90, 0, 127], [0x90, 0, 0], next]);
+    assert_eq!(app.message, "Browse crates · Night");
+    packet(&mut app, &[press, press, [0x8f, 127, 0]]);
+    assert!(!folded());
+    packet(&mut app, &[next]);
+    assert_eq!(app.message, "Browse crates · Warmup");
+    packet(&mut app, &[press, [0x9f, 127, 0]]);
+    assert_eq!(app.message, "Browse tracks");
+    assert!(!app.audible && app.loaded.iter().all(Option::is_none));
+}
+
+#[test]
 fn midi_browse_filtered_order_prepare_and_guarded_load() {
     let dir = Folder(std::env::temp_dir().join(format!("openplay-browse-{}", std::process::id())));
     fs::create_dir(&dir.0).unwrap();

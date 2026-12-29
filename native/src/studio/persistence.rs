@@ -89,6 +89,7 @@ impl Studio {
             Ok(job) => {
                 self.save_error = None;
                 self.writer = Some(job);
+                self.saved_selection = self.library.selected_row;
                 self.last_write = std::time::Instant::now();
                 self.batch_dirty = false;
                 self.dirty = false;

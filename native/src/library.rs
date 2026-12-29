@@ -30,6 +30,9 @@ pub struct Library {
     version: u32,
     #[serde(deserialize_with = "backup::read_rows")]
     pub rows: Vec<Arc<Row>>,
+    // The append-only row survives sorting, filtering and relinking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected_row: Option<usize>,
     #[serde(default, skip_serializing_if = "Columns::is_default")]
     pub columns: Columns,
     /// All tracks and smart crates share this order. True means descending.
@@ -100,6 +103,7 @@ impl Library {
         let mut library = Self {
             version: VERSION,
             rows: Vec::new(),
+            selected_row: None,
             columns: Columns::default(),
             track_sort: None,
             crate_sort: CrateSort::default(),
@@ -136,6 +140,7 @@ impl Library {
                 Err(e) => return Err(format!("Cannot open {}: {e}", path.display())),
             }
         }
+        library.selected_row = library.selected_row.filter(|&id| id < library.rows.len());
         library.file = file;
         Ok(library)
     }

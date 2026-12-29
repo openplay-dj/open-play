@@ -2,13 +2,35 @@ use super::*;
 use setlist::List;
 use table::Rows;
 
-type Entry = (Option<usize>, usize);
+pub(super) type Entry = (Option<usize>, usize);
 
 fn entry(list: Option<List>, slot: usize) -> Option<Entry> {
     match list {
         Some(List::History(session)) => Some((session, slot)),
         _ => None,
     }
+}
+
+pub(super) fn current(ui: &Ui) -> Option<usize> {
+    ui.data(|d| d.get_temp::<usize>(row::selection_id()))
+}
+
+pub(super) fn restore(ui: &Ui, saved: Option<usize>, browse: &mut crates::Browse) {
+    if current(ui) == saved {
+        return;
+    }
+    // A fresh library owns its row IDs. Never inherit keyboard focus or a
+    // particular occurrence of a repeated song from another session.
+    ui.data_mut(|d| {
+        let id = row::selection_id();
+        d.remove::<Option<Entry>>(id.with("history entry"));
+        d.remove::<Id>(id.with("title focus"));
+        d.remove::<usize>(id);
+        if let Some(track) = saved {
+            d.insert_temp(id, track);
+        }
+    });
+    browse.reveal = saved;
 }
 
 pub(super) fn title_focus(ui: &Ui, id: Id) {
@@ -35,8 +57,7 @@ pub(super) fn selected(ui: &Ui, list: Option<List>, track: usize, slot: usize) -
 }
 
 pub(super) fn position(ui: &Ui, rows: &Rows, list: Option<List>) -> Option<usize> {
-    let current = ui.data(|d| d.get_temp::<usize>(row::selection_id()));
-    current.and_then(|id| {
+    current(ui).and_then(|id| {
         (0..rows.len()).find(|&i| rows.row(i) == id && selected(ui, list, id, rows.slot(i)))
     })
 }
@@ -140,7 +161,7 @@ pub(super) fn keys(
 // Only re-center on explicit user changes. Background analysis must not fight scrolling.
 pub(super) fn follow_selection(ui: &Ui, browse: &mut crates::Browse) {
     if browse.reveal.is_none() {
-        browse.reveal = ui.data(|d| d.get_temp::<usize>(row::selection_id()));
+        browse.reveal = current(ui);
     }
 }
 

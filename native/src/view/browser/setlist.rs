@@ -1,4 +1,5 @@
 use super::*;
+use navigation::Entry;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum List {
@@ -24,7 +25,7 @@ pub(super) enum Edit {
 }
 
 impl Edit {
-    pub(super) fn apply(self, app: &mut Studio) {
+    pub(super) fn apply(self, app: &mut Studio, ui: &Ui) {
         let changed = match self {
             Self::Queue(i) => app.library.add_to_prepare(i),
             Self::ClaimRemoval(i) => return app.cancel_prepared_advance(Some(i)),
@@ -33,12 +34,39 @@ impl Edit {
                 app.library.remove_from_prepare(i)
             }
             Self::Insert(i, deck) => app.library.record_play(i, deck, true),
-            Self::Remove(index) => app.library.remove_history(index),
+            Self::Remove(index) => {
+                if !app.library.remove_history(index) {
+                    return;
+                }
+                update_current_play(ui, |slot| match slot.cmp(&index) {
+                    std::cmp::Ordering::Less => Some((None, slot)),
+                    std::cmp::Ordering::Equal => None,
+                    std::cmp::Ordering::Greater => Some((None, slot - 1)),
+                });
+                true
+            }
         };
         if changed {
             app.mark_dirty();
         }
     }
+}
+
+// History slots identify plays, including repeated plays of the same track.
+fn update_current_play(ui: &Ui, change: impl FnOnce(usize) -> Option<Entry>) {
+    let row = row::selection_id();
+    let history = row.with("history entry");
+    ui.data_mut(|data| {
+        let current = data.get_temp::<Option<Entry>>(history).flatten();
+        if let Some((None, slot)) = current {
+            if let Some(entry) = change(slot) {
+                data.insert_temp(history, Some(entry));
+            } else {
+                data.remove::<Option<Entry>>(history);
+                data.remove::<usize>(row);
+            }
+        }
+    });
 }
 
 // Release commits the edit. The decoder can finish during a held press.
@@ -132,7 +160,7 @@ pub(super) fn tabs(
             if app.library.prepared().contains(&row) {
                 app.message = "Already in Prepare".into();
             } else if row < app.library.rows.len() {
-                Edit::Queue(row).apply(app);
+                Edit::Queue(row).apply(app, ui);
                 app.message = "Added to Prepare".into();
             }
         }
@@ -202,6 +230,8 @@ pub(super) fn tabs(
                 .clicked()
                 && app.library.archive_history()
             {
+                let archived = app.library.sessions().len() - 1;
+                update_current_play(ui, |slot| Some((Some(archived), slot)));
                 app.mark_dirty();
                 ui.close();
             }
@@ -213,4 +243,33 @@ pub(super) fn tabs(
         ui.ctx().request_repaint();
     }
     clearing
+}
+
+#[test]
+fn history_selection_does_not_transfer_to_another_play_of_the_same_track() {
+    let ctx = Context::default();
+    let _ = ctx.run(RawInput::default(), |ctx| {
+        CentralPanel::default().show(ctx, |ui| {
+            let mut app = Studio::new(2, None, false).unwrap();
+            let song = app.library.add("club.wav".into());
+            for deck in [0, 1, 0] {
+                assert!(app.library.record_play(song, deck, true));
+            }
+            let history = Some(List::History(None));
+            navigation::select(ui, history, song, 1);
+            Edit::Remove(0).apply(&mut app, ui);
+            assert_eq!(app.library.history()[0].deck, 1);
+            assert!(navigation::selected(ui, history, song, 0));
+            assert!(!navigation::selected(ui, history, song, 1));
+
+            Edit::Remove(0).apply(&mut app, ui);
+            assert_eq!(app.library.history()[0].deck, 0);
+            assert!(!navigation::selected(ui, history, song, 0));
+            assert!(!navigation::selected(ui, None, song, 0));
+
+            navigation::select(ui, None, song, 0);
+            Edit::Remove(0).apply(&mut app, ui);
+            assert!(navigation::selected(ui, None, song, 0));
+        });
+    });
 }

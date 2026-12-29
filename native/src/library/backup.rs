@@ -117,6 +117,9 @@ impl Library {
 
     fn check_backup(&self) -> Result<(), String> {
         self.check_metadata()?;
+        if self.selected_row.is_some_and(|id| id >= self.rows.len()) {
+            return Err("Invalid selected track in backup.".into());
+        }
         if !self.session.valid(&self.rows) {
             return Err("Invalid saved deck or position in backup.".into());
         }
@@ -258,6 +261,7 @@ mod tests {
         assert!(Library::read_backup(&path).is_ok());
         for (key, bad) in [
             ("version", json!(2)),
+            ("selected_row", json!(1)),
             ("rows", json!([row, row])),
             (
                 "session",

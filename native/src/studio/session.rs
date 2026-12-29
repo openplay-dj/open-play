@@ -131,6 +131,9 @@ impl Studio {
 
     // Call before stop_all clears pending requests on clean shutdown.
     pub fn capture_session(&mut self) {
+        // Arrow and wheel navigation can change selection every frame. Include
+        // it in ordinary writes, checkpoints and quit without a save per step.
+        self.dirty |= self.library.selected_row != self.saved_selection;
         if let Some(saved) = self.current_session()
             && self.library.session != saved
         {
