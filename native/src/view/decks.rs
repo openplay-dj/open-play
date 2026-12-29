@@ -21,14 +21,7 @@ pub fn lane(ui: &Ui, area: Rect, d: usize, state: &Channel, zoom: f64, scroll: &
         p.vline(draw.center().x, draw.y_range(), (1., HOVER));
     }
     let color = CHANNEL[d];
-    text(
-        ui,
-        area.left_center() + vec2(19., 0.),
-        Align2::CENTER_CENTER,
-        NAMES[d],
-        17.,
-        color,
-    );
+    super::pitch::lane_label(ui, area, d, state);
     let badge = if state.censoring {
         "CNS"
     } else if state.slip_reverse || state.slip_loop {
@@ -229,7 +222,9 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
                 if backward { GOLD } else { color },
                 CTRL,
             )
-            .on_hover_text("Hot cues, beat jump, Reverse, Slip, Censor, Repeat and unload")
+            .on_hover_text(
+                "Hot cues, beat jump, Reverse, Slip, Censor, Repeat, Key Lock, Key Sync and unload",
+            )
             .clicked()
             {
                 app.pads = Some(d);

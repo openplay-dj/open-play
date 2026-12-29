@@ -10,6 +10,7 @@ pub(super) struct Roll {
 }
 
 struct Cursor {
+    reader: super::pitch::Reader,
     reverse: bool,
     start: f64,
     length: f64,
@@ -78,6 +79,7 @@ impl Deck {
             ));
         }
         self.roll.cursor = Some(Cursor {
+            reader: Default::default(),
             reverse: self.reverse,
             start,
             length: beats,
@@ -107,6 +109,7 @@ impl Deck {
         let last = self.roll.cursor.as_ref().and_then(|c| c.last);
         self.roll.latched = Some(region);
         self.roll.cursor = Some(Cursor {
+            reader: Default::default(),
             reverse: self.reverse,
             start: first,
             length: end - first,
@@ -130,22 +133,28 @@ impl Roll {
         hidden: [f32; 2],
         samples: &[[f32; 2]],
         grid: Option<&Grid>,
-        sample_rate: u32,
+        step: f64,
+        pitch: super::pitch::Settings,
     ) -> [f32; 2] {
-        let mut input = match (&self.cursor, grid) {
+        let mut input = match (&mut self.cursor, grid) {
             (Some(c), Some(g)) => {
                 let frame = g.frame_at(c.beat);
+                let start = g.frame_at(c.start);
                 if c.reverse {
                     let at = (frame - 1.).max(g.frame_at(c.start));
                     if frame > c.end_frame as f64 {
-                        read(samples, at)
+                        c.reader.sample(samples, at, start, -step, pitch)
                     } else {
-                        read(&samples[..c.end_frame], at)
+                        c.reader
+                            .sample(&samples[..c.end_frame], at, start, -step, pitch)
                     }
                 } else {
-                    read(
+                    c.reader.sample(
                         &samples[..c.end_frame],
                         frame.min((c.end_frame as f64).next_down()),
+                        if frame >= start { start } else { 0. },
+                        step,
+                        pitch,
                     )
                 }
             }
@@ -154,7 +163,7 @@ impl Roll {
         // Independent of transport fades: a roll seam must never block Sync.
         if let Some((old, mix)) = &mut self.seam {
             input = std::array::from_fn(|i| old[i] + (input[i] - old[i]) * *mix as f32);
-            *mix += 1000. / sample_rate as f64;
+            *mix += 1000. / pitch.rate as f64;
             if *mix >= 1. {
                 self.seam = None;
             }

@@ -1,7 +1,9 @@
+mod fade;
 mod loops;
 mod manual;
 mod mixer;
 mod performance;
+mod pitch;
 mod quantize;
 pub use quantize::Division;
 mod render;
@@ -14,8 +16,8 @@ mod sync;
 mod tests;
 
 use crate::grid::Grid;
+use fade::Fade;
 use loops::LoopRegion;
-use render::Fade;
 
 use crate::media::Track;
 use mixer::Mixer;
@@ -34,6 +36,7 @@ pub struct Engine {
 
 impl Default for Engine {
     fn default() -> Self {
+        pitch::prepare();
         Self {
             decks: Default::default(),
             crossfade: 0.,
@@ -57,6 +60,11 @@ fn level(value: f32) -> f32 {
 pub struct Deck {
     pub track: Option<Arc<Track>>,
     pub grid: Option<Arc<Grid>>,
+    pub key_lock: bool,
+    pub key_shift: i8,
+    pub key_sync: bool,
+    pitch_ratio: f64,
+    reader: pitch::Reader,
     pub synced: bool,
     pub sync_loss: Option<&'static str>,
     pub slip: bool,
@@ -91,6 +99,11 @@ impl Default for Deck {
         Self {
             track: None,
             grid: None,
+            key_lock: false,
+            key_shift: 0,
+            key_sync: false,
+            pitch_ratio: 1.,
+            reader: Default::default(),
             synced: false,
             sync_loss: None,
             slip: false,
@@ -131,6 +144,9 @@ impl Deck {
         self.stop();
         self.grid = track.grid.clone();
         self.track = Some(track);
+        self.key_shift = 0;
+        self.pitch_ratio = 1.;
+        self.key_sync = false;
         self.slip = false;
         self.reverse = false;
         self.repeat = false;
@@ -156,6 +172,7 @@ impl Deck {
     pub fn pause(&mut self) {
         self.playing = false;
         self.overlay = Default::default();
+        self.reader = Default::default();
         self.roll = Default::default();
         self.fade = None;
         self.armed = self.synced;
@@ -178,6 +195,7 @@ impl Deck {
             return;
         }
         self.overlay = Default::default();
+        self.reader = Default::default();
         self.roll = Default::default();
         self.fade = None;
         self.region = None;
@@ -194,6 +212,7 @@ impl Deck {
             return;
         }
         self.overlay = Default::default();
+        self.reader = Default::default();
         self.roll = Default::default();
         self.region = None;
         self.pending_in = None;

@@ -1,6 +1,6 @@
 // Whole-deck Censor and Slip Reverse share an audible reverse read head.
 // The deck clock remains authoritative for Sync, loops, position and recovery.
-use super::{Deck, LoopRegion, render::read};
+use super::{Deck, LoopRegion, pitch};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -9,6 +9,7 @@ enum Kind {
 }
 
 struct Head {
+    reader: pitch::Reader,
     kind: Kind,
     position: f64,
     region: Option<LoopRegion>,
@@ -28,12 +29,12 @@ impl Overlay {
         dry: [f32; 2],
         samples: &[[f32; 2]],
         step: f64,
-        sample_rate: u32,
+        pitch: pitch::Settings,
     ) -> [f32; 2] {
         if self.head.is_none() && self.mix == 0. {
             return dry;
         }
-        let ramp = 1000. / sample_rate as f32;
+        let ramp = 1000. / pitch.rate as f32;
         if let Some(h) = &mut self.head {
             // No loop means no source before zero. Never wrap to the end of
             // the track, or resume the dry vocal while the button is held.
@@ -42,9 +43,12 @@ impl Overlay {
                     h.position = r.wrap_back(h.position);
                     h.seam = Some((self.last, 0.));
                 }
-                let mut value = read(
+                let mut value = h.reader.sample(
                     &samples[..r.end.ceil() as usize],
                     (h.position - 1.).max(r.start),
+                    r.start,
+                    -step,
+                    pitch,
                 );
                 if let Some((old, mix)) = &mut h.seam {
                     value = std::array::from_fn(|i| old[i] + (value[i] - old[i]) * *mix);
@@ -56,7 +60,9 @@ impl Overlay {
                 value
             } else if h.position > 0. {
                 let edge = (h.position * ramp as f64 / step.max(1e-8)).min(1.) as f32;
-                read(samples, (h.position - 1.).max(0.)).map(|x| x * edge)
+                h.reader
+                    .sample(samples, (h.position - 1.).max(0.), 0., -step, pitch)
+                    .map(|x| x * edge)
             } else {
                 [0.; 2]
             };
@@ -128,6 +134,7 @@ impl Deck {
             return Err("Release Censor or Roll and turn Reverse off first.");
         }
         self.overlay.head = Some(Head {
+            reader: Default::default(),
             kind,
             position: self.position,
             region: self.region,

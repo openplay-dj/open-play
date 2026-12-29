@@ -63,7 +63,13 @@ A large import registers file references over multiple frames. **Pause queue** h
 
 One worker decodes one file at a time. Each deck can hold up to 256 MiB of stereo float PCM including overview data, roughly 12.7 minutes at 44.1 kHz. Budget up to 1 GiB for four loaded decks, another 256 MiB during replacement, up to 5 MiB of waveform cache per track and additional decoder, rendering and application overhead. A cleanup worker can briefly hold up to four queued track references plus the buffer being released. The queue falls back to local release when full. These figures describe individual allocations. Peak resident memory still needs measurement. A missing source after a completed load does not remove those samples. A physical disconnect during a set still needs a live check.
 
-This preview uses linear interpolation and three-band mixing. Key lock, advanced pad modes, effects, recording, migration and hardware controls remain in the port backlog.
+### Pitch and key
+
+Click a deck letter to open **Performance**. Turn **Key Lock** on to keep pitch steady when tempo changes. With the panel closed and no control focused, F5 toggles A and F10 toggles B. **Key −** and **Key +** shift by one semitone up to two octaves either way. Both enable Key Lock. **Reset key** returns to zero with the lock on. Turning the lock off retains the shift.
+
+**Key Sync** chooses a compatible shift using detected keys. It considers other Key Sync decks first, then the first playing deck with a recognized key, then a paused deck. Turn it off to keep the current shift. Use Beat Sync separately for tempo and timing.
+
+The native mixer reads short overlapping stereo windows from the loaded track. Pitch changes leave the beat clock and overview positions on the original timeline. Check attacks, vocals and short loops by ear before relying on the preview in a set. Advanced pad modes, effects, recording, migration and hardware controls remain in the port backlog.
 
 ## Verification
 

@@ -1,5 +1,7 @@
 //! Offline major/minor estimate. Use the prototype's Krumhansl profiles
 //! (see docs/research/AUDIO_ANALYSIS_EVALUATION.md), with sharp spellings.
+mod harmonic;
+pub(crate) use harmonic::{Key, shifted};
 use std::f64::consts::TAU;
 
 const N: usize = 4096;

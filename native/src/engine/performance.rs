@@ -54,6 +54,7 @@ impl Deck {
         }
         let retired = self.track.take();
         *self = Self {
+            key_lock: self.key_lock,
             quantize: self.quantize,
             division: self.division,
             gain: self.gain,
@@ -142,6 +143,10 @@ impl super::Engine {
         dest.position = src.position;
         dest.cue = src.cue;
         dest.rate = src.rate;
+        dest.key_lock = src.key_lock;
+        dest.key_shift = src.key_shift;
+        dest.pitch_ratio = src.pitch_ratio;
+        dest.reader = src.reader;
         dest.reverse = src.reverse;
         dest.repeat = src.repeat;
         dest.playing = src.playing;

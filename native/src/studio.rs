@@ -3,6 +3,7 @@ pub use folders::Destination;
 mod loading;
 mod performance;
 mod persistence;
+mod pitch;
 pub mod session;
 mod tap;
 pub mod timing;

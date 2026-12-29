@@ -5,6 +5,7 @@ mod header;
 mod mixer;
 mod performance;
 mod phase;
+mod pitch;
 mod quantize;
 pub(crate) mod roll;
 pub(crate) mod slip;
@@ -37,6 +38,9 @@ struct Channel {
     censoring: bool,
     rolling: bool,
     repeat: bool,
+    key_lock: bool,
+    key_shift: i8,
+    key_sync: bool,
     quantize: bool,
     loop_in: Option<f64>,
     region: Option<(f64, f64)>,
@@ -191,6 +195,9 @@ impl Studio {
                     censoring: d.censoring(),
                     rolling: d.rolling(),
                     repeat: d.repeat,
+                    key_lock: d.key_lock,
+                    key_shift: d.key_shift,
+                    key_sync: d.key_sync,
                     quantize: d.quantize,
                     loop_in: d.pending_loop_in(),
                     region: d.loop_range(),
@@ -226,6 +233,7 @@ impl Studio {
         }
         roll::release_stale(ctx, self);
         slip::release_stale(ctx, self);
+        pitch::shortcuts(ctx, self);
         let s = self.snapshot();
         CentralPanel::default()
             .frame(Frame::NONE.fill(Color32::BLACK))

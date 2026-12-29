@@ -17,7 +17,9 @@ Each row is a port boundary. The linked modules are starting points. Unlisted ac
 | [Censor](../prototype/censor.js), [Slip](../prototype/engine.js) | [Reversed output](src/engine/slip.rs), [temporary loops](src/engine/roll.rs), [control ownership](src/view/slip.rs) | Muted checks cover whole-deck Censor, Slip Reverse and auto loops. Scratch gestures, stems and device input remain separate. |
 | [Repeat](../prototype/repeat-restart.js) | [Render boundary](src/engine/repeat.rs) | Check audible seams and timing on real material. Native Repeat clears on load and avoids asynchronous restarts. |
 | [Beat grid](../prototype/beatgrid.js), [Sync](../prototype/sync.js), [Smart Sync](../prototype/smart-sync.js) | [Grid](src/grid.rs), [transport](src/engine/sync.rs) | Compare paused starts, master changes and marker crossings. Keep heard alignment and pops separate from clock measurements. |
-| [Key lock](../prototype/keylock.js), [key shift](../prototype/deck-key-shift.js), [scratch](../prototype/deck-scratch.js) | [Render](src/engine/render.rs) | Preserve pitch with tempo changes, then verify scratch release and position. Current resampling changes pitch. |
+| [Key Lock](../prototype/keylock.js), [key shift](../prototype/deck-key-shift.js) | [Stereo reader](src/engine/pitch.rs), [controls](src/view/pitch.rs) | [Muted measurements](src/engine/pitch/tests.rs) cover frequency, transport, loop bounds, Censor and roll. Listen for artifacts on transients and changes of direction. |
+| [Key Sync and Pitch Play](../prototype/pitchplay.js) | [Peer selection](src/studio/pitch.rs) | Compare group matching, then port cue pad pitch ranges and release behavior. |
+| [Scratch](../prototype/deck-scratch.js) | [Render](src/engine/render.rs) | Port platter motion and verify release position. |
 | [Mixer curves](../prototype/mixer-curves.js), [monitor](../prototype/audio-monitor.js), [recording](../prototype/mix-recording.js) | [Mixer](src/engine/mixer.rs), [output](src/audio.rs) | Verify independent cue and recording buses with muted buffers before physical routing. |
 | [Library](../prototype/library-state.js), [rows](../prototype/library-rows.js), [previews](../prototype/library-waveform-preview.js) | [Browser](src/view/browser.rs), [crates](src/library/crates.rs) | Compare selection, sorting, crate actions, preparation and preview scrubbing during a mix. |
 | [Library drops](../prototype/library-drop.js) | [Scan and register](src/studio/folders.rs), [drag titles](src/view/browser/drag.rs) | Check Finder coordinates and direct external deck targeting separately. [Muted checks](src/checks/folders.rs) exercise nested drops, crate order, shutdown after scan and dragging a library title to a deck or manual crate. |
@@ -29,7 +31,7 @@ Each row is a port boundary. The linked modules are starting points. Unlisted ac
 
 The original destination button first chooses the paired deck, then the first other loaded deck. Gain, trim, EQ and routing belong to the destination. Rust shares the already decoded audio and copies transport within one mixer edit. A copied follower keeps its manual phase offset. [Muted regression](src/checks/doubles.rs) covers C to D across a loop and master tempo change with the source file removed.
 
-The Rust destination starts muted as a deliberate safety difference. Automatic same-file loading, sampler destinations, key-lock, pitch shift, reverse and repeat parity remain open.
+The Rust destination starts muted as a deliberate safety difference. It copies the pitch reader, shift and lock without joining the source Key Sync group. Automatic same-file loading, sampler destinations and audible equivalence remain open.
 
 ## Tempo and roll comparison
 

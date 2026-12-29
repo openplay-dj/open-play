@@ -7,6 +7,7 @@ mod identity;
 mod interruption;
 mod library_mix;
 mod ownership;
+mod pitch_controls;
 mod preparation;
 mod quantize;
 mod recovery;

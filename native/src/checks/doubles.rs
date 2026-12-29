@@ -25,6 +25,8 @@ fn instant_double_after_source_disappears_keeps_nudged_phase_without_adding_outp
         e.sync(2).unwrap();
         e.decks[2].toggle();
         e.transport_changed();
+        e.decks[2].set_pitch(true, -4).unwrap();
+        e.decks[2].key_sync = true;
         e.decks[2].bend = 0.04;
         e.render(&mut [[0.; 2]; 500], 8000);
     });
@@ -57,6 +59,7 @@ fn instant_double_after_source_disappears_keeps_nudged_phase_without_adding_outp
         ));
         assert_eq!(d.position, c.position);
         assert!(d.synced && d.muted && d.playing && !c.muted);
+        assert!(d.key_lock && d.key_shift == -4 && !d.key_sync && c.key_sync);
         assert_eq!(d.route, engine::Route::Thru);
         assert_eq!(d.loop_range(), c.loop_range());
         assert_eq!((d.gain, d.trim_db, d.eq[0]), (0.8, 0., -6.));
@@ -78,7 +81,46 @@ fn instant_double_after_source_disappears_keeps_nudged_phase_without_adding_outp
     app.audio.edit(|e| e.decks[3].seek(0.7));
     let epoch = app.deck_epoch[3];
     app.pads = Some(3);
-    click_label(&mut app, &Context::default(), "Double C");
+    // Check the populated deck's Performance panel at minimum size.
+    app.audio.edit(|e| e.decks[3].toggle_loop().unwrap());
+    let ctx = Context::default();
+    view::style(&ctx);
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(970., 700.));
+    let mut draw = |events| {
+        ctx.run(
+            RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            },
+            |ctx| app.draw(ctx),
+        )
+    };
+    draw(vec![]);
+    let output = draw(vec![]);
+    for name in [
+        "Key Sync",
+        "Reset key",
+        "Censor",
+        "L8",
+        "Unload",
+        "Double C",
+    ] {
+        let pos = tempo_controls::label(&output, name);
+        assert!(screen.contains(pos), "{name} offscreen at {pos:?}");
+    }
+    let pos = tempo_controls::label(&output, "Double C");
+    for pressed in [true, false] {
+        draw(vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]);
+    }
     assert!(
         app.audio
             .edit(|e| !e.decks[3].playing && e.decks[3].position == e.decks[2].position)

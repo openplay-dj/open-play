@@ -4,76 +4,87 @@ pub(super) fn panel(ctx: &Context, app: &mut Studio, s: &Snapshot) {
     let mut open = true;
     Window::new(format!("Deck {}  ·  Performance", NAMES[d]))
         .open(&mut open)
+        .default_size(vec2(720., 390.))
         .resizable(false)
         .collapsible(false)
         .show(ctx, |ui| {
-            let cues = app
-                .timing_row(d)
-                .map(|i| app.library.rows[i].cues)
-                .unwrap_or_default();
-            quantize::deck(ui, app, s, d);
-            ui.label("Hot cues");
-            Grid::new(("cues", d)).spacing(vec2(5., 5.)).show(ui, |ui| {
-                for (pad, cue) in cues.into_iter().enumerate() {
-                    let name = char::from(b'A' + pad as u8);
-                    let label = cue.map_or_else(
-                        || format!("{name}   +"),
-                        |at| format!("{name}\n{}", time(at)),
-                    );
-                    let color = if cue.is_some() { BLUE } else { CTRL };
-                    if ui
-                        .add_sized([74., 45.], Button::new(label).fill(color))
-                        .clicked()
-                    {
-                        app.hotcue(d, pad, ui.input(|i| i.modifiers.shift));
-                    }
-                    if pad % 4 == 3 {
-                        ui.end_row();
-                    }
-                }
-            });
-            ui.small("Click to set or start here. Shift-click to clear.");
-            ui.small("Recalling an exact cue releases Sync on this deck.");
-            ui.separator();
-            loops(ui, app, d, &s.decks[d]);
-            ui.separator();
-            roll::pads(ui, app, d, &s.decks[d]);
-            ui.separator();
-            slip::controls(ui, app, d, &s.decks[d]);
-            ui.label("Beat jump");
-            ui.horizontal(|ui| {
-                for beats in [-16, -4, -1, 1, 4, 16] {
-                    if ui
-                        .add_sized([46., 28.], Button::new(format!("{beats:+}")))
-                        .clicked()
-                    {
-                        app.jump(d, beats);
-                    }
-                }
-            });
-            ui.separator();
-            ui.horizontal(|ui| {
-                let key = s.decks[d]
-                    .track
-                    .as_ref()
-                    .and_then(|t| t.key.as_deref())
-                    .unwrap_or("—");
-                ui.label(format!("Source key  {key}"));
-                if !s.decks[d].playing {
-                    self::double_button(ui, app, d);
-                }
-                if ui
-                    .add_enabled(!s.decks[d].playing, Button::new("Unload"))
-                    .clicked()
-                {
-                    app.unload(d);
-                }
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(350.);
+                    cue_and_key(ui, app, d, s);
+                });
+                ui.separator();
+                ui.vertical(|ui| {
+                    ui.set_width(350.);
+                    loops(ui, app, d, &s.decks[d]);
+                    ui.separator();
+                    roll::pads(ui, app, d, &s.decks[d]);
+                    ui.separator();
+                    slip::controls(ui, app, d, &s.decks[d]);
+                });
             });
         });
     if !open {
         app.pads = None;
         roll::release_stale(ctx, app);
     }
+}
+
+fn cue_and_key(ui: &mut Ui, app: &mut Studio, d: usize, s: &Snapshot) {
+    let cues = app
+        .timing_row(d)
+        .map(|i| app.library.rows[i].cues)
+        .unwrap_or_default();
+    quantize::deck(ui, app, s, d);
+    ui.label("Hot cues");
+    Grid::new(("cues", d)).spacing(vec2(5., 5.)).show(ui, |ui| {
+        for (pad, cue) in cues.into_iter().enumerate() {
+            let name = char::from(b'A' + pad as u8);
+            let label = cue.map_or_else(
+                || format!("{name}   +"),
+                |at| format!("{name}\n{}", time(at)),
+            );
+            let color = if cue.is_some() { BLUE } else { CTRL };
+            if ui
+                .add_sized([74., 45.], Button::new(label).fill(color))
+                .clicked()
+            {
+                app.hotcue(d, pad, ui.input(|i| i.modifiers.shift));
+            }
+            if pad % 4 == 3 {
+                ui.end_row();
+            }
+        }
+    });
+    ui.small("Click to set or start here. Shift-click to clear.");
+    ui.small("Recalling an exact cue releases Sync on this deck.");
+    ui.separator();
+    ui.label("Beat jump");
+    ui.horizontal(|ui| {
+        for beats in [-16, -4, -1, 1, 4, 16] {
+            if ui
+                .add_sized([46., 28.], Button::new(format!("{beats:+}")))
+                .clicked()
+            {
+                app.jump(d, beats);
+            }
+        }
+    });
+    ui.separator();
+    pitch::controls(ui, app, d, &s.decks[d]);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.;
+        pitch::key_sync(ui, app, d, &s.decks[d]);
+        if !s.decks[d].playing {
+            self::double_button(ui, app, d);
+        }
+        if ui
+            .add_enabled(!s.decks[d].playing, Button::new("Unload"))
+            .clicked()
+        {
+            app.unload(d);
+        }
+    });
 }
 
 fn loops(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
