@@ -146,13 +146,15 @@ impl Studio {
         let measure_level = selection
             .as_ref()
             .map_or_else(|| self.library.rows[index].level.is_none(), |r| r.level);
-        let fields = selection.as_ref().map(|r| (r.tempo, r.key));
+        let fields = selection
+            .as_ref()
+            .map(|r| (r.tempo, r.key, r.window_seconds));
         std::thread::spawn(move || {
             // Fingerprint on the decoder thread, before any row or deck can change.
             // Native targets use little-endian stereo f32. Ignore file tags and paths.
             let audio = match fields {
-                Some((tempo, key)) => {
-                    media::decode_selected(&input, crate::grid::Phase::BassAttack, tempo, key)
+                Some((tempo, key, window)) => {
+                    media::decode_window(&input, crate::grid::Phase::BassAttack, tempo, key, window)
                 }
                 None => media::decode_with(&input, phase).map(|track| (track, None)),
             };

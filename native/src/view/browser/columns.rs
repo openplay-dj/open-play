@@ -97,6 +97,22 @@ impl Column {
         } else {
             (value.as_ref(), color)
         };
+        let window = match self {
+            Self::Bpm => row.tempo_window_seconds,
+            Self::Key => row.key_window_seconds,
+            _ => None,
+        };
+        if let Some(s) = window {
+            let mark = cell.left_bottom() + vec2(0., -5.);
+            ui.painter()
+                .line_segment([mark, mark + vec2(12., 0.)], Stroke::new(1.5, GOLD));
+            ui.interact(
+                cell,
+                ui.id().with((&row.path, self.heading())),
+                Sense::hover(),
+            )
+            .on_hover_text(format!("{} estimated from the first {s} s", self.heading()));
+        }
         label(ui, cell.with_max_x(cell.right() - 5.), value, 13., color);
     }
 }

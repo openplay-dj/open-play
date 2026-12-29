@@ -2,6 +2,8 @@ use super::{Arc, Decoded, Studio, timing::Timing};
 use crate::{grid::BpmRange, library::Row};
 use std::sync::Weak;
 
+pub const WINDOW_SECONDS: std::ops::RangeInclusive<u16> = 6..=1800;
+
 #[derive(Clone, Copy)]
 pub struct Options {
     pub level: bool,
@@ -10,6 +12,7 @@ pub struct Options {
     pub replace_tempo: bool,
     pub replace_key: bool,
     pub range: BpmRange,
+    pub window_seconds: Option<u16>,
 }
 
 impl Default for Options {
@@ -21,11 +24,13 @@ impl Default for Options {
             replace_tempo: false,
             replace_key: false,
             range: BpmRange::default(),
+            window_seconds: None,
         }
     }
 }
 
 pub(super) struct Request {
+    pub window_seconds: Option<u16>,
     pub level: bool,
     pub original: Option<Weak<Row>>,
     pub tempo: Option<BpmRange>,
@@ -36,6 +41,7 @@ pub(super) struct Request {
 pub(super) struct Progress {
     remaining: usize,
     updated: usize,
+    partial: usize,
     skipped: usize,
     failed: usize,
     last_error: Option<String>,
@@ -72,6 +78,13 @@ impl Studio {
             self.message = "Choose a field and check the BPM range.".into();
             return;
         }
+        if options
+            .window_seconds
+            .is_some_and(|s| !WINDOW_SECONDS.contains(&s))
+        {
+            self.message = "Set the analysis window to 6–1800 seconds.".into();
+            return;
+        }
         let mut batch = Progress::default();
         for index in rows {
             let Some(row) = self.library.rows.get(index) else {
@@ -99,6 +112,7 @@ impl Studio {
                 index,
                 Some(Request {
                     level: options.level,
+                    window_seconds: options.window_seconds,
                     original: Some(Arc::downgrade(row)),
                     tempo: tempo.then_some(options.range),
                     key,
@@ -150,6 +164,10 @@ impl Studio {
                 "Analysis · {} measured · {} unchanged · {} failed",
                 batch.updated, batch.skipped, batch.failed
             );
+            if batch.partial > 0 {
+                self.message
+                    .push_str(&format!(" · {} with partial estimates", batch.partial));
+            }
             if let Some(issue) = batch.last_issue {
                 let noun = if batch.unknown == 1 { "key" } else { "keys" };
                 self.message
@@ -241,12 +259,19 @@ impl Studio {
         row.pcm_sha256 = Some(decoded.digest);
         row.tags = tags;
         let measured = decoded.level.is_some() || new_grid.is_some() || key.is_some();
+        let partial = request.window_seconds.filter(|&s| f64::from(s) < seconds);
+        if !automatic && partial.is_some() && (new_grid.is_some() || key.is_some()) {
+            self.analysis.partial += 1;
+        }
         if let Some(grid) = new_grid {
+            row.previous_tempo_window_seconds =
+                std::mem::replace(&mut row.tempo_window_seconds, partial);
             row.previous_timing = Some(std::mem::replace(&mut row.timing, grid));
             row.batch_grid = true;
         }
         if let Some(key) = key {
             row.key = Some(key.clone());
+            row.key_window_seconds = partial;
         }
         self.failed.remove(&index);
         self.mark_row(index, true);

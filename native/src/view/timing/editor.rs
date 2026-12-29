@@ -58,12 +58,20 @@ pub(in crate::view) fn editor(
                     .as_ref()
                     .map_or("No reliable pulse detected".into(), |g| {
                         format!(
-                            "Estimate  {:.2} BPM   ·   pulse strength {:.0}%",
+                            "Full track  {:.2} BPM   ·   pulse strength {:.0}%",
                             g.bpm,
                             100. * g.confidence
                         )
                     }),
             );
+            if let Some(seconds) = app.library.rows[i].tempo_window_seconds {
+                ui.colored_label(
+                    GOLD,
+                    format!(
+                        "Saved grid uses the first {seconds} s. Check drift later in the track."
+                    ),
+                );
+            }
             ui.separator();
             if let Some(grid) = &deck.grid {
                 ui.label(format!(

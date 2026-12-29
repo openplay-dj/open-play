@@ -69,6 +69,9 @@ pub(super) fn dialog(ui: &mut Ui, app: &mut Studio) -> bool {
         });
         ui.add(Label::new(title(&draft.original.path)).truncate())
             .on_hover_text(draft.original.path.display().to_string());
+        if let Some(row) = current {
+            super::row::show_window(ui, row);
+        }
         if let Some(level) = current.and_then(|row| row.level) {
             ui.small(crate::view::mixer::level_label(
                 level.lufs,
@@ -210,6 +213,7 @@ pub(super) fn dialog(ui: &mut Ui, app: &mut Studio) -> bool {
             let key = draft.key.trim();
             let changed = key != draft.original.key.as_deref().unwrap_or_default();
             if changed {
+                row.key_window_seconds = None;
                 row.manual_key = !key.is_empty();
                 row.key = row.manual_key.then(|| key.to_owned());
             }

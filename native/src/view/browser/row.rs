@@ -14,6 +14,22 @@ pub(super) fn selection_id() -> Id {
     Id::new("library track selection")
 }
 
+pub(super) fn show_window(ui: &mut Ui, row: &crate::library::Row) {
+    match (row.tempo_window_seconds, row.key_window_seconds) {
+        (None, None) => {}
+        (Some(t), Some(k)) if t == k => {
+            ui.colored_label(GOLD, format!("BPM and key estimated from the first {t} s"));
+        }
+        (tempo, key) => {
+            for (name, limit) in [("BPM", tempo), ("Key", key)] {
+                if let Some(s) = limit {
+                    ui.colored_label(GOLD, format!("{name} estimated from the first {s} s"));
+                }
+            }
+        }
+    }
+}
+
 pub(super) fn row(
     ui: &mut Ui,
     rect: Rect,
@@ -112,6 +128,7 @@ pub(super) fn row(
             crate::view::artwork::paint(ui, art, rect);
         }
         ui.label(name.as_ref());
+        show_window(ui, t);
         ui.label(format!("Plays · {}", t.plays));
         if let Some(stars) = t.tags.rating {
             ui.label(format!("Rating · {stars}/5"));

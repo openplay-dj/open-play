@@ -25,6 +25,12 @@ pub struct Row {
     pub bpm: Option<f64>,
     #[serde(default)]
     pub key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_window_seconds: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tempo_window_seconds: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_tempo_window_seconds: Option<u16>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub manual_key: bool,
     #[serde(default)]
@@ -66,6 +72,9 @@ impl Row {
             previous_timing: None,
             key: None,
             manual_key: false,
+            tempo_window_seconds: None,
+            previous_tempo_window_seconds: None,
+            key_window_seconds: None,
             tags: Default::default(),
             grid_locked: false,
             batch_grid: false,
@@ -80,7 +89,25 @@ impl Row {
     }
 
     pub(super) fn valid(&self) -> bool {
+        let partial = |s: u16| {
+            crate::studio::analysis::WINDOW_SECONDS.contains(&s)
+                && f64::from(s) < self.seconds
+                && self.pcm_sha256.is_some()
+        };
         self.path.is_absolute()
+            && self
+                .key_window_seconds
+                .is_none_or(|s| partial(s) && !self.manual_key && self.key.is_some())
+            && self
+                .tempo_window_seconds
+                .is_none_or(|s| partial(s) && self.timing.fixed.is_some())
+            && self.previous_tempo_window_seconds.is_none_or(|s| {
+                partial(s)
+                    && self
+                        .previous_timing
+                        .as_ref()
+                        .is_some_and(|t| t.fixed.is_some())
+            })
             && self.added.as_deref().is_none_or(super::smart::valid_date)
             && self.gain.valid()
             && self

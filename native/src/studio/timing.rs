@@ -124,7 +124,7 @@ impl Studio {
             self.message = "Check BPM, anchor or grid offset.".into();
             return;
         }
-        if self.library.rows[i].timing == timing {
+        if self.library.rows[i].timing == timing && !undo {
             return;
         }
         let affected = self.loaded.each_ref().map(|p| p == &self.loaded[d]);
@@ -170,6 +170,12 @@ impl Studio {
         let row = self.library.edit_row(i);
         let bpm_changed = row.timing.fixed.or(row.bpm) != timing.fixed.or(row.bpm);
         let previous = std::mem::replace(&mut row.timing, timing);
+        let prior_window = row.tempo_window_seconds.take();
+        if undo {
+            row.tempo_window_seconds = row.previous_tempo_window_seconds.take();
+        } else {
+            row.previous_tempo_window_seconds = prior_window;
+        }
         row.batch_grid = false;
         row.previous_timing = (!undo).then_some(previous);
         self.message.clear();

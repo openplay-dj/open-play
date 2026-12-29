@@ -39,6 +39,18 @@ pub fn decode_selected(
     tempo: Option<BpmRange>,
     key: bool,
 ) -> Result<(Track, Option<crate::key::Rejection>), String> {
+    decode_window(path, phase, tempo, key, None)
+}
+
+/// Limit only the evidence for tempo and key. Playback, both waveform
+/// resolutions, source identity and loudness always use the complete file.
+pub fn decode_window(
+    path: &Path,
+    phase: Phase,
+    tempo: Option<BpmRange>,
+    key: bool,
+    window_seconds: Option<u16>,
+) -> Result<(Track, Option<crate::key::Rejection>), String> {
     reader::with_file(path, |file, hint| {
         let reader::Audio {
             samples,
@@ -46,15 +58,21 @@ pub fn decode_selected(
             tags,
         } = reader::samples(file, hint, None)?;
         let overview = overview(&samples, rate);
+        let end = window_seconds.map_or(samples.len(), |seconds| {
+            usize::from(seconds)
+                .saturating_mul(rate as usize)
+                .min(samples.len())
+        });
+        let evidence = &samples[..end];
         let grid = tempo.and_then(|range| {
             if range == BpmRange::default() {
-                crate::grid::analyze_with(&samples, rate, phase)
+                crate::grid::analyze_with(evidence, rate, phase)
             } else {
-                range.analyze(&samples, rate)
+                range.analyze(evidence, rate)
             }
         });
         let (key, reason) = if key {
-            match crate::key::estimate(&samples, rate) {
+            match crate::key::estimate(evidence, rate) {
                 Ok(k) => (Some(k), None),
                 Err(issue) => (None, Some(issue)),
             }

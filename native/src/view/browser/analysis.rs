@@ -1,5 +1,5 @@
 use super::*;
-use crate::studio::analysis::Options;
+use crate::studio::analysis::{Options, WINDOW_SECONDS};
 
 #[derive(Clone)]
 struct Draft {
@@ -8,6 +8,7 @@ struct Draft {
     rows: table::Rows,
     all: bool,
     options: Options,
+    seconds: u16,
 }
 
 pub(super) fn open(ui: &Ui, opener: Id) {
@@ -40,6 +41,7 @@ impl Draft {
             visible,
             rows: rows.clone(),
             all: selected.is_none(),
+            seconds: options.window_seconds.unwrap_or(180),
             options,
         }
     }
@@ -95,6 +97,28 @@ impl Draft {
                 }
             });
         });
+        ui.add_enabled_ui(opts.tempo || opts.key, |ui| {
+            ui.horizontal(|ui| {
+                let caption = ui.label("BPM / key");
+                let mut limited = opts.window_seconds.is_some();
+                ui.radio_value(&mut limited, false, "Full track")
+                    .labelled_by(caption.id);
+                ui.radio_value(&mut limited, true, "First")
+                    .labelled_by(caption.id);
+                ui.add_enabled(
+                    limited,
+                    DragValue::new(&mut self.seconds)
+                        .range(WINDOW_SECONDS)
+                        .suffix(" s"),
+                )
+                .labelled_by(caption.id)
+                .on_hover_text(
+                    "Analyze the first 6 to 1800 seconds, or the whole track if shorter.",
+                );
+                opts.window_seconds = limited.then_some(self.seconds);
+            });
+        });
+        ui.small("Partial estimates can miss later changes. Loudness and previews always cover the full track.");
         ui.separator();
         ui.small("Fill missing values by default. Replace saved values for this run only.");
         ui.horizontal(|ui| {
@@ -136,7 +160,7 @@ pub(super) fn dialog(ui: &Ui, app: &mut Studio, opener: Id, rows: &table::Rows) 
         let settings = ui
             .add_enabled(valid, Button::new("Save import fields"))
             .on_hover_text(
-                "Use these fields and BPM range for future imports. Replacement choices apply only to Analyze.",
+                "Save fields, BPM range and analysis duration for future imports. Replacement choices apply only to Analyze.",
             )
             .clicked();
         let scope = if draft.all {
