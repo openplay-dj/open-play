@@ -19,6 +19,7 @@ struct Hold {
     pad: usize,
     slicing: bool,
     source: Source,
+    started: u64,
 }
 
 pub(crate) struct Holds {
@@ -56,15 +57,20 @@ pub(super) fn release_stale(ctx: &Context, app: &mut Studio) {
         app.rolls.active = None;
         return;
     }
+    // Cleanup runs before input and again after the panel. A release followed
+    // by a new press in one frame belongs only to the earlier owner.
+    let fresh = hold.started == ctx.cumulative_frame_nr();
     let held = match hold.source {
-        Source::Pointer => ctx.input(|i| i.pointer.primary_down() && !i.pointer.primary_released()),
+        Source::Pointer => {
+            ctx.input(|i| i.pointer.primary_down() && (fresh || !i.pointer.primary_released()))
+        }
         Source::Keyboard(id, key) => {
             ctx.memory(|m| m.has_focus(id))
-                && ctx.input(|i| i.key_down(key) && !i.key_released(key))
+                && ctx.input(|i| i.key_down(key) && (fresh || !i.key_released(key)))
         }
     };
     let keep = held
-        && ctx.input(|i| i.focused && !i.key_pressed(Key::Escape))
+        && ctx.input(accepts_pad_input)
         && !app.show_banks
         && app.rolls.slicer[d].enabled == hold.slicing
         && app.pads == Some(d)
@@ -86,8 +92,17 @@ pub(super) fn release_stale(ctx: &Context, app: &mut Studio) {
     }
 }
 
+fn accepts_pad_input(input: &InputState) -> bool {
+    input.focused
+        && !input.key_pressed(Key::Escape)
+        && !input
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::WindowFocused(false) | Event::Ime(_)))
+}
+
 fn pressed(response: &Response) -> Option<Source> {
-    if !response.enabled() || !response.ctx.input(|i| i.focused) {
+    if !response.enabled() || !response.ctx.input(accepts_pad_input) {
         return None;
     }
     if response.is_pointer_button_down_on()
@@ -99,17 +114,27 @@ fn pressed(response: &Response) -> Option<Source> {
         return Some(Source::Pointer);
     }
     if response.has_focus() {
-        let key = response.ctx.input(|i| {
-            i.events.iter().rev().find_map(|event| match event {
-                Event::Key {
+        let key = response.ctx.input(|input| {
+            let mut onset = None;
+            for event in &input.events {
+                let Event::Key {
                     key: key @ (Key::Space | Key::Enter),
                     pressed: true,
                     repeat: false,
                     modifiers,
                     ..
-                } if modifiers.is_none() && i.key_down(*key) => Some(*key),
-                _ => None,
-            })
+                } = event
+                else {
+                    continue;
+                };
+                if modifiers.is_none() || modifiers.shift_only() {
+                    onset = Some(*key);
+                } else if onset == Some(*key) {
+                    // A second, modified down must not inherit a tap from this frame.
+                    onset = None;
+                }
+            }
+            onset
         });
         if let Some(key) = key {
             return Some(Source::Keyboard(response.id, key));
@@ -200,6 +225,7 @@ pub(super) fn pads(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
                             deck: d,
                             epoch,
                             source,
+                            started: ui.ctx().cumulative_frame_nr(),
                             pad,
                             slicing,
                         });

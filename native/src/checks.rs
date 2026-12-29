@@ -37,6 +37,7 @@ mod scratch_banks;
 mod seek;
 mod setlist;
 mod slicer;
+mod slicer_keys;
 mod smart;
 mod smart_mix;
 mod sync_mix;

@@ -94,3 +94,64 @@ fn slicer_on_d_releases_to_pause_or_running_domain_and_respects_stop() {
             .edit(|e| e.decks.iter().all(|d| !d.playing && !d.rolling()))
     );
 }
+
+#[test]
+fn slicer_release_after_stop_or_replacement_cannot_claim_the_new_track() {
+    let dir = std::env::temp_dir().join(format!("openplay-slice-load-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let [old, new] = ["old.wav", "new.wav"].map(|name| dir.join(name));
+    let mut wav = recovery::fixture_wav();
+    fs::write(&old, &wav).unwrap();
+    wav[44..46].copy_from_slice(&(-12000_i16).to_le_bytes());
+    fs::write(&new, wav).unwrap();
+
+    let mut app = Studio::new(4, None, false).unwrap();
+    app.import(vec![old.clone(); 4], true);
+    recovery::settle(&mut app);
+    let next = app.library.add(new.clone());
+    let grid = || studio::timing::Timing {
+        fixed: Some(120.),
+        ..Default::default()
+    };
+    app.change_grid(3, grid());
+    let ctx = Context::default();
+    view::style(&ctx);
+    app.pads = Some(3);
+    recovery::click_label(&mut app, &ctx, "Slicer");
+
+    // Stop wins even if the decoder has already picked up the request.
+    hold_slice(&mut app, &ctx);
+    app.request(next, 3);
+    assert_eq!(app.pending[3], Some(next));
+    assert!(!app.audio.edit(|e| e.decks[3].rolling()));
+    app.tick();
+    app.act(3, engine::Deck::stop);
+    recovery::settle(&mut app);
+    pointer(&mut app, &ctx, 8., 8., false);
+    assert_eq!(app.loaded[3].as_ref(), Some(&old));
+    assert!(
+        app.audio
+            .edit(|e| !e.decks[3].playing && !e.decks[3].rolling())
+    );
+
+    // No UI frame between the original press, the handoff and a new audition.
+    app.pads = Some(3);
+    hold_slice(&mut app, &ctx);
+    app.request(next, 3);
+    recovery::settle(&mut app);
+    assert_eq!(app.loaded[3].as_ref(), Some(&new));
+    assert!(
+        app.audio
+            .edit(|e| !e.decks[3].playing && !e.decks[3].rolling())
+    );
+    app.change_grid(3, grid());
+    app.audio.edit(|e| e.decks[3].begin_slice(8, 2, 2)).unwrap();
+    pointer(&mut app, &ctx, 8., 8., false);
+    app.audio.edit(|e| {
+        assert!(e.decks[3].slicing());
+        assert_eq!(e.decks[3].roll_beats(), Some(0.5));
+        assert!(e.decks.iter().all(|d| !d.playing && d.position == 0.));
+        e.decks[3].end_roll();
+    });
+    fs::remove_dir_all(dir).unwrap();
+}

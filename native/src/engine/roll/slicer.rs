@@ -1,4 +1,4 @@
-use super::{Cursor, Deck, LoopRegion, Roll, read};
+use super::{Cursor, Deck, LoopRegion, Roll};
 use crate::engine::{Grid, pitch};
 
 impl Deck {
@@ -29,12 +29,12 @@ impl Deck {
         }
         // Keep the source timeline and original loop alive even across pad changes.
         let last = self.roll.cursor.as_ref().and_then(|c| c.last);
-        let previous = last.unwrap_or_else(|| {
-            if self.playing {
-                read(&track.samples, self.position)
-            } else {
-                [0.; 2]
-            }
+        // A reverse cursor can be exactly on OUT. Fade from the frame actually
+        // sent to the mixer, never a fresh read past the backing loop.
+        let previous = last.unwrap_or(if self.playing {
+            self.mixer.last_input
+        } else {
+            [0.; 2]
         });
         let start = grid.beat_at(start);
         let stop = grid.beat_at(end);
@@ -108,4 +108,52 @@ fn slicer_rejoins_a_synced_loop_after_quantized_pad_changes() {
     engine.render(&mut out[..64], 8000);
     assert!(out[10..64].iter().all(|frame| frame[0] < 0.));
     assert!(engine.decks[3].synced && engine.decks[3].playing);
+}
+
+#[test]
+fn slicer_reverse_entry_respects_out_and_rejoins_after_tempo_change() {
+    use crate::engine::{Engine, tests::track};
+    let mut engine = Engine {
+        master: 1.,
+        ..Engine::default()
+    };
+    let d = &mut engine.decks[3];
+    d.load(track(8000, 120., |i| {
+        [match i {
+            5500..6000 => 0.25,
+            8000 => 1., // OUT belongs to neither the backing loop nor the pad.
+            _ => 0.,
+        }; 2]
+    }));
+    d.gain = 1.;
+    d.recall_loop(0.5, 1.).unwrap();
+    engine.toggle_reverse(3).unwrap();
+    let d = &mut engine.decks[3];
+    d.toggle();
+    assert_eq!(d.position, 8000.);
+    d.begin_slice(8, 2, 1).unwrap();
+    let mut out = vec![[0.; 2]; 2900];
+    engine.render(&mut out[..64], 8000);
+    assert_eq!(out[0], [0.; 2]);
+    assert_eq!(out[63], [0.25; 2]);
+    engine.set_rate(3, 1.5).unwrap();
+    engine.render(&mut out, 8000);
+    assert_eq!(out[2899], [0.25; 2]);
+    let d = &mut engine.decks[3];
+    assert_eq!(d.position, 7586.);
+    assert_eq!(d.loop_range(), Some((4000., 8000.)));
+    d.end_roll();
+    engine.render(&mut out[..64], 8000);
+    assert_eq!(out[63], [0.; 2]);
+    assert_eq!(engine.decks[3].position, 7490.);
+
+    // An unbounded forward read near OUT interpolates half the transient.
+    engine.toggle_reverse(3).unwrap();
+    engine.set_rate(3, 0.5).unwrap();
+    engine.render(&mut out[..1019], 8000);
+    assert_eq!(engine.decks[3].position, 7999.5);
+    engine.decks[3].begin_slice(8, 2, 1).unwrap();
+    engine.render(&mut out[..64], 8000);
+    assert_eq!(out[0], [0.; 2]);
+    assert_eq!(out[63], [0.; 2]);
 }

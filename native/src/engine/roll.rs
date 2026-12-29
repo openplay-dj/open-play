@@ -1,4 +1,4 @@
-use super::{Deck, Grid, LoopRegion, render::read};
+use super::{Deck, Grid, LoopRegion};
 
 mod slicer;
 
@@ -85,10 +85,7 @@ impl Deck {
         };
         let last = self.roll.cursor.as_ref().and_then(|c| c.last);
         if self.playing && beat != at {
-            self.roll.seam = Some((
-                last.unwrap_or_else(|| read(&track.samples, self.position)),
-                0.,
-            ));
+            self.roll.seam = Some((last.unwrap_or(self.mixer.last_input), 0.));
         }
         self.roll.cursor = Some(Cursor {
             slice: false,
