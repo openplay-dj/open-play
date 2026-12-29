@@ -212,9 +212,14 @@ impl Deck {
             {
                 self.fade = None;
             }
-            let audible =
-                self.roll
-                    .sample(input, &track.samples, self.grid.as_deref(), step, pitch);
+            let audible = self.roll.sample(
+                input,
+                &track.samples,
+                self.grid.as_deref(),
+                step,
+                pitch,
+                Some(self.position),
+            );
             let audible = self.overlay.sample(audible, &track.samples, step, pitch);
             let audible = self
                 .scratch

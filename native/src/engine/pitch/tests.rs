@@ -128,3 +128,34 @@ fn pitch_limits_respect_loop_and_overlay_bounds() {
     e.render(&mut out, OUTPUT);
     assert!((measured_hz(&out[4800..21000]) - 440.).abs() < 0.5);
 }
+
+#[test]
+fn keyed_pad_holds_pitch_when_the_backing_grid_changes_speed() {
+    for slice in [false, true] {
+        let mut engine = Engine {
+            master: 1.,
+            ..Engine::default()
+        };
+        let d = &mut engine.decks[0];
+        d.load(track(OUTPUT, 120., |i| {
+            let tone = (std::f64::consts::TAU * TONE * i as f64 / f64::from(OUTPUT)).sin();
+            [tone as f32 * 0.4; 2]
+        }));
+        d.grid = Some(std::sync::Arc::new(
+            d.grid.as_ref().unwrap().warped([(24000., 150.)]).unwrap(),
+        ));
+        d.set_pitch(true, 0).unwrap();
+        d.toggle();
+        if slice {
+            d.begin_slice(8, 1, 0).unwrap();
+        } else {
+            d.begin_roll(1.).unwrap();
+        }
+        let mut out = vec![[0.; 2]; 42000];
+        engine.render(&mut out, OUTPUT);
+        let hz = measured_hz(&out[28000..]);
+        println!("Slicer={slice}, 120 to 150 BPM: {hz:.2} Hz for a {TONE} Hz tone");
+        assert!((1200. * (hz / TONE).log2()).abs() < 10.);
+        assert_eq!(engine.decks[0].position, 42000.);
+    }
+}

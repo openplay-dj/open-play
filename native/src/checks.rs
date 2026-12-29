@@ -33,6 +33,7 @@ pub(crate) mod recovery;
 mod relocate;
 mod replacement;
 mod reverse;
+mod roll_music;
 mod scratch_banks;
 mod seek;
 mod setlist;

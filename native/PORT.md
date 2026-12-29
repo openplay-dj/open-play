@@ -97,3 +97,11 @@ With 50% volume and −6 dB output, the original [AudioEngine](../prototype/engi
 The [original limiter](../prototype/master-output-kernel.js) and [native limiter](src/engine/master_output.rs) apply one gain to both channels with a 50 ms release time constant. At 8 kHz with **Reserve 3 dB** enabled, an input of [2, −0.5] produces [1, −0.25] and 3.0206 dB of reduction. For the next 400 frames of [0.25, −0.25], the left sample rises from 0.125130 to 0.157862. The [loop check](src/engine/loops.rs) also covers a louder right channel. Earlier native clipping left the other side too loud.
 
 Rust preserves existing levels below threshold by default. The original 3 dB reserve is optional and ramps over 10 ms when changed. Silent blocks allow the gain to recover without reporting new reduction. The [meter](src/audio/meter_test.rs) holds the peak before reserve, stereo output peak before mono monitoring and gain reduction separately. [Recording](src/checks/recording.rs) checks the decoded Master and Mix WAVs plus separate headphone cue. These are sample peaks. Inter-sample peaks, listening and a matched same-device level comparison remain open.
+
+## Key Lock and pad timing
+
+At 120 BPM a quarter-beat Roll pressed at 1.200 s repeats 1.000–1.125 s. The original forward Key Lock handoff and [native Roll](src/engine/roll/boundaries.rs) enter at 1.075 s. Resetting to 1.000 s lost 75 ms. Native reverse deliberately repeats the interval before the snapped beat, so it can start at the file end. A paused Roll taking over a Slicer audition fades the old sound immediately. Its later release stays silent.
+
+With a 120 → 150 BPM marker under a held 120 BPM pad, the hidden timeline moves through beats 25% faster. The pitch reader needs the pad’s local speed too. A [437.3 Hz check](src/engine/pitch/tests.rs) measured 546.62 Hz in Roll before the correction and 437.30 Hz in both modes afterward. A reverse slice beginning at frame 4000.5 excludes the impulse at 4000 even at unity speed.
+
+[Four MP3s in memory](src/checks/roll_music.rs) exercise Roll and Slicer per deck with Key Lock and a linked master moving from 0.94× to 1.08×. Each pad changed the rendered samples. All eight releases matched the uninterrupted mix from frame 64 onward at 48 kHz. This comparison excludes the exit ramp. Audible transitions, physical controls and device timing remain open.

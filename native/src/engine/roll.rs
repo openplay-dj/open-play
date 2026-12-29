@@ -1,5 +1,7 @@
 use super::{Deck, Grid, LoopRegion};
 
+#[cfg(test)]
+mod boundaries;
 mod slicer;
 
 /// Only the audible read head repeats. Sync, the prior loop, and session
@@ -68,7 +70,7 @@ impl Deck {
         let length = self.frames();
         let first = LoopRegion::edge(grid.frame_at(start), length);
         let end = LoopRegion::edge(grid.frame_at(start + beats), length);
-        if !(0.0..length).contains(&self.position)
+        if !super::reverse::available(self.reverse, self.position, length)
             || first < 0.
             || end > length
             || end - first < (track.rate as f64 * 0.001).max(1.)
@@ -77,12 +79,17 @@ impl Deck {
         }
         // Preserve a lead-in on either side of the snapped window.
         let beat = if self.reverse && at <= start {
-            start + beats
+            start + beats - (start - at).rem_euclid(beats)
         } else if !self.reverse && at >= start + beats {
-            start
+            start + (at - start).rem_euclid(beats)
         } else {
             at
         };
+        // A paused Roll is silent. Fade out an active slice now, and keep
+        // its last sample out of the new hold's release path.
+        if !self.playing && self.slicing() {
+            self.end_roll();
+        }
         let last = self.roll.cursor.as_ref().and_then(|c| c.last);
         if self.playing && beat != at {
             self.roll.seam = Some((last.unwrap_or(self.mixer.last_input), 0.));
@@ -132,8 +139,8 @@ impl Deck {
 
     pub fn end_roll(&mut self) {
         self.roll.latched = None;
-        if let Some(cursor) = self.roll.cursor.take() {
-            self.roll.seam = cursor.last.map(|last| (last, 0.));
+        if let Some(last) = self.roll.cursor.take().and_then(|c| c.last) {
+            self.roll.seam = Some((last, 0.));
         }
     }
 }
@@ -146,13 +153,18 @@ impl Roll {
         grid: Option<&Grid>,
         step: f64,
         pitch: super::pitch::Settings,
+        transport: Option<f64>,
     ) -> [f32; 2] {
-        let mut input = match (&mut self.cursor, grid) {
+        let input = match (&mut self.cursor, grid) {
             (Some(c), Some(g)) => {
                 let frame = g.frame_at(c.beat);
-                let start = g.frame_at(c.start);
+                let start = LoopRegion::edge(g.frame_at(c.start), samples.len() as f64);
+                // The pad follows the hidden clock in beats. Its local source
+                // speed can differ after either cursor crosses a tempo marker.
+                let step =
+                    transport.map_or(step, |pos| step * (g.local_bpm(pos) / g.local_bpm(frame)));
                 if c.reverse {
-                    let at = (frame - 1.).max(g.frame_at(c.start));
+                    let at = (frame - 1.).max(start);
                     if frame > c.end_frame as f64 {
                         c.reader.sample(samples, at, start, -step, pitch)
                     } else {
@@ -171,16 +183,21 @@ impl Roll {
             }
             _ => hidden,
         };
+        let input = self.blend(input, pitch.rate);
+        if let Some(c) = &mut self.cursor {
+            c.last = Some(input);
+        }
+        input
+    }
+
+    fn blend(&mut self, mut input: [f32; 2], rate: u32) -> [f32; 2] {
         // Independent of transport fades: a roll seam must never block Sync.
         if let Some((old, mix)) = &mut self.seam {
             input = std::array::from_fn(|i| old[i] + (input[i] - old[i]) * *mix as f32);
-            *mix += 1000. / pitch.rate as f64;
+            *mix += 1000. / rate as f64;
             if *mix >= 1. {
                 self.seam = None;
             }
-        }
-        if let Some(c) = &mut self.cursor {
-            c.last = Some(input);
         }
         input
     }
@@ -209,88 +226,4 @@ impl Roll {
             self.seam = c.last.map(|last| (last, 0.));
         }
     }
-}
-
-#[cfg(test)]
-#[test]
-fn release_rejoins_the_unrolled_transport_across_a_warp_and_prior_loop() {
-    use super::{Arc, Engine, tests::track};
-    let pair = || {
-        let mut engine = Engine {
-            master: 1.,
-            ..Engine::default()
-        };
-        let a = &mut engine.decks[0];
-        a.load(track(8000, 120., |i| {
-            [if i < 1000 { 0.25 } else { -0.25 }, 0.]
-        }));
-        a.grid = a
-            .grid
-            .as_ref()
-            .and_then(|g| g.warped([(4000., 125.)]))
-            .map(Arc::new);
-        a.toggle();
-        let b = &mut engine.decks[1];
-        b.load(track(16000, 120., |i| {
-            [0., if i < 2000 { 0.5 } else { -0.5 }]
-        }));
-        b.set_loop_beats(2).unwrap();
-        b.toggle_loop().unwrap();
-        b.toggle();
-        engine.sync(1).unwrap();
-        engine
-    };
-    let (mut actual, mut reference) = (pair(), pair());
-    for deck in &mut actual.decks[..2] {
-        deck.begin_roll(0.25).unwrap();
-        assert!(deck.begin_roll(128.).is_err() && deck.rolling());
-    }
-    let mut rolled = vec![[0.; 2]; 13_037];
-    let mut plain = rolled.clone();
-    actual.render(&mut rolled, 8000);
-    reference.render(&mut plain, 8000);
-    assert!(rolled.iter().all(|s| s[0] > 0. && s[1] > 0.));
-    assert!(plain[13036].iter().all(|&x| x < 0.));
-    assert_eq!(actual.master_deck, Some(0));
-    assert!(actual.decks[1].synced);
-    assert!((actual.decks[1].rate - 125. / 120.).abs() < 1e-7);
-    assert_eq!(actual.decks[1].loop_range(), Some((0., 16000.)));
-    for (a, b) in actual.decks[..2].iter_mut().zip(&reference.decks) {
-        a.end_roll();
-        assert!(!a.rolling());
-        assert_eq!(a.position, b.position);
-        assert_eq!(a.rate, b.rate);
-    }
-    actual.render(&mut rolled[..64], 8000);
-    reference.render(&mut plain[..64], 8000);
-    assert_eq!(rolled[0], rolled[13036]);
-    assert_eq!(rolled[8..64], plain[8..64]);
-}
-
-#[cfg(test)]
-#[test]
-fn warped_roll_excludes_out_during_fractional_read() {
-    use super::{Arc, Engine, tests::track};
-    let mut engine = Engine {
-        master: 1.,
-        ..Engine::default()
-    };
-    let deck = &mut engine.decks[0];
-    deck.load(track(
-        8000,
-        120.,
-        |i| if i == 8180 { [1.; 2] } else { [0.; 2] },
-    ));
-    let grid = deck.grid.as_ref().unwrap().warped([(3860., 115.)]).unwrap();
-    deck.grid = Some(Arc::new(grid));
-    deck.gain = 1.;
-    deck.toggle();
-    deck.begin_roll(2.).unwrap();
-
-    // Resampling at 2x reads frame 8179.5 just before the two-beat OUT.
-    let mut out = vec![[0.; 2]; 16363];
-    engine.render(&mut out, 16000);
-    assert_eq!(out[16359], [0.; 2]);
-    assert_eq!(engine.master_peak, 0.);
-    assert_eq!(engine.decks[0].position, 8181.5);
 }

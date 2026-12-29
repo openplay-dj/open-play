@@ -126,7 +126,7 @@ impl Reader {
             };
             self.dry = true;
             self.age = 1;
-            return read(samples, at);
+            return read(data, pos);
         }
         let hop = (cfg.rate.saturating_mul(12) / 1000).max(1);
         let changed = self.dry != dry || (self.head.step - delta).abs() > delta.abs() * 1e-5;

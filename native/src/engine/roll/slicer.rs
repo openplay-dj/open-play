@@ -7,7 +7,7 @@ impl Deck {
     }
 
     pub(in crate::engine) fn slice_preview(&self) -> bool {
-        self.slicing() || (self.roll.cursor.is_none() && self.roll.seam.is_some())
+        self.slicing() || self.roll.seam.is_some()
     }
 
     pub fn begin_slice(&mut self, domain: u8, divisor: u8, pad: usize) -> Result<(), &'static str> {
@@ -63,7 +63,10 @@ impl Roll {
         step: f64,
         pitch: pitch::Settings,
     ) -> [f32; 2] {
-        let sample = self.sample([0.; 2], samples, grid, step, pitch);
+        if !self.cursor.as_ref().is_some_and(|c| c.slice) {
+            return self.blend([0.; 2], pitch.rate);
+        }
+        let sample = self.sample([0.; 2], samples, grid, step, pitch, None);
         if let (Some(c), Some(grid)) = (&self.cursor, grid) {
             let frame = grid.frame_at(c.beat);
             let next = if c.reverse {
