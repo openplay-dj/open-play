@@ -29,18 +29,27 @@ pub fn lane(ui: &Ui, area: Rect, d: usize, state: &Channel, zoom: f64, scroll: &
         17.,
         color,
     );
-    if state.reverse {
+    let badge = if state.censoring {
+        "CNS"
+    } else if state.slip_reverse || state.slip_loop {
+        "SLIP"
+    } else if state.reverse {
+        "REV"
+    } else {
+        ""
+    };
+    if !badge.is_empty() {
         text(
             ui,
             area.right_center() + vec2(-19., 6.),
             Align2::CENTER_CENTER,
-            "REV",
+            badge,
             12.,
             GOLD,
         );
     }
     p.circle_filled(
-        area.right_center() - vec2(19., if state.reverse { 7. } else { 0. }),
+        area.right_center() - vec2(19., if badge.is_empty() { 0. } else { 7. }),
         3.,
         if state.playing { color } else { CTRL },
     );
@@ -211,15 +220,16 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
             if pending {
                 ui.disable();
             }
+            let backward = s.reverse || s.slip_reverse || s.censoring;
             if button(
                 ui,
                 r(x, y + 2., 46., 26.),
                 "pads",
-                &format!("{} {}▾", NAMES[d], if s.reverse { "◀ " } else { " " }),
-                if s.reverse { GOLD } else { color },
+                &format!("{} {}▾", NAMES[d], if backward { "◀ " } else { " " }),
+                if backward { GOLD } else { color },
                 CTRL,
             )
-            .on_hover_text("Hot cues, beat jump, Reverse, Repeat and unload")
+            .on_hover_text("Hot cues, beat jump, Reverse, Slip, Censor, Repeat and unload")
             .clicked()
             {
                 app.pads = Some(d);

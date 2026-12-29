@@ -7,6 +7,7 @@ mod performance;
 mod phase;
 mod quantize;
 pub(crate) mod roll;
+pub(crate) mod slip;
 mod status;
 pub(crate) mod tempo;
 mod timing;
@@ -30,6 +31,11 @@ struct Channel {
     loop_beats: u8,
     manual: bool,
     reverse: bool,
+    slip: bool,
+    slip_reverse: bool,
+    slip_loop: bool,
+    censoring: bool,
+    rolling: bool,
     repeat: bool,
     quantize: bool,
     loop_in: Option<f64>,
@@ -179,6 +185,11 @@ impl Studio {
                     loop_beats: d.loop_beats,
                     manual: d.manual_loop(),
                     reverse: d.reverse,
+                    slip: d.slip,
+                    slip_reverse: d.slip_reverse(),
+                    slip_loop: d.slip_loop(),
+                    censoring: d.censoring(),
+                    rolling: d.rolling(),
                     repeat: d.repeat,
                     quantize: d.quantize,
                     loop_in: d.pending_loop_in(),
@@ -214,6 +225,7 @@ impl Studio {
             }
         }
         roll::release_stale(ctx, self);
+        slip::release_stale(ctx, self);
         let s = self.snapshot();
         CentralPanel::default()
             .frame(Frame::NONE.fill(Color32::BLACK))
@@ -229,6 +241,7 @@ impl Studio {
             });
         timing::editor(ctx, self, &s);
         performance::panel(ctx, self, &s);
+        slip::release_stale(ctx, self);
         if s.decks.iter().any(|d| d.playing) {
             ctx.request_repaint_after(Duration::from_millis(16));
         } else if self.registering() {

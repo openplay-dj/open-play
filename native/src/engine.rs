@@ -8,6 +8,7 @@ mod render;
 mod repeat;
 mod reverse;
 mod roll;
+mod slip;
 mod sync;
 #[cfg(test)]
 mod tests;
@@ -58,6 +59,8 @@ pub struct Deck {
     pub grid: Option<Arc<Grid>>,
     pub synced: bool,
     pub sync_loss: Option<&'static str>,
+    pub slip: bool,
+    overlay: slip::Overlay,
     pub reverse: bool,
     pub repeat: bool,
     pub quantize: bool,
@@ -90,6 +93,8 @@ impl Default for Deck {
             grid: None,
             synced: false,
             sync_loss: None,
+            slip: false,
+            overlay: Default::default(),
             reverse: false,
             repeat: false,
             quantize: true,
@@ -126,6 +131,7 @@ impl Deck {
         self.stop();
         self.grid = track.grid.clone();
         self.track = Some(track);
+        self.slip = false;
         self.reverse = false;
         self.repeat = false;
         self.rate = 1.;
@@ -149,6 +155,7 @@ impl Deck {
 
     pub fn pause(&mut self) {
         self.playing = false;
+        self.overlay = Default::default();
         self.roll = Default::default();
         self.fade = None;
         self.armed = self.synced;
@@ -170,6 +177,7 @@ impl Deck {
         if !fraction.is_finite() {
             return;
         }
+        self.overlay = Default::default();
         self.roll = Default::default();
         self.fade = None;
         self.region = None;
@@ -185,6 +193,7 @@ impl Deck {
         if self.audition || self.frames() == 0. {
             return;
         }
+        self.overlay = Default::default();
         self.roll = Default::default();
         self.region = None;
         self.pending_in = None;

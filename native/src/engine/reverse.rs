@@ -12,6 +12,12 @@ impl Engine {
         if deck.audition || deck.rolling() {
             return Err("Release Cue or Roll first.");
         }
+        if deck.censoring() {
+            return Err("Release Censor first.");
+        }
+        if deck.slip && deck.playing && !deck.reverse {
+            return deck.slip_toggle();
+        }
         if deck.fade.is_some() {
             return Err("Wait for the current transition to finish.");
         }

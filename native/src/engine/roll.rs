@@ -5,6 +5,7 @@ use super::{Deck, Grid, LoopRegion, render::read};
 #[derive(Default)]
 pub(super) struct Roll {
     cursor: Option<Cursor>,
+    pub(super) latched: Option<LoopRegion>,
     seam: Option<([f32; 2], f64)>,
 }
 
@@ -28,6 +29,12 @@ impl Deck {
     }
 
     pub fn begin_roll(&mut self, beats: f64) -> Result<(), &'static str> {
+        if self.roll.latched.is_some() {
+            return Err("Exit the Slip loop first.");
+        }
+        if self.overlay.active() {
+            return Err("Release Censor or Slip Reverse first.");
+        }
         if self.audition {
             return Err("Release Cue before rolling.");
         }
@@ -81,7 +88,36 @@ impl Deck {
         Ok(())
     }
 
+    pub(super) fn loop_position(&self, grid: &Grid) -> f64 {
+        self.roll
+            .cursor
+            .as_ref()
+            .map_or(self.position, |c| grid.frame_at(c.beat))
+    }
+
+    // The loop button latches a temporary audible window. Its bounds respect
+    // deck quantization, unlike the momentary pads' own beat-based snapping.
+    pub(super) fn latch_loop(&mut self, region: LoopRegion) {
+        let Some(grid) = self.grid.as_ref() else {
+            return;
+        };
+        let first = grid.beat_at(region.start);
+        let end = grid.beat_at(region.end);
+        let at = grid.beat_at(self.loop_position(grid));
+        let last = self.roll.cursor.as_ref().and_then(|c| c.last);
+        self.roll.latched = Some(region);
+        self.roll.cursor = Some(Cursor {
+            reverse: self.reverse,
+            start: first,
+            length: end - first,
+            beat: if self.reverse && at <= first { end } else { at },
+            end_frame: region.end.ceil() as usize,
+            last,
+        });
+    }
+
     pub fn end_roll(&mut self) {
+        self.roll.latched = None;
         if let Some(cursor) = self.roll.cursor.take() {
             self.roll.seam = cursor.last.map(|last| (last, 0.));
         }

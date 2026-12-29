@@ -10,6 +10,9 @@ impl Deck {
     }
 
     fn loop_rate(&self) -> Result<f64, &'static str> {
+        if self.overlay.active() {
+            return Err("Release Censor or Slip Reverse first.");
+        }
         if self.rolling() {
             return Err("Release roll first.");
         }

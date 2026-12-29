@@ -24,6 +24,9 @@ impl Deck {
     }
 
     pub(super) fn move_to(&mut self, target: f64) -> Result<(), String> {
+        if self.overlay.active() {
+            return Err("Release Censor or Slip Reverse first.".into());
+        }
         if self.rolling() {
             return Err("Release roll first.".into());
         }
@@ -125,6 +128,9 @@ impl super::Engine {
         let track = src.track.as_ref().ok_or("Load the source track first.")?;
         if dest.playing {
             return Err("Pause the destination deck first.");
+        }
+        if src.overlay.active() || src.slip_loop() {
+            return Err("Release Censor or exit Slip playback first.");
         }
         if src.audition || src.bend != 0. || src.fade.is_some() {
             return Err("Finish the cue, nudge or transition first.");

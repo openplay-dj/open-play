@@ -1,0 +1,141 @@
+// Whole-deck Censor and Slip Reverse share an audible reverse read head.
+// The deck clock remains authoritative for Sync, loops, position and recovery.
+use super::{Deck, LoopRegion, render::read};
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Censor,
+    Reverse,
+}
+
+struct Head {
+    kind: Kind,
+    position: f64,
+    region: Option<LoopRegion>,
+    seam: Option<([f32; 2], f32)>,
+}
+
+#[derive(Default)]
+pub(super) struct Overlay {
+    head: Option<Head>,
+    mix: f32,
+    last: [f32; 2],
+}
+
+impl Overlay {
+    pub(super) fn sample(
+        &mut self,
+        dry: [f32; 2],
+        samples: &[[f32; 2]],
+        step: f64,
+        sample_rate: u32,
+    ) -> [f32; 2] {
+        if self.head.is_none() && self.mix == 0. {
+            return dry;
+        }
+        let ramp = 1000. / sample_rate as f32;
+        if let Some(h) = &mut self.head {
+            // No loop means no source before zero. Never wrap to the end of
+            // the track, or resume the dry vocal while the button is held.
+            self.last = if let Some(r) = h.region {
+                if h.position <= r.start {
+                    h.position = r.wrap_back(h.position);
+                    h.seam = Some((self.last, 0.));
+                }
+                let mut value = read(
+                    &samples[..r.end.ceil() as usize],
+                    (h.position - 1.).max(r.start),
+                );
+                if let Some((old, mix)) = &mut h.seam {
+                    value = std::array::from_fn(|i| old[i] + (value[i] - old[i]) * *mix);
+                    *mix += ramp;
+                    if *mix >= 1. {
+                        h.seam = None;
+                    }
+                }
+                value
+            } else if h.position > 0. {
+                let edge = (h.position * ramp as f64 / step.max(1e-8)).min(1.) as f32;
+                read(samples, (h.position - 1.).max(0.)).map(|x| x * edge)
+            } else {
+                [0.; 2]
+            };
+            h.position -= step;
+            self.mix = (self.mix + ramp).min(1.);
+        } else {
+            self.mix = (self.mix - ramp).max(0.);
+        }
+        if self.mix == 1. {
+            self.last
+        } else {
+            std::array::from_fn(|i| dry[i] + (self.last[i] - dry[i]) * self.mix)
+        }
+    }
+
+    pub(super) fn active(&self) -> bool {
+        self.head.is_some()
+    }
+}
+
+impl Deck {
+    pub fn censoring(&self) -> bool {
+        self.overlay
+            .head
+            .as_ref()
+            .is_some_and(|h| h.kind == Kind::Censor)
+    }
+    pub fn slip_reverse(&self) -> bool {
+        self.overlay
+            .head
+            .as_ref()
+            .is_some_and(|h| h.kind == Kind::Reverse)
+    }
+    pub fn set_slip(&mut self, enabled: bool) {
+        self.slip = enabled;
+        if !enabled && self.slip_loop() {
+            self.end_roll();
+        }
+        if !enabled && self.slip_reverse() {
+            self.overlay.head = None;
+        }
+    }
+    pub fn begin_censor(&mut self) -> Result<(), &'static str> {
+        if self.censoring() {
+            return Ok(());
+        }
+        self.start_overlay(Kind::Censor)
+    }
+    pub fn end_censor(&mut self) {
+        if self.censoring() {
+            self.overlay.head = None;
+        }
+    }
+
+    pub(super) fn slip_toggle(&mut self) -> Result<(), &'static str> {
+        if self.slip_reverse() {
+            self.overlay.head = None;
+            Ok(())
+        } else {
+            self.start_overlay(Kind::Reverse)
+        }
+    }
+
+    fn start_overlay(&mut self, kind: Kind) -> Result<(), &'static str> {
+        if !self.playing || self.audition || self.track.is_none() {
+            return Err("Play the track and release Cue first.");
+        }
+        if self.reverse || self.overlay.active() || self.rolling() {
+            return Err("Release Censor or Roll and turn Reverse off first.");
+        }
+        self.overlay.head = Some(Head {
+            kind,
+            position: self.position,
+            region: self.region,
+            seam: None,
+        });
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

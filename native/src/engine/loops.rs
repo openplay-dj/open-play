@@ -28,30 +28,51 @@ impl LoopRegion {
 
 impl Deck {
     pub fn loop_range(&self) -> Option<(f64, f64)> {
-        self.region.map(|r| (r.start, r.end))
+        self.region.or(self.roll.latched).map(|r| (r.start, r.end))
+    }
+
+    pub fn slip_loop(&self) -> bool {
+        self.roll.latched.is_some()
     }
 
     pub fn toggle_loop(&mut self) -> Result<(), String> {
+        if self.slip_loop() {
+            self.end_roll();
+            return Ok(());
+        }
+        if self.overlay.active() {
+            return Err("Release Censor or Slip Reverse first.".into());
+        }
         if self.rolling() {
             return Err("Release roll first.".into());
         }
         if self.region.is_some() {
             self.region = None;
         } else {
-            self.region = Some(self.loop_at(self.loop_beats)?);
+            let region = self.loop_at(self.loop_beats)?;
+            if self.slip && self.playing {
+                self.latch_loop(region);
+            } else {
+                self.region = Some(region);
+            }
             self.pending_in = None;
         }
         Ok(())
     }
 
     pub fn set_loop_beats(&mut self, beats: u8) -> Result<(), String> {
-        if self.rolling() {
+        if self.overlay.active() {
+            return Err("Release Censor or Slip Reverse first.".into());
+        }
+        if self.rolling() && !self.slip_loop() {
             return Err("Release roll first.".into());
         }
         if !matches!(beats, 1 | 2 | 4 | 8 | 16 | 32) {
             return Err("Choose a loop of 1, 2, 4, 8, 16 or 32 beats.".into());
         }
-        if self.region.is_some() {
+        if self.slip_loop() {
+            self.latch_loop(self.loop_at(beats)?);
+        } else if self.region.is_some() {
             self.region = Some(self.loop_at(beats)?);
         }
         self.loop_beats = beats;
@@ -72,8 +93,9 @@ impl Deck {
         // On shrink keep the subdivision containing the playhead. Neither
         // resize nor release should jump back to a previous phrase.
         let beats = f64::from(beats);
-        let now = grid.beat_at(self.position);
-        let start = if let Some(region) = self.region {
+        let position = self.loop_position(grid);
+        let now = grid.beat_at(position);
+        let start = if let Some(region) = self.region.or(self.roll.latched) {
             let anchor = grid.beat_at(region.start);
             let first = anchor + ((now - anchor) / beats).floor().max(0.) * beats;
             grid.frame_at(first).max(0.)
@@ -82,7 +104,7 @@ impl Deck {
             self.mark_position()
         };
         let end = grid.frame_at(grid.beat_at(start) + beats);
-        if end - start < 1. || end > self.frames() || end <= self.position {
+        if end - start < 1. || end > self.frames() || end <= position {
             return Err("Choose a shorter loop or move earlier in the track.");
         }
         Ok(LoopRegion {

@@ -69,3 +69,67 @@ fn muted_reverse_four_local_sources() {
     app.stop_all();
     assert!(!app.audible && app.audio.edit(|e| e.decks.iter().all(|d| !d.playing)));
 }
+
+#[test]
+fn slip_and_censor_controls_release_on_pointer_exit_and_blur() {
+    use recovery::{click_label, fixture_wav, settle};
+    use tempo_controls::label;
+    let path = std::env::temp_dir().join(format!("openplay-censor-{}.wav", std::process::id()));
+    let mut file = std::fs::File::create_new(&path).unwrap();
+    std::io::Write::write_all(&mut file, &fixture_wav()).unwrap();
+    drop(file);
+    let mut app = Studio::new(4, None, false).unwrap();
+    app.import(vec![path.clone(); 4], true);
+    settle(&mut app);
+    std::fs::remove_file(path).unwrap();
+    let ctx = Context::default();
+    view::style(&ctx);
+    app.pads = Some(3);
+    app.audio.edit(|e| {
+        for d in &mut e.decks {
+            d.seek(0.3);
+            d.toggle();
+        }
+    });
+    click_label(&mut app, &ctx, "Slip");
+    click_label(&mut app, &ctx, "Reverse");
+    assert!(app.audio.edit(|e| e.decks[3].slip_reverse()));
+    click_label(&mut app, &ctx, "Reverse");
+    assert!(!app.audio.edit(|e| e.decks[3].slip_reverse()));
+    let held = |app: &Studio| app.audio.edit(|e| e.decks[3].censoring());
+    let press = |app: &mut Studio| {
+        let pos = label(&frame(app, &ctx, vec![]), "Censor");
+        frame(app, &ctx, vec![Event::PointerMoved(pos)]);
+        pointer(app, &ctx, pos.x, pos.y, true);
+        assert!(held(app), "{}", app.message);
+    };
+    press(&mut app);
+    frame(&mut app, &ctx, vec![Event::PointerMoved(pos2(9., 9.))]);
+    assert!(held(&app));
+    pointer(&mut app, &ctx, 9., 9., false);
+    assert!(!held(&app));
+    let key = |pressed| Event::Key {
+        key: egui::Key::Space,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Default::default(),
+    };
+    press(&mut app);
+    frame(&mut app, &ctx, vec![key(true)]);
+    pointer(&mut app, &ctx, 9., 9., false);
+    assert!(held(&app), "Space should still own Censor");
+    frame(&mut app, &ctx, vec![key(false)]);
+    assert!(!held(&app));
+    press(&mut app);
+    let _ = ctx.run(
+        RawInput {
+            focused: false,
+            ..Default::default()
+        },
+        |ctx| app.draw(ctx),
+    );
+    assert!(!held(&app));
+    assert!(app.audio.edit(|e| e.decks.iter().all(|d| d.playing)));
+    app.stop_all();
+}

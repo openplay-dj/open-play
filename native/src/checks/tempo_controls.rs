@@ -1,7 +1,7 @@
 use super::*;
 use std::fs;
 
-fn label(output: &egui::FullOutput, name: &str) -> Pos2 {
+pub(super) fn label(output: &egui::FullOutput, name: &str) -> Pos2 {
     output
         .shapes
         .iter()

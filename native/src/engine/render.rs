@@ -221,8 +221,11 @@ impl Deck {
             let audible =
                 self.roll
                     .sample(input, &track.samples, self.grid.as_deref(), sample_rate);
-            self.mixer.mix(audible, frame, poles, peak);
             let step = self.rate * bend * track.rate as f64 / sample_rate as f64;
+            let audible = self
+                .overlay
+                .sample(audible, &track.samples, step, sample_rate);
+            self.mixer.mix(audible, frame, poles, peak);
             let mut next = if self.reverse {
                 let pos = self.position - step;
                 region.map_or(pos, |r| r.wrap_back(pos))

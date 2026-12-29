@@ -98,7 +98,7 @@ fn pressed(response: &Response) -> Option<Source> {
     None
 }
 
-pub(super) fn pads(ui: &mut Ui, app: &mut Studio, d: usize) {
+pub(super) fn pads(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
     let epoch = app.deck_epoch[d];
     let active = app.rolls.active.filter(|h| h.deck == d && h.epoch == epoch);
     let first = &mut app.rolls.first[d];
@@ -123,7 +123,8 @@ pub(super) fn pads(ui: &mut Ui, app: &mut Studio, d: usize) {
         });
     });
     let first = *first;
-    let enabled = app.pending[d].is_none() && !app.held[d];
+    let enabled =
+        app.pending[d].is_none() && !app.held[d] && !s.censoring && !s.slip_reverse && !s.slip_loop;
     let dragging = active.is_some_and(|h| matches!(h.source, Source::Pointer))
         && ui.input(|i| i.pointer.delta() != Vec2::ZERO);
     let mut next = None;
