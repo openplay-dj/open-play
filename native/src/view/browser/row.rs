@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) enum Action {
+    Claim(usize),
     Load(usize, usize),
     Relink(usize),
     Toggle(usize),
@@ -212,7 +213,7 @@ pub(super) fn row(
     for (d, &name) in NAMES.iter().enumerate().take(app.count) {
         let active = app.loaded[d].as_ref() == Some(&t.path);
         let x = end - 12. - 44. * (app.count - d) as f32;
-        if button(
+        let load = button(
             ui,
             r(x, y - 12., 38., 24.),
             ("load", i, d),
@@ -220,10 +221,14 @@ pub(super) fn row(
             if active { DARK } else { CHANNEL[d] },
             if active { CHANNEL[d] } else { CTRL },
         )
-        .on_hover_text(format!("Load deck {name}"))
-        .clicked()
-        {
+        .on_hover_text(format!("Load deck {name}"));
+        if load.clicked() {
             return Some(Action::Load(i, d));
+        }
+        // The successor can finish decoding between press and release.
+        // Reserve only this deck now. A drag off the button still cancels Load.
+        if load.is_pointer_button_down_on() && ui.input(|input| input.pointer.primary_down()) {
+            return Some(Action::Claim(d));
         }
     }
     if selected && ui.is_rect_visible(rect) && prepare_shortcut(ui) {

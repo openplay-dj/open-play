@@ -176,6 +176,38 @@ fn autoplay_visible_order_and_manual_press_win_in_the_browser() {
     });
     frame(&mut app, &ctx, vec![]);
     assert!(!app.autoplay_waiting(), "last visible track should stop");
+    let plays_before = app.library.rows[0].plays;
+    // Pressing a library Load button must claim C before an older
+    // automatic successor can start. Only release loads the chosen row.
+    let load = frame(&mut app, &ctx, vec![])
+        .shapes
+        .into_iter()
+        .filter_map(|s| match s.shape {
+            crate::egui::Shape::Text(t) if t.galley.text() == "C" => {
+                Some(t.pos + t.galley.rect.center().to_vec2())
+            }
+            _ => None,
+        })
+        .filter(|p| p.x > 1200. && p.y > 700.)
+        .min_by(|a, b| a.y.total_cmp(&b.y))
+        .unwrap();
+    app.act(2, Deck::toggle);
+    finish(&mut app);
+    assert_eq!(app.autoplay_pending(2), Some(0));
+    app.tick();
+    pointer(&mut app, &ctx, load.x, load.y, true);
+    settle(&mut app);
+    assert_eq!(
+        app.loaded[2].as_ref(),
+        Some(&paths[3]),
+        "late autoplay won during hold"
+    );
+    assert_eq!(app.library.rows[0].plays, plays_before);
+    assert!(!app.audio.edit(|e| e.decks[2].playing));
+    pointer(&mut app, &ctx, load.x, load.y, false);
+    settle(&mut app);
+    assert_eq!(app.loaded[2].as_ref(), Some(&paths[2]));
+    assert!(!app.audio.edit(|e| e.decks[2].playing));
     click_label(&mut app, &ctx, "History");
     text_position(&mut app, &ctx, "Autoplay N/A");
     assert!(!app.autoplay_enabled() && !app.audible);
