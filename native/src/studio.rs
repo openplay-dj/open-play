@@ -20,6 +20,7 @@ mod output;
 mod pads;
 mod performance;
 mod persistence;
+pub(crate) use persistence::Quit;
 mod pitch;
 mod pitch_play;
 mod preparation;
@@ -125,6 +126,7 @@ pub struct Studio {
     gain_changed: Option<std::time::Instant>,
     last_write: std::time::Instant,
     temporary: bool,
+    pub(crate) quit: Quit,
     writer: Option<persistence::Writer>,
     retire: mpsc::SyncSender<Arc<Track>>,
     unloaded: [Option<Arc<Track>>; 4],
@@ -253,6 +255,7 @@ impl Studio {
             gain_changed: None,
             last_write: std::time::Instant::now(),
             temporary,
+            quit: Quit::Open,
             writer: None,
         })
     }

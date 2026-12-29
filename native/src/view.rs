@@ -14,6 +14,7 @@ mod phase;
 mod pitch;
 pub(crate) mod pitch_play;
 mod quantize;
+mod quit;
 mod record;
 pub(crate) mod roll;
 pub(crate) mod scratch;
@@ -194,6 +195,10 @@ impl Studio {
         self.draw_at(ctx, std::time::Instant::now());
     }
     pub(crate) fn draw_at(&mut self, ctx: &Context, input_at: std::time::Instant) {
+        if self.quit == crate::studio::Quit::Ready {
+            quit::handle(ctx, self);
+            return;
+        }
         // Let this frame's Stop claim the old deck before installing a ready load.
         self.check_midi(ctx);
         self.poll_midi();
@@ -254,6 +259,7 @@ impl Studio {
                 ctx.request_repaint();
             }
         }
+        quit::handle(ctx, self);
         if playing {
             ctx.request_repaint_after(Duration::from_millis(16));
         } else if self.registering() {

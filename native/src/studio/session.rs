@@ -148,7 +148,8 @@ impl Studio {
         // never the requested row. Keep the prior complete set when an initial
         // load is still unresolved and has no installed track to fall back on.
         if std::thread::panicking()
-            || self.loaded.iter().all(Option::is_none)
+            || (self.loaded.iter().all(Option::is_none)
+                && !self.session_load.unresolved.contains(&true))
             || self.pending.iter().enumerate().any(|(d, pending)| {
                 pending.is_some()
                     && self.loaded[d].is_none()

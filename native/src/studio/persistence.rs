@@ -3,7 +3,35 @@ use std::thread::{self, JoinHandle};
 
 pub(super) type Writer = JoinHandle<Result<(), String>>;
 
+#[derive(PartialEq, Eq)]
+pub(crate) enum Quit {
+    Open,
+    Saving,
+    Ready,
+}
+
 impl Studio {
+    pub(crate) fn request_quit(&mut self) {
+        self.capture_session();
+        self.quit = Quit::Saving;
+    }
+
+    pub(crate) fn poll_quit(&mut self) {
+        if self.quit != Quit::Saving || self.writer.is_some() {
+            return;
+        }
+        if !self.temporary {
+            if self.registering() || self.save_error.is_some() {
+                return;
+            }
+            if self.dirty || self.batch_dirty {
+                self.save();
+                return;
+            }
+        }
+        self.quit = Quit::Ready;
+    }
+
     // A cue, saved loop or preference changes the file, but no browser sort key.
     pub fn mark_settings_dirty(&mut self) {
         self.dirty = true;
@@ -112,6 +140,13 @@ impl Drop for Studio {
     fn drop(&mut self) {
         if thread::panicking() || self.audio.mixer_poisoned() {
             // Join any committed snapshot, but never checkpoint a half-applied edit.
+            self.collect_save();
+            return;
+        }
+        // The window already committed its final snapshot or the user explicitly
+        // discarded it. A second capture here could overwrite that choice.
+        if self.quit == Quit::Ready {
+            self.stop_all();
             self.collect_save();
             return;
         }
