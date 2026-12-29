@@ -12,6 +12,28 @@ fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) -> Result<(), String> {
         ui.close();
         ui.ctx().request_repaint();
     }
+    if app.preparing() {
+        if ui
+            .button("Cancel preparation")
+            .on_hover_text("Keep all tracks and completed previews. Deck loads continue.")
+            .clicked()
+        {
+            app.cancel_preparation();
+            ui.close();
+        }
+    } else if !app.library.rows.is_empty()
+        && ui
+            .push_id("resume previews", |ui| {
+                ui.button("Prepare missing previews").on_hover_text(
+                    "Read only registered files without previews. Reconnect external drives first.",
+                )
+            })
+            .inner
+            .clicked()
+    {
+        app.prepare_missing();
+        ui.close();
+    }
     let mut doubles = app.library.instant_doubles;
     if ui.checkbox(&mut doubles, "Instant Doubles").changed() {
         app.set_instant_doubles(doubles);
@@ -131,8 +153,9 @@ pub(super) enum Dialog {
 
 pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> Option<Dialog> {
     history_export::poll(ui, app);
-    let opener = button(ui, rect, "library backup", "Library ▾", INK, CTRL)
-        .on_hover_text("Columns, Instant Doubles, Prepare, seek protection and library backups");
+    let opener = button(ui, rect, "library backup", "Library ▾", INK, CTRL).on_hover_text(
+        "Columns, preview preparation, Instant Doubles, Prepare, seek protection and backups",
+    );
     if columns::configure(ui, app, &opener) {
         return Some(Dialog::Columns);
     }

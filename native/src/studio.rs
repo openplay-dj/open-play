@@ -8,6 +8,7 @@ mod performance;
 mod persistence;
 mod pitch;
 mod pitch_play;
+mod preparation;
 mod scratch;
 pub use scratch::PlatterSpeed;
 pub mod session;
@@ -38,6 +39,7 @@ struct Job {
     index: usize,
     path: PathBuf,
     relink: bool,
+    background: Option<u64>,
     result: Receiver<Result<Decoded, String>>,
 }
 
@@ -77,6 +79,8 @@ pub struct Studio {
     folders: folders::Folders,
     queue: BTreeSet<usize>,
     pub preparation_paused: bool,
+    preparation_epoch: u64,
+    refill: std::ops::Range<usize>,
     job: Option<Job>,
     dirty: bool,
     batch_dirty: bool,
@@ -181,6 +185,8 @@ impl Studio {
             folders: Default::default(),
             queue: BTreeSet::new(),
             preparation_paused: false,
+            preparation_epoch: 0,
+            refill: 0..0,
             job: None,
             dirty: false,
             batch_dirty: false,

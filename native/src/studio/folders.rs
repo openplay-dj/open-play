@@ -11,6 +11,7 @@ pub enum Destination {
 
 pub(super) struct Batch {
     pub paths: std::vec::IntoIter<PathBuf>,
+    pub epoch: u64,
     dest: Destination,
     name: String,
     rows: Vec<usize>,
@@ -18,9 +19,10 @@ pub(super) struct Batch {
 }
 
 impl Batch {
-    pub fn files(paths: std::vec::IntoIter<PathBuf>) -> Self {
+    pub fn files(paths: std::vec::IntoIter<PathBuf>, epoch: u64) -> Self {
         Self {
             paths,
+            epoch,
             dest: Destination::Library,
             name: String::new(),
             rows: Vec::new(),
@@ -50,7 +52,7 @@ impl Batch {
 
 #[derive(Default)]
 pub(super) struct Folders {
-    requests: VecDeque<(Vec<PathBuf>, Destination)>,
+    requests: VecDeque<(Vec<PathBuf>, Destination, u64)>,
     worker: Option<Receiver<Result<Batch, String>>>,
 }
 
@@ -62,7 +64,12 @@ impl Folders {
 
 // A single bounded worker performs filesystem calls, including determining
 // whether a dropped path points at a directory on an external volume.
-fn collect(paths: Vec<PathBuf>, dest: Destination, tx: mpsc::SyncSender<Result<Batch, String>>) {
+fn collect(
+    paths: Vec<PathBuf>,
+    dest: Destination,
+    epoch: u64,
+    tx: mpsc::SyncSender<Result<Batch, String>>,
+) {
     let mut files = Vec::new();
     for path in paths {
         if path.to_str().is_none() {
@@ -95,7 +102,7 @@ fn collect(paths: Vec<PathBuf>, dest: Destination, tx: mpsc::SyncSender<Result<B
                 dest,
                 name,
                 skipped: scan.skipped,
-                ..Batch::files(scan.paths.into_iter())
+                ..Batch::files(scan.paths.into_iter(), epoch)
             })
         });
         if tx.send(result).is_err() {
@@ -103,7 +110,7 @@ fn collect(paths: Vec<PathBuf>, dest: Destination, tx: mpsc::SyncSender<Result<B
         }
     }
     if !files.is_empty() {
-        let mut batch = Batch::files(files.into_iter());
+        let mut batch = Batch::files(files.into_iter(), epoch);
         if let Destination::Existing(_) = dest {
             batch.dest = dest;
         }
@@ -141,7 +148,9 @@ impl Studio {
     }
 
     pub fn import_drop(&mut self, paths: Vec<PathBuf>, dest: Destination) {
-        self.folders.requests.push_back((paths, dest));
+        self.folders
+            .requests
+            .push_back((paths, dest, self.preparation_epoch));
         self.poll_folders();
     }
 
@@ -163,11 +172,11 @@ impl Studio {
                 }
             }
         }
-        if let Some((paths, dest)) = self.folders.requests.pop_front() {
+        if let Some((paths, dest, epoch)) = self.folders.requests.pop_front() {
             let (tx, rx) = mpsc::sync_channel(1);
             match std::thread::Builder::new()
                 .name("open-play-folders".into())
-                .spawn(move || collect(paths, dest, tx))
+                .spawn(move || collect(paths, dest, epoch, tx))
             {
                 Ok(_) => self.folders.worker = Some(rx),
                 Err(error) => self.message = format!("Could not start import: {error}"),

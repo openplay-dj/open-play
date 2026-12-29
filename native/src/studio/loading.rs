@@ -4,12 +4,13 @@ impl Studio {
         let mut paths = paths.into_iter();
         if preload {
             for (deck, path) in paths.by_ref().take(self.count).enumerate() {
-                let row = self.register(path);
+                let row = self.register(path, self.preparation_epoch);
                 self.request(row, deck);
             }
         }
         if paths.len() > 0 {
-            self.imports.push_back(folders::Batch::files(paths));
+            self.imports
+                .push_back(folders::Batch::files(paths, self.preparation_epoch));
             self.register_batch();
         }
         if self.imports.is_empty() && self.save_error.is_none() {
@@ -17,16 +18,14 @@ impl Studio {
         }
     }
 
-    fn register(&mut self, path: PathBuf) -> usize {
+    fn register(&mut self, path: PathBuf, epoch: u64) -> usize {
         let count = self.library.rows.len();
         let row = self.library.add(path);
         if row == count {
             self.mark_row(row, true);
         }
-        if self.library.rows[row].overview.is_empty()
-            && self.job.as_ref().is_none_or(|j| j.index != row)
-        {
-            self.queue.insert(row);
+        if epoch == self.preparation_epoch {
+            self.queue_preview(row);
         }
         row
     }
@@ -42,7 +41,7 @@ impl Studio {
             let Some(path) = batch.paths.next() else {
                 break;
             };
-            let row = self.register(path);
+            let row = self.register(path, batch.epoch);
             batch.accepted(row);
             if start.elapsed() >= std::time::Duration::from_millis(2) {
                 break;
@@ -157,6 +156,7 @@ impl Studio {
             index,
             path,
             relink,
+            background: (!relink && !self.deck_requested(index)).then_some(self.preparation_epoch),
             result,
         });
     }
@@ -167,6 +167,7 @@ impl Studio {
             || self.job.is_some()
             || !self.imports.is_empty()
             || self.pending.iter().any(Option::is_some)
+            || !self.refill.is_empty()
             || (!self.preparation_paused && !self.queue.is_empty())
     }
 
@@ -188,6 +189,7 @@ impl Studio {
                 self.save();
             }
         }
+        self.refill_previews();
         self.poll_save();
         if let Some(job) = self.job.take() {
             let result = match job.result.try_recv() {
@@ -200,18 +202,31 @@ impl Studio {
             };
             let i = job.index;
             let is_relink = job.relink;
-            if let Err(e) = result.and_then(|t| {
-                let track = Arc::new(t.track);
-                let result = self.complete(job, &track, t.digest);
-                self.retire(track);
-                result
-            }) {
-                // A rejected candidate says nothing about a retry of the original path.
-                if !is_relink {
-                    self.failed.insert(i);
-                    self.reject_load(i);
+            if self.cancelled(&job) && !self.deck_requested(i) {
+                // A cancelled worker still owns its slot until it exits. Drop its
+                // result off the UI thread, including errors for unavailable media.
+                if let Ok(t) = result {
+                    self.retire(Arc::new(t.track));
                 }
-                self.message = format!("{} · {e}", title(&self.library.rows[i].path));
+            } else {
+                // A deck may have reclaimed this decode after Cancel and Resume.
+                // Its foreground request now owns the row, including any error.
+                if !is_relink {
+                    self.queue.remove(&i);
+                }
+                if let Err(e) = result.and_then(|t| {
+                    let track = Arc::new(t.track);
+                    let result = self.complete(job, &track, t.digest);
+                    self.retire(track);
+                    result
+                }) {
+                    // A rejected candidate says nothing about a retry of the original path.
+                    if !is_relink {
+                        self.failed.insert(i);
+                        self.reject_load(i);
+                    }
+                    self.message = format!("{} · {e}", title(&self.library.rows[i].path));
+                }
             }
         }
         if let Some(i) = self.next_row() {
