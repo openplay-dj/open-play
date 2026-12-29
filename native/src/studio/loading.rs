@@ -18,13 +18,16 @@ impl Studio {
     }
 
     fn register(&mut self, path: PathBuf) -> usize {
+        let count = self.library.rows.len();
         let row = self.library.add(path);
+        if row == count {
+            self.mark_batch();
+        }
         if self.library.rows[row].overview.is_empty()
             && self.job.as_ref().is_none_or(|j| j.index != row)
         {
             self.queue.insert(row);
         }
-        self.mark_batch();
         row
     }
 
@@ -230,19 +233,32 @@ impl Studio {
         if self.library.rows[i].path != job.path {
             return Err("Track location changed".into());
         }
-        self.library.set_preview(i, &track.overview, seconds);
-        let row = self.library.edit_row(i);
-        row.pcm_sha256 = Some(digest);
-        row.key = track.key.clone();
-        row.tags = track.tags.clone();
-        row.bpm = track.grid.as_ref().map(|g| g.bpm);
-        let grid = row.timing.apply(track);
-        self.failed.remove(&i);
-        if job.relink {
-            self.mark_dirty();
-        } else {
-            self.mark_batch();
+        let row = &self.library.rows[i];
+        let bpm = track.grid.as_ref().map(|g| g.bpm);
+        // Keep filtered and sorted results when loading a known track. The PCM
+        // fingerprint alone cannot detect retagging or new analysis results.
+        if job.relink
+            || row.pcm_sha256 != Some(digest)
+            || row.seconds != seconds
+            || row.key != track.key
+            || row.tags != track.tags
+            || row.bpm != bpm
+            || !row.matches_preview(&track.overview)
+        {
+            self.library.set_preview(i, &track.overview, seconds);
+            let row = self.library.edit_row(i);
+            row.pcm_sha256 = Some(digest);
+            row.key = track.key.clone();
+            row.tags = track.tags.clone();
+            row.bpm = bpm;
+            if job.relink {
+                self.mark_dirty();
+            } else {
+                self.mark_batch();
+            }
         }
+        let grid = self.library.rows[i].timing.apply(track);
+        self.failed.remove(&i);
         for d in 0..self.count {
             if self.pending[d] != Some(i) {
                 continue;

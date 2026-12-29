@@ -5,7 +5,7 @@ use symphonia::core::{
     probe::ProbedMetadata,
 };
 
-#[derive(Default, Serialize, Deserialize, Clone, Debug)]
+#[derive(Default, Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Tags {
     pub title: String,

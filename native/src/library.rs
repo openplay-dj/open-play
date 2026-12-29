@@ -63,6 +63,15 @@ pub struct Library {
 }
 
 impl Row {
+    pub(crate) fn matches_preview(&self, overview: &[[f32; 3]]) -> bool {
+        !self.overview.is_empty() && preview::matches(&self.overview, overview)
+    }
+
+    fn marks_fit(&self, duration: f64) -> bool {
+        self.cues.iter().flatten().all(|t| *t <= duration + 1e-6)
+            && self.loops.iter().flatten().all(|r| r[1] <= duration + 1e-6)
+    }
+
     fn valid(&self) -> bool {
         self.path.is_absolute()
             && self.seconds.is_finite()
@@ -169,6 +178,11 @@ impl Library {
         seconds: f64,
     ) -> Result<(), String> {
         let row = self.rows.get(index).ok_or("Missing library row")?;
+        // An offline backup can hold marks before the duration is known.
+        // Check the decoded length before a relink can invalidate future backups.
+        if !row.marks_fit(seconds) {
+            return Err("Audio ends before a saved cue or loop. Locate the original track.".into());
+        }
         if let Some(saved) = row.pcm_sha256 {
             return if saved == digest {
                 Ok(())

@@ -27,8 +27,7 @@ impl Row {
                 .as_deref()
                 .is_none_or(|k| clean(k) && crate::key::Key::parse(k).is_some())
             && self.seconds <= 86400.
-            && self.cues.iter().flatten().all(|t| *t <= duration + 1e-6)
-            && self.loops.iter().flatten().all(|r| r[1] <= duration + 1e-6)
+            && self.marks_fit(duration)
     }
 }
 

@@ -102,3 +102,44 @@ fn quitting_during_registration_preserves_all_paths() {
     assert!(saved.rows.iter().all(|r| r.overview.is_empty()));
     fs::remove_file(state).unwrap();
 }
+
+#[test]
+fn unchanged_reload_preserves_library_query_and_updates_deck() {
+    let dir = std::env::temp_dir().join(format!("openplay-reload-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("track.wav");
+    let file = dir.join("library.json");
+    fs::write(&path, recovery::fixture_wav()).unwrap();
+    {
+        let mut app = Studio::new(4, Some(file.clone()), false).unwrap();
+        app.import(vec![path.clone()], false);
+        recovery::settle(&mut app);
+    }
+    // A round trip through disk quantizes the preview to bytes.
+    let mut app = Studio::new(4, Some(file.clone()), false).unwrap();
+    let row = app.library.rows[0].clone();
+    assert!(!row.overview.is_empty());
+    let generation = app.generation;
+    app.request(0, 3);
+    recovery::settle(&mut app);
+    assert_eq!(app.loaded[3].as_ref(), Some(&path));
+    assert!(
+        app.audio
+            .edit(|e| e.decks[3].track.is_some() && !e.decks[3].playing)
+    );
+    assert_eq!(app.generation, generation);
+    assert!(std::sync::Arc::ptr_eq(&row, &app.library.rows[0]));
+    app.capture_session();
+    assert!(app.has_session());
+
+    app.library.edit_row(0).tags.album = "Stale album".into();
+    app.request(0, 1);
+    recovery::settle(&mut app);
+    assert_eq!(app.loaded[1].as_ref(), Some(&path));
+    assert!(app.library.rows[0].tags.album.is_empty());
+    assert_ne!(app.generation, generation);
+    drop(app);
+    fs::remove_file(path).unwrap();
+    fs::remove_file(file).unwrap();
+    fs::remove_dir(dir).unwrap();
+}

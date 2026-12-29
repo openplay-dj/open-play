@@ -79,3 +79,43 @@ fn preserves_rows_across_moves_and_restarts() {
     assert_eq!(fs::read(&file).unwrap(), b"broken");
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn relink_rejects_audio_shorter_than_offline_marks() -> Result<(), String> {
+    use crate::{
+        checks::recovery::{fixture_wav, settle},
+        studio::Studio,
+    };
+    let root = std::env::temp_dir().join(format!("openplay-offline-marks-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let candidate = root.join("ten-seconds.wav");
+    fs::write(&candidate, fixture_wav()).unwrap();
+    let backup = root.join("offline.json");
+    let mut lib = Library::open(None)?;
+    for file in ["cue.wav", "loop.wav", "valid.wav"] {
+        lib.add(root.join(file));
+    }
+    lib.edit_row(0).cues[0] = Some(12.);
+    lib.edit_row(1).loops[0] = Some([8., 12.]);
+    lib.edit_row(2).loops[0] = Some([8., 10.]);
+    lib.export_backup(&backup)?;
+    let mut app = Studio::new(2, None, false)?;
+    app.library = Library::read_backup(&backup)?;
+    for i in [0, 1] {
+        let before = app.library.rows[i].clone();
+        app.relink(i, candidate.clone());
+        settle(&mut app);
+        assert!(app.message.contains("saved cue or loop"), "{}", app.message);
+        assert!(Arc::ptr_eq(&before, &app.library.rows[i]));
+        assert_eq!(app.library.index(&candidate), None);
+    }
+    app.relink(2, candidate.clone());
+    settle(&mut app);
+    assert_eq!(app.library.index(&candidate), Some(2));
+    assert_eq!(app.library.rows[2].seconds, 10.);
+    assert_eq!(app.library.rows[2].loops[0], Some([8., 10.]));
+    app.library.export_backup(&root.join("recovered.json"))?;
+    drop(app);
+    fs::remove_dir_all(root).unwrap();
+    Ok(())
+}
