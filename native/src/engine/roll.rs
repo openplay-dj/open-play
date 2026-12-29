@@ -1,5 +1,7 @@
 use super::{Deck, Grid, LoopRegion, render::read};
 
+mod slicer;
+
 /// Only the audible read head repeats. Sync, the prior loop, and session
 /// checkpoints all continue to observe the original transport.
 #[derive(Default)]
@@ -10,6 +12,7 @@ pub(super) struct Roll {
 }
 
 struct Cursor {
+    slice: bool,
     reader: super::pitch::Reader,
     reverse: bool,
     start: f64,
@@ -20,16 +23,7 @@ struct Cursor {
 }
 
 impl Deck {
-    #[cfg(test)]
-    pub fn roll_beats(&self) -> Option<f64> {
-        self.roll.cursor.as_ref().map(|c| c.length)
-    }
-
-    pub fn rolling(&self) -> bool {
-        self.roll.cursor.is_some()
-    }
-
-    pub fn begin_roll(&mut self, beats: f64) -> Result<(), &'static str> {
+    fn check_roll(&self) -> Result<(), &'static str> {
         if self.scratching() {
             return Err("Release scratch before a roll.");
         }
@@ -42,6 +36,20 @@ impl Deck {
         if self.audition {
             return Err("Release Cue before rolling.");
         }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub fn roll_beats(&self) -> Option<f64> {
+        self.roll.cursor.as_ref().map(|c| c.length)
+    }
+
+    pub fn rolling(&self) -> bool {
+        self.roll.cursor.is_some()
+    }
+
+    pub fn begin_roll(&mut self, beats: f64) -> Result<(), &'static str> {
+        self.check_roll()?;
         if !(0.03125..=128.).contains(&beats) {
             return Err("Choose a roll between 1/32 and 128 beats.");
         }
@@ -83,6 +91,7 @@ impl Deck {
             ));
         }
         self.roll.cursor = Some(Cursor {
+            slice: false,
             reader: Default::default(),
             reverse: self.reverse,
             start,
@@ -113,6 +122,7 @@ impl Deck {
         let last = self.roll.cursor.as_ref().and_then(|c| c.last);
         self.roll.latched = Some(region);
         self.roll.cursor = Some(Cursor {
+            slice: false,
             reader: Default::default(),
             reverse: self.reverse,
             start: first,
@@ -188,6 +198,11 @@ impl Roll {
                 delta += grid.beat_at(r.end) - grid.beat_at(r.start);
             }
         }
+        self.advance_beats(delta);
+    }
+
+    fn advance_beats(&mut self, delta: f64) {
+        let Some(c) = &mut self.cursor else { return };
         c.beat += delta;
         if c.reverse && c.beat <= c.start {
             c.beat = c.start + c.length - (c.start - c.beat).rem_euclid(c.length);

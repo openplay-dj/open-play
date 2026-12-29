@@ -1,4 +1,5 @@
 use super::*;
+mod slicer;
 
 const LENGTHS: [&str; 13] = [
     "1/32", "1/16", "1/8", "1/4", "1/2", "1", "2", "4", "8", "16", "32", "64", "128",
@@ -15,13 +16,15 @@ enum Source {
 struct Hold {
     deck: usize,
     epoch: u64,
-    length: usize,
+    pad: usize,
+    slicing: bool,
     source: Source,
 }
 
 pub(crate) struct Holds {
     active: Option<Hold>,
     first: [usize; 4],
+    slicer: [slicer::Settings; 4],
 }
 
 impl Holds {
@@ -40,6 +43,7 @@ impl Default for Holds {
         Self {
             active: None,
             first: [2; 4],
+            slicer: Default::default(),
         }
     }
 }
@@ -60,13 +64,18 @@ pub(super) fn release_stale(ctx: &Context, app: &mut Studio) {
         }
     };
     let keep = held
-        && ctx.input(|i| i.focused)
+        && ctx.input(|i| i.focused && !i.key_pressed(Key::Escape))
+        && !app.show_banks
+        && app.rolls.slicer[d].enabled == hold.slicing
         && app.pads == Some(d)
         && d < app.count
         && app.pending[d].is_none()
         && !app.held[d];
     let rolling = app.audio.edit(|e| {
         let deck = &mut e.decks[d];
+        if deck.slip_loop() || deck.slicing() != hold.slicing {
+            return false;
+        }
         if !keep {
             deck.end_roll();
         }
@@ -112,64 +121,104 @@ fn pressed(response: &Response) -> Option<Source> {
 pub(super) fn pads(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
     let epoch = app.deck_epoch[d];
     let active = app.rolls.active.filter(|h| h.deck == d && h.epoch == epoch);
+    let enabled = d < app.count
+        && app.pending[d].is_none()
+        && !app.held[d]
+        && !s.censoring
+        && !s.slip_reverse
+        && !s.slip_loop;
+    let slicing = &mut app.rolls.slicer[d].enabled;
     let first = &mut app.rolls.first[d];
     ui.horizontal(|ui| {
-        ui.label("Roll");
-        ui.small("Hold a pad · Drag to resize");
-        ui.add_enabled_ui(active.is_none(), |ui| {
-            if ui
-                .add_enabled(*first > 0, Button::new("÷2"))
-                .on_hover_text("Halve pad lengths")
-                .clicked()
-            {
-                *first -= 1;
-            }
-            if ui
-                .add_enabled(*first + PADS < LENGTHS.len(), Button::new("×2"))
-                .on_hover_text("Double pad lengths")
-                .clicked()
-            {
-                *first += 1;
-            }
-        });
+        ui.spacing_mut().item_spacing.x = 4.;
+        ui.selectable_value(slicing, false, "Roll");
+        ui.selectable_value(slicing, true, "Slicer");
+        if *slicing {
+            ui.small("Hold or drag · Release to return");
+        } else {
+            ui.small("Hold · Drag to resize");
+            ui.add_enabled_ui(active.is_none(), |ui| {
+                if ui
+                    .add_enabled(*first > 0, Button::new("÷2"))
+                    .on_hover_text("Halve pad lengths")
+                    .clicked()
+                {
+                    *first -= 1;
+                }
+                if ui
+                    .add_enabled(*first + PADS < LENGTHS.len(), Button::new("×2"))
+                    .on_hover_text("Double pad lengths")
+                    .clicked()
+                {
+                    *first += 1;
+                }
+            });
+        }
     });
+    let slicing = *slicing;
     let first = *first;
-    let enabled =
-        app.pending[d].is_none() && !app.held[d] && !s.censoring && !s.slip_reverse && !s.slip_loop;
-    let dragging = active.is_some_and(|h| matches!(h.source, Source::Pointer))
+    let (labels, columns, width) = if slicing {
+        slicer::controls(ui, app, d, enabled && active.is_none() && !s.rolling);
+        (&slicer::LABELS[..], 4, 82.)
+    } else {
+        (&LENGTHS[first..first + PADS], PADS, 35.)
+    };
+    let dragging = active
+        .is_some_and(|h| h.slicing == slicing && matches!(h.source, Source::Pointer))
         && ui.input(|i| i.pointer.delta() != Vec2::ZERO);
     let mut next = None;
-    ui.push_id(("roll", d, epoch, first), |ui| {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.;
-            for (length, &label) in LENGTHS.iter().enumerate().skip(first).take(PADS) {
-                let selected = active.is_some_and(|h| h.length == length);
-                let button = Button::new(label)
-                    .min_size(vec2(35., 28.))
-                    .fill(if selected { BLUE } else { CTRL });
-                let response = ui.add_enabled(enabled, button).on_hover_text(
-                    "Hold mouse, Space or Enter to repeat. Release to return to playback.",
-                );
-                let onset = pressed(&response);
-                let resize = dragging
-                    && !selected
-                    && next.is_none()
-                    && response.enabled()
-                    && response.contains_pointer();
-                if let Some(source) = onset.or(resize.then_some(Source::Pointer)) {
-                    next = Some(Hold {
-                        deck: d,
-                        epoch,
-                        source,
-                        length,
+    ui.push_id(("roll", d, epoch, first, slicing), |ui| {
+        for (row, group) in labels.chunks(columns).enumerate() {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.;
+                for (col, &label) in group.iter().enumerate() {
+                    let pad = row * columns + col;
+                    let selected = active.is_some_and(|h| h.slicing == slicing && h.pad == pad);
+                    let button = Button::new(label)
+                        .min_size(vec2(width, 28.))
+                        .selected(selected)
+                        .fill(if selected { BLUE } else { CTRL });
+                    let response = ui.add_enabled(enabled, button).on_hover_text(
+                        "Hold mouse, Space or Enter to repeat. Release to return to playback.",
+                    );
+                    response.widget_info(|| {
+                        WidgetInfo::selected(
+                            WidgetType::Button,
+                            response.enabled(),
+                            selected,
+                            format!("Deck {} {label}", NAMES[d]),
+                        )
                     });
+                    let onset = pressed(&response);
+                    let resize = dragging
+                        && !selected
+                        && next.is_none()
+                        && response.enabled()
+                        && response.contains_pointer();
+                    if let Some(source) = onset.or(resize.then_some(Source::Pointer)) {
+                        next = Some(Hold {
+                            deck: d,
+                            epoch,
+                            source,
+                            pad,
+                            slicing,
+                        });
+                    }
                 }
-            }
-        });
+            });
+        }
     });
     if let Some(hold) = next {
-        let beats = (1 << hold.length) as f64 / 32.;
-        match app.audio.edit(|e| e.decks[d].begin_roll(beats)) {
+        let settings = app.rolls.slicer[d];
+        let beats = app.rolls.beats(d, hold.pad);
+        let result = app.audio.edit(|e| {
+            if slicing {
+                e.decks[d].begin_slice(settings.domain, settings.divisor, hold.pad)
+            } else {
+                e.decks[d].begin_roll(beats)
+            }
+        });
+        match result {
             Ok(()) => {
                 app.midi.retire_roll(d);
                 app.rolls.active = Some(hold);

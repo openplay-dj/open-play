@@ -119,6 +119,7 @@ impl Deck {
             return Err("Loop Out must be at least 1 ms after Loop In.");
         }
         Ok(LoopRegion {
+            slice: None,
             start,
             end,
             beats: None,

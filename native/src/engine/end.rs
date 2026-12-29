@@ -14,7 +14,7 @@ impl Deck {
         let ended = !self.reverse
             && !self.repeat
             && self.region.is_none()
-            && !self.rolling()
+            && (!self.rolling() || self.slicing())
             && !self.scratching()
             && !self.overlay.active()
             && (0.0..len).contains(&start)

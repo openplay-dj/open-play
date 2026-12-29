@@ -22,6 +22,22 @@ impl Studio {
         d: usize,
         action: impl FnOnce(&mut Deck) -> Result<(), String>,
     ) -> Result<(), String> {
+        self.apply_with_clock(d, |deck, _| action(deck))
+    }
+
+    pub fn edit_slice_loop(&mut self, d: usize, domain: u8) {
+        if let Err(message) =
+            self.apply_with_clock(d, |deck, master| deck.toggle_slice_loop(domain, master))
+        {
+            self.message = message;
+        }
+    }
+
+    fn apply_with_clock(
+        &mut self,
+        d: usize,
+        action: impl FnOnce(&mut Deck, bool) -> Result<(), String>,
+    ) -> Result<(), String> {
         if self.pending[d].is_some() || self.held[d] {
             return Err("Finish loading or release Cue before changing the loop.".into());
         }
@@ -29,7 +45,7 @@ impl Studio {
         let last = self.audio.edit(|engine| {
             let deck = &mut engine.decks[d];
             let before = span(deck);
-            action(deck)?;
+            action(deck, engine.master_deck == Some(d))?;
             let last = if deck.pending_loop_in().is_some() {
                 None
             } else {

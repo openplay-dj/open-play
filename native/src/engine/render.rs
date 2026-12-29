@@ -1,3 +1,4 @@
+mod preview;
 use super::{Deck, Engine, Fade, level, pitch};
 
 pub(super) fn read(samples: &[[f32; 2]], pos: f64) -> [f32; 2] {
@@ -59,7 +60,7 @@ impl Engine {
             };
             let count = self.beat_clock(&mut elapsed[..chunk.len()], sample_rate);
             for (index, deck) in self.decks.iter_mut().enumerate() {
-                if !deck.playing && !deck.scratch_only() {
+                if !deck.playing && !deck.scratch_only() && !deck.slice_preview() {
                     continue;
                 }
                 deck.prepare_mixer(index, self.mixer, sides, level(self.master), sample_rate);
@@ -168,23 +169,8 @@ impl Deck {
             return;
         }
         let scale = track.rate as f64 / sample_rate as f64;
-        if self.scratch_only() {
-            for (i, frame) in buses.output.iter_mut().enumerate() {
-                if !self.scratch_only() {
-                    break;
-                }
-                let audible = self
-                    .scratch
-                    .sample([0.; 2], &track.samples, scale, sample_rate);
-                self.mixer.mix(
-                    audible,
-                    frame,
-                    buses.phones.get_mut(i),
-                    buses.mix.get_mut(i),
-                    poles,
-                    peak,
-                );
-            }
+        if !self.playing || self.scratch_only() {
+            self.mix_preview(buses, sample_rate, scale, poles, peak);
             return;
         }
         let pitch = pitch::Settings::new(self, sample_rate, scale);

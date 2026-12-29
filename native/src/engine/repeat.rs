@@ -13,6 +13,7 @@ impl Deck {
         }
         if !linked {
             return Some(LoopRegion {
+                slice: None,
                 start: 0.,
                 end,
                 beats: None,
@@ -25,6 +26,7 @@ impl Deck {
         let beats = (last - grid.beat_at(0.) + 1e-9).floor();
         let start = grid.frame_at(last - beats).max(0.);
         (beats >= 1. && start < end).then_some(LoopRegion {
+            slice: None,
             start,
             end,
             beats: Some(beats),

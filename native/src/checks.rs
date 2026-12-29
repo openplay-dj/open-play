@@ -35,6 +35,7 @@ mod reverse;
 mod scratch_banks;
 mod seek;
 mod setlist;
+mod slicer;
 mod smart;
 mod smart_mix;
 mod sync_mix;

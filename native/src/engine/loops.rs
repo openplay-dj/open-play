@@ -2,6 +2,7 @@ use super::{Deck, Grid};
 
 #[cfg(test)]
 mod pads;
+mod slicer;
 
 pub(super) fn pad_length(beats: f64) -> bool {
     let ticks = beats * 32.;
@@ -13,6 +14,7 @@ pub(super) struct LoopRegion {
     pub start: f64,
     pub end: f64,
     pub beats: Option<f64>,
+    pub slice: Option<(u8, f64)>,
 }
 
 impl LoopRegion {
@@ -141,8 +143,10 @@ impl Deck {
         Ok(())
     }
 
-    pub(super) fn refresh_loop(&mut self) {
-        if let Some(beats) = self.region.and_then(|r| r.beats) {
+    pub(super) fn refresh_loop(&mut self, master: bool) {
+        if let Some(domain) = self.slice_domain() {
+            self.region = self.slice_region(domain, master).ok();
+        } else if let Some(beats) = self.region.and_then(|r| r.beats) {
             self.region = self.loop_at(beats).ok();
         }
     }
@@ -179,6 +183,7 @@ impl Deck {
             start,
             end,
             beats: Some(beats),
+            slice: None,
         })
     }
 }

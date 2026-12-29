@@ -256,6 +256,11 @@ impl Studio {
                 self.editor = None;
             }
             self.audio.edit(|e| {
+                for deck in &mut e.decks[2..] {
+                    if deck.slicing() {
+                        deck.end_roll();
+                    }
+                }
                 e.decks[2].take_natural_end();
                 e.decks[3].take_natural_end();
                 e.unsync(2);

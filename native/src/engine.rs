@@ -191,7 +191,7 @@ impl Deck {
     pub fn toggle(&mut self) {
         self.natural_end = false;
         self.end_scratch();
-        if self.playing {
+        if self.playing || self.slicing() {
             if self.audition {
                 self.audition = false;
                 self.pitch_return = None;

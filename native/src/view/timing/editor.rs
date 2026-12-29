@@ -1,6 +1,11 @@
 use super::*;
 
-pub(in crate::view) fn editor(ctx: &Context, app: &mut Studio, s: &Snapshot) {
+pub(in crate::view) fn editor(
+    ctx: &Context,
+    app: &mut Studio,
+    s: &Snapshot,
+    input_at: std::time::Instant,
+) {
     let Some((d, mut bpm)) = app.editor else {
         app.drift.clear();
         return;
@@ -207,7 +212,7 @@ pub(in crate::view) fn editor(ctx: &Context, app: &mut Studio, s: &Snapshot) {
     }
     if locked != app.library.rows[i].grid_locked {
         app.set_grid_lock(i, locked);
-    } else if tap && let Some(value) = app.tap_bpm(d, std::time::Instant::now()) {
+    } else if tap && let Some(value) = app.tap_bpm(d, input_at) {
         bpm = value;
     }
     app.editor = open.then_some((d, bpm));

@@ -173,11 +173,11 @@ impl Engine {
     }
 
     pub fn grids_changed(&mut self, affected: [bool; 4]) {
-        for (deck, changed) in self.decks.iter_mut().zip(affected) {
+        for (i, (deck, changed)) in self.decks.iter_mut().zip(affected).enumerate() {
             if !changed {
                 continue;
             }
-            deck.refresh_loop();
+            deck.refresh_loop(self.master_deck == Some(i));
             // A shared edit can remove every grid, leaving no master to refresh followers.
             if deck.synced && deck.grid.is_none() {
                 deck.leave();

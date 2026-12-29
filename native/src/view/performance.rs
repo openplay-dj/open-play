@@ -56,8 +56,8 @@ pub(super) fn panel(ctx: &Context, app: &mut Studio, s: &Snapshot) {
     if !open {
         app.show_banks = false;
         app.pads = None;
-        roll::release_stale(ctx, app);
     }
+    roll::release_stale(ctx, app);
 }
 
 fn cue_and_key(ui: &mut Ui, app: &mut Studio, d: usize, s: &Snapshot) {

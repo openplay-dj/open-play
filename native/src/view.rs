@@ -230,6 +230,10 @@ impl Studio {
         })
     }
     pub fn draw(&mut self, ctx: &Context) {
+        self.draw_at(ctx, std::time::Instant::now());
+    }
+
+    pub(crate) fn draw_at(&mut self, ctx: &Context, input_at: std::time::Instant) {
         // Let this frame's Stop claim the old deck before installing a ready load.
         self.check_midi(ctx);
         self.poll_midi();
@@ -261,7 +265,7 @@ impl Studio {
                     &s,
                 );
             });
-        timing::editor(ctx, self, &s);
+        timing::editor(ctx, self, &s, input_at);
         performance::panel(ctx, self, &s);
         slip::release_stale(ctx, self);
         pitch_play::release_stale(ctx, self);

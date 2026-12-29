@@ -30,7 +30,12 @@ impl super::Engine {
             if start < 0. || end > length || end - start + LoopRegion::tolerance(length) < minimum {
                 return Err("Beat Jump would move the loop outside its valid range.".into());
             }
-            Some(LoopRegion { start, end, ..r })
+            Some(LoopRegion {
+                start,
+                end,
+                slice: r.slice.map(|(domain, first)| (domain, first + beats)),
+                ..r
+            })
         } else {
             None
         };

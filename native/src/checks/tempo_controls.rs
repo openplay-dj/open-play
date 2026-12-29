@@ -32,10 +32,9 @@ fn cap(output: &egui::FullOutput) -> Pos2 {
         .expect("B tempo cap")
 }
 
-fn tap_at(app: &mut Studio, ctx: &Context, pos: Pos2, time: f64) {
-    for pressed in [true, false] {
+fn tap_at(app: &mut Studio, ctx: &Context, pos: Pos2, at: Instant) {
+    for (pressed, event_at) in [(true, at), (false, at + Duration::from_millis(10))] {
         let input = RawInput {
-            time: Some(if pressed { time - 0.01 } else { time }),
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360., 900.))),
             events: vec![
                 Event::PointerMoved(pos),
@@ -48,7 +47,7 @@ fn tap_at(app: &mut Studio, ctx: &Context, pos: Pos2, time: f64) {
             ],
             ..Default::default()
         };
-        let _ = ctx.run(input, |ctx| app.draw(ctx));
+        let _ = ctx.run(input, |ctx| app.draw_at(ctx, event_at));
     }
 }
 
@@ -119,8 +118,9 @@ fn pitch_tap_and_held_roll_on_four_decks() {
     let tap = label(&draw(&mut app), "Tap BPM");
     frame(&mut app, &ctx, vec![Event::PointerMoved(tap)]);
     let tap = label(&draw(&mut app), "Tap BPM");
-    tap_at(&mut app, &ctx, tap, 4.);
-    tap_at(&mut app, &ctx, tap, 4.5);
+    let first = Instant::now();
+    tap_at(&mut app, &ctx, tap, first);
+    tap_at(&mut app, &ctx, tap, first + Duration::from_millis(500));
     assert_eq!(
         app.library.rows[1].timing.fixed,
         Some(109.09),
