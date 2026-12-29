@@ -215,8 +215,19 @@ impl Library {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let temp = path.with_added_extension(format!("{}.tmp", std::process::id()));
-        let file = File::create_new(&temp)?;
+        let pid = std::process::id();
+        let mut temp = path.with_added_extension(format!("{pid}.tmp"));
+        let mut suffix = 0u32;
+        let file = loop {
+            match File::create_new(&temp) {
+                Ok(file) => break file,
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists && suffix < 64 => {
+                    suffix += 1;
+                    temp = path.with_added_extension(format!("{pid}.{suffix}.tmp"));
+                }
+                Err(e) => return Err(e),
+            }
+        };
         let result = (|| {
             let mut writer = BufWriter::new(file);
             serde_json::to_writer(&mut writer, self)?;

@@ -105,8 +105,17 @@ impl Studio {
             self.message = "Wait for the current import to finish.".into();
             return;
         }
-        self.message.clear();
-        self.begin(row, path, true);
+        if row >= self.library.rows.len() {
+            self.message = "Choose a track to relink.".into();
+            return;
+        }
+        match std::path::absolute(path) {
+            Ok(path) => {
+                self.message.clear();
+                self.begin(row, path, true);
+            }
+            Err(e) => self.message = format!("Cannot resolve track location: {e}"),
+        }
     }
 
     fn begin(&mut self, index: usize, path: PathBuf, relink: bool) {
@@ -178,15 +187,16 @@ impl Studio {
                 self.retire(track);
                 result
             }) {
+                // A rejected candidate says nothing about a retry of the original path.
                 if !is_relink {
                     self.failed.insert(i);
-                }
-                self.message = format!("{} · {e}", title(&self.library.rows[i].path));
-                for dest in &mut self.pending {
-                    if *dest == Some(i) {
-                        *dest = None;
+                    for dest in &mut self.pending {
+                        if *dest == Some(i) {
+                            *dest = None;
+                        }
                     }
                 }
+                self.message = format!("{} · {e}", title(&self.library.rows[i].path));
             }
         }
         if let Some(i) = self.next_row() {

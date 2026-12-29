@@ -162,16 +162,15 @@ fn failed_snapshot_retry_includes_newer_edits() {
     frame(&mut app, &ctx, vec![]);
     app.library.create_crate("Original").unwrap();
     // Exercise a real save failure without changing permissions or the user's library.
-    let collision = state.with_added_extension(format!("{}.tmp", std::process::id()));
-    std::fs::File::create_new(&collision).unwrap();
+    fs::create_dir(&state).unwrap();
     app.mark_dirty();
     app.save();
     app.library.rename_crate(0, "Revised").unwrap();
     app.mark_dirty();
     settle_writer(&mut app);
     assert!(app.save_error.is_some());
-    assert!(!state.exists());
-    std::fs::remove_file(collision).unwrap();
+    assert!(state.is_dir());
+    fs::remove_dir(&state).unwrap();
     frame(&mut app, &ctx, vec![]);
     click(&mut app, &ctx, 458., 642.);
     settle_writer(&mut app);

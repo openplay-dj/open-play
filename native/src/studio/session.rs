@@ -143,6 +143,12 @@ impl Studio {
 
     pub(super) fn session_unloaded(&mut self, deck: usize) {
         self.cancel_restore(deck);
+        // Empty startup preserves the last set. Explicit Unload removes just this slot.
+        if self.session_load.loaded[deck].is_some()
+            && self.library.session.decks[deck].take().is_some()
+        {
+            self.dirty = true;
+        }
         self.session_load.checked_at = None;
         self.session_load.loaded[deck] = None;
         self.session_load.unresolved[deck] = false;

@@ -66,3 +66,87 @@ fn reused_path_cannot_inherit_cues_and_relink_retries_only_missing_deck() {
     assert_eq!(fs::read(moved).unwrap(), fixture_wav());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn reconnected_source_survives_rejected_relink_and_stale_save() {
+    let dir = std::env::temp_dir().join(format!("openplay-reconnect-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let file = dir.join("library.json");
+    let external = dir.join("external.wav");
+    let local = dir.join("internal.wav");
+    let wrong = dir.join("different.wav");
+    let mut data = fixture_wav();
+    fs::write(&external, &data).unwrap();
+    fs::write(&local, &data).unwrap();
+    data[113] ^= 1;
+    fs::write(&wrong, &data).unwrap();
+    {
+        let mut app = Studio::new(4, Some(file.clone()), false).unwrap();
+        app.import(
+            vec![local.clone(), local.clone(), local, external.clone()],
+            true,
+        );
+        settle(&mut app);
+        app.audio.edit(|e| e.decks[3].seek(0.35));
+        app.hotcue(3, 0, false);
+    }
+    let moved = dir.join("detached.wav");
+    fs::rename(&external, &moved).unwrap();
+    let mut app = Studio::new(4, Some(file.clone()), false).unwrap();
+    app.restore_session();
+    settle(&mut app);
+    assert_eq!(app.missing_assignment(3), Some(1));
+    app.act(0, engine::Deck::toggle);
+    let before = app.audio.edit(|e| e.decks[0].track.clone().unwrap());
+    fs::rename(&moved, &external).unwrap();
+    app.relink(1, wrong);
+    // The chosen replacement has not been validated when D is retried.
+    app.retry_restore(3);
+    settle(&mut app);
+    let recovered = app.loaded[3].as_ref() == Some(&external);
+    let transport = app.audio.edit(|e| {
+        assert!(
+            e.decks[0].playing
+                && std::sync::Arc::ptr_eq(&before, e.decks[0].track.as_ref().unwrap())
+        );
+        (!e.decks[3].playing, e.decks[3].position)
+    });
+    assert_eq!(app.library.rows[1].cues[0], Some(3.5));
+    let stale = file.with_added_extension(format!("{}.tmp", std::process::id()));
+    fs::write(&stale, "leave intact").unwrap();
+    app.library.edit_row(1).cues[1] = Some(2.5);
+    let saved = app.library.save();
+    let cue = library::Library::open(Some(file)).unwrap().rows[1].cues[1];
+    assert_eq!(fs::read(&stale).unwrap(), b"leave intact");
+    drop(app);
+    fs::remove_dir_all(dir).unwrap();
+    println!("Retry D: {recovered}, state: {transport:?}, save: {saved:?}");
+    assert!(recovered);
+    assert_eq!(transport, (true, 28000.));
+    saved.unwrap();
+    assert_eq!(cue, Some(2.5));
+}
+
+#[test]
+fn final_unload_does_not_resurrect_a_previous_session() {
+    let dir = std::env::temp_dir().join(format!("openplay-eject-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let file = dir.join("library.json");
+    let path = dir.join("clip.wav");
+    fs::write(&path, fixture_wav()).unwrap();
+    {
+        let mut app = Studio::new(2, Some(file.clone()), false).unwrap();
+        app.import(vec![path.clone()], true);
+        settle(&mut app);
+        app.capture_session();
+        assert!(app.has_session());
+        app.unload(0);
+    }
+    let app = Studio::new(2, Some(file), false).unwrap();
+    let resurrected = app.has_session();
+    assert_eq!(app.library.rows[0].path, path);
+    assert!(!app.library.rows[0].overview.is_empty());
+    drop(app);
+    fs::remove_dir_all(dir).unwrap();
+    assert!(!resurrected, "explicit Unload restored an ejected deck");
+}
