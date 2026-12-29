@@ -162,8 +162,8 @@ pub(super) fn keys(ctx: &Context, app: &mut Studio, was_blocked: bool) {
                     Key::W | Key::S => app.act(d, Deck::toggle),
                     Key::I | Key::K if !app.held[d] => app.press_cue_key(d),
                     Key::Q | Key::A => app.reverse(d),
-                    Key::O => app.edit_loop(0, Deck::loop_in),
-                    Key::P => app.edit_loop(0, Deck::loop_out),
+                    Key::O => app.loop_marker(0, true),
+                    Key::P => app.loop_marker(0, false),
                     Key::U | Key::J if !app.held[d] => {
                         match app.audio.edit(|e| e.decks[d].begin_censor()) {
                             Ok(()) => owners[d] = Some(app.deck_epoch[d]),

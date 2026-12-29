@@ -148,17 +148,30 @@ fn prepare_autoplay_drops_removed_successor_during_decode() {
 
 #[test]
 fn performance_replacement_press_claims_only_its_autoplay_destination() {
-    let dir = std::env::temp_dir().join(format!("openplay-pad-claim-{}", std::process::id()));
+    check_performance_claims("replacement", &["Double A", "Unload"]);
+}
+
+#[test]
+fn held_saved_loop_claims_its_autoplay_destination_before_release() {
+    check_performance_claims("loop", &["L1"]);
+}
+
+fn check_performance_claims(case: &str, labels: &[&str]) {
+    let dir =
+        std::env::temp_dir().join(format!("openplay-pad-claim-{case}-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let [ending, next] = ["ending", "next"].map(|s| dir.join(format!("{s}.wav")));
     for path in [&ending, &next] {
         fs::write(path, recovery::fixture_wav()).unwrap();
     }
-    for label in ["Double A", "Unload"] {
+    for &label in labels {
         let mut app = Studio::new(4, None, false).unwrap();
         app.import(vec![ending.clone(); 4], true);
         recovery::settle(&mut app);
         let successor = app.library.add(next.clone());
+        if label == "L1" {
+            app.library.edit_row(0).loops[0] = Some([2., 4.]);
+        }
         app.set_autoplay(true);
         app.pads = Some(1);
         let ctx = Context::default();
@@ -190,11 +203,21 @@ fn performance_replacement_press_claims_only_its_autoplay_destination() {
             app.audio
                 .edit(|e| !e.decks[1].playing && e.decks[3].playing)
         );
+        if label == "L1" {
+            assert!(app.audio.edit(|e| e.decks[1].loop_range().is_none()));
+        }
 
         pointer(&mut app, &ctx, pos.x, pos.y, false);
         assert!(!app.audible && app.autoplay_enabled());
         if label == "Double A" {
             assert!(app.audio.edit(|e| e.decks[1].playing && e.decks[1].muted));
+        } else if label == "L1" {
+            let state = app.audio.edit(|e| {
+                let deck = &e.decks[1];
+                (deck.loop_range(), deck.position, deck.playing)
+            });
+            assert_eq!(state, (Some((16000., 32000.)), 16000., false));
+            assert_eq!(app.library.rows[successor].loops[0], None);
         } else {
             assert!(app.loaded[1].is_none());
         }

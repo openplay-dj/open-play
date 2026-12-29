@@ -77,3 +77,52 @@ fn midi_pads_manual_share_ui_slot_and_reset_on_replacement() {
     app.double(0);
     assert!(!app.can_reloop(0));
 }
+
+#[test]
+fn active_loop_edges_share_buttons_shortcuts_and_jog() {
+    let (mut app, mut send) = setup("edge-buttons");
+    let ctx = Context::default();
+    let key = |app: &mut Studio, key| {
+        let events = [true, false].map(|pressed| Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        frame(app, &ctx, events.into());
+    };
+    let range = |app: &Studio| app.audio.inspect(|e| e.decks[0].loop_range());
+    app.audio.edit(|e| e.decks[0].seek(0.1));
+    send(&mut app, [0x91, 9, 127]);
+    send(&mut app, [0x81, 9, 0]);
+    app.audio.edit(|e| e.decks[0].seek(0.2));
+    send(&mut app, [0x91, 10, 127]);
+    send(&mut app, [0x81, 10, 0]);
+    assert_eq!(range(&app), Some((8000., 16000.)));
+    for (button, keycode, expected) in [
+        (9, egui::Key::O, (8040., 16000.)),
+        (10, egui::Key::P, (8040., 16040.)),
+    ] {
+        send(&mut app, [0x91, button, 127]);
+        send(&mut app, [0x81, button, 0]);
+        send(&mut app, [0xb1, 9, 5]);
+        assert_eq!(range(&app), Some(expected), "direct edge button {button}");
+        key(&mut app, keycode);
+        assert_eq!(app.message, "Loop edit off.");
+        assert_eq!(range(&app), Some(expected));
+    }
+    key(&mut app, egui::Key::P);
+    send(&mut app, [0xb1, 9, 1]);
+    assert_eq!(range(&app), Some((8040., 16048.)));
+    app.pads = Some(0);
+    recovery::click_label(&mut app, &ctx, "L1");
+    assert_eq!(app.library.rows[0].loops[0], Some([1.005, 2.006]));
+    // A normal paused jog seeks 10 ms per tick and exits the loop.
+    send(&mut app, [0xb1, 9, 2]);
+    let at = app.audio.inspect(|e| e.decks[0].position);
+    assert!((at - 16160.).abs() < 1e-6, "jog after saving: {at}");
+    assert_eq!(range(&app), None);
+    assert_eq!(app.library.rows[0].loops[0], Some([1.005, 2.006]));
+    assert!(app.audio.inspect(|e| e.decks.iter().all(|d| !d.playing)));
+}

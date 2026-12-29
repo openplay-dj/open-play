@@ -161,7 +161,13 @@ impl Deck {
         }
         // A short pad can fit several times between quantized marks. Keep
         // the subdivision under the playhead, or play up to a future IN.
-        let position = self.loop_position(grid);
+        let length = self.frames();
+        let mut position = self.loop_position(grid);
+        // Reverse reads immediately before its cursor. At an existing loop's
+        // subdivision edge, probe that side without moving the transport.
+        if self.reverse && self.active_beats().is_some() {
+            position -= LoopRegion::tolerance(length);
+        }
         let anchor = self
             .region
             .or(self.roll.latched)
@@ -173,7 +179,6 @@ impl Deck {
         } else {
             anchor
         };
-        let length = self.frames();
         let start = LoopRegion::edge(start, length);
         let end = LoopRegion::edge(grid.frame_at(grid.beat_at(start) + beats), length);
         if end - start < 1. || end > length || end <= position {

@@ -83,8 +83,12 @@ impl Studio {
         } else if let Some([a, b]) = self.library.rows[i].loops[pad] {
             self.apply_loop(d, |deck| deck.recall_loop(a, b))?;
         } else {
-            let range = self.current_span(d).ok_or("Set a loop before saving it.")?;
+            let range = self
+                .current_span(d)
+                .or(self.manual[d].last)
+                .ok_or("Set a loop before saving it.")?;
             self.library.edit_row(i).loops[pad] = Some(range);
+            self.midi.clear_loop_edit(d);
             self.mark_settings_dirty();
         }
         if !clear {
@@ -92,6 +96,20 @@ impl Studio {
         }
         self.message.clear();
         Ok(())
+    }
+
+    // Keep targeting the same stored loop when editing its start changes its display order.
+    pub fn loop_save_target(&self, d: usize) -> Option<(usize, usize)> {
+        let row = &self.library.rows[self.timing_row(d)?];
+        let order = row.pad_order(true, self.library.chronological_pads);
+        let slot = self.manual[d].slot.unwrap_or(order[0]);
+        Some((slot, order.iter().position(|&s| s == slot)?))
+    }
+
+    pub fn save_selected_loop(&mut self, d: usize) {
+        if let Err(message) = self.manual_pad(d, 6) {
+            self.message = message;
+        }
     }
 
     pub fn can_reloop(&self, d: usize) -> bool {
@@ -107,9 +125,8 @@ impl Studio {
     pub(super) fn manual_pad(&mut self, d: usize, pad: usize) -> Result<(), String> {
         let active = self.current_span(d);
         let last = active.or(self.manual[d].last);
+        self.midi.clear_loop_edit(d);
         match pad {
-            0 => self.apply_loop(d, Deck::loop_in)?,
-            1 => self.apply_loop(d, Deck::loop_out)?,
             2 if active.is_some() => self.apply_loop(d, Deck::toggle_loop)?,
             2 | 3 => {
                 let [a, b] = last.ok_or("Set a loop first.")?;
@@ -153,9 +170,9 @@ impl Studio {
             6 => {
                 let range = last.ok_or("Set a loop before saving it.")?;
                 let row = self.editable_pad_row(d, pad)?;
-                let slot = self.manual[d].slot.unwrap_or_else(|| {
-                    self.library.rows[row].pad_order(true, self.library.chronological_pads)[0]
-                });
+                let (slot, _) = self
+                    .loop_save_target(d)
+                    .ok_or("Select a loop slot first.")?;
                 self.library.edit_row(row).loops[slot] = Some(range);
                 self.manual[d].slot = Some(slot);
                 self.mark_settings_dirty();

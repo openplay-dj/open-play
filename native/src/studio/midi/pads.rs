@@ -79,21 +79,6 @@ impl Studio {
         if bank != 0x60 {
             self.midi.pads[d].edge = None;
         }
-        if bank == 0x60
-            && pad < 2
-            && let Some(span) = self.current_span(d)
-        {
-            let edge = pad == 0;
-            let editing = &mut self.midi.pads[d].edge;
-            *editing = (*editing != Some((edge, span))).then_some((edge, span));
-            self.message = match *editing {
-                Some((true, _)) => "Turn jog to adjust Loop In.",
-                Some((false, _)) => "Turn jog to adjust Loop Out.",
-                None => "Loop edit off.",
-            }
-            .into();
-            return Ok(());
-        }
         match bank {
             0 | 8 | 0x40 | 0x48 => {
                 let triggered = if bank < 0x40 {
@@ -127,14 +112,40 @@ impl Studio {
                 self.rolls.retire_ui(d);
                 self.midi.pads[d].roll = Some(note);
             }
-            0x60 => {
-                self.midi.clear_loop_edit(d);
-                self.manual_pad(d, pad)?;
-            }
+            0x60 if pad < 2 => self.loop_marker(d, pad == 0),
+            0x60 => self.manual_pad(d, pad)?,
             0x70 | 0x78 => self.trigger_scratch(d, pad, bank == 0x78),
             _ => return Err("Unknown pad.".into()),
         }
         Ok(())
+    }
+
+    // In and Out select a jog edge when the loop is already running.
+    // The controller buttons, manual pads and keyboard share the same latch.
+    pub fn loop_marker(&mut self, d: usize, start: bool) {
+        if self.held[d] || self.pending[d].is_some() {
+            self.message = "Finish loading or release Cue before changing the loop.".into();
+            return;
+        }
+        let Some(span) = self.current_span(d) else {
+            self.edit_loop(
+                d,
+                if start {
+                    crate::engine::Deck::loop_in
+                } else {
+                    crate::engine::Deck::loop_out
+                },
+            );
+            return;
+        };
+        let editing = &mut self.midi.pads[d].edge;
+        *editing = (*editing != Some((start, span))).then_some((start, span));
+        self.message = match *editing {
+            Some((true, _)) => "Turn jog to adjust Loop In.",
+            Some((false, _)) => "Turn jog to adjust Loop Out.",
+            None => "Loop edit off.",
+        }
+        .into();
     }
 
     pub(super) fn editing_loop(&mut self, d: usize) -> bool {

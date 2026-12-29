@@ -72,7 +72,7 @@ pub(super) fn grid(ui: &mut Ui, app: &mut Studio, d: usize, loops: bool) {
                     .add_sized([80., if loops { 28. } else { 45. }], button)
                     .on_hover_text(tip);
                 if loops {
-                    if response.clicked() {
+                    if replacement_clicked(app, d, response.clone()) {
                         app.saved_loop(d, slot, ui.input(|i| i.modifiers.shift));
                     }
                 } else {
@@ -91,7 +91,7 @@ pub(super) fn grid(ui: &mut Ui, app: &mut Studio, d: usize, loops: bool) {
 fn contents(title: String, loops: bool, mark: Option<[f64; 2]>) -> (String, String) {
     match (loops, mark) {
         (true, Some([a,b])) => (title, format!("Recall {a:.3}–{b:.3} s · Shift-click to clear")),
-        (true, None) => (title, "Save current loop".to_owned()),
+        (true, None) => (title, "Save current or last loop".to_owned()),
         (false, Some([a,_])) => (format!("{title}\n{}",time(a)), "Hold to preview or jump. Shift-click clears. A jump releases Sync unless Slip is active during playback.".to_owned()),
         (false,None) => (format!("{title}   +"), "Set a hot cue".to_owned()),
     }

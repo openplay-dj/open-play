@@ -122,24 +122,21 @@ fn loops(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
                 app.edit_loop(d, crate::engine::Deck::toggle_loop);
             }
         } else {
-            if ui.button("In").clicked() {
+            if replacement_clicked(app, d, ui.button("In")) {
                 app.edit_loop(d, crate::engine::Deck::loop_in);
             }
-            if ui
-                .add_enabled(s.loop_in.is_some(), Button::new("Out"))
-                .clicked()
-            {
+            let out = ui.add_enabled(s.loop_in.is_some(), Button::new("Out"));
+            if replacement_clicked(app, d, out) {
                 app.edit_loop(d, crate::engine::Deck::loop_out);
             }
         }
-        if s.loop_in.is_none()
-            && (s.manual || (s.region.is_none() && app.can_reloop(d)))
-            && ui
+        if s.loop_in.is_none() && (s.manual || (s.region.is_none() && app.can_reloop(d))) {
+            let reloop = ui
                 .button("Reloop")
-                .on_hover_text("Return to Loop In without changing Play or Pause")
-                .clicked()
-        {
-            app.reloop(d);
+                .on_hover_text("Return to Loop In without changing Play or Pause");
+            if replacement_clicked(app, d, reloop) {
+                app.reloop(d);
+            }
         }
         ui.small(status);
     });
@@ -168,10 +165,26 @@ fn loops(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
     pads::grid(ui, app, d, true);
     ui.small("Save or recall · Shift-click clears · Right-click edits");
     ui.small("Manual loops and saved timestamps release Sync.");
-    if ui.checkbox(&mut app.library.chronological_pads, "Chronological pads")
-        .on_hover_text("Show all decks’ cues and loops in time order. Turn off to restore manual order or swap slots.").changed() {
-        app.mark_settings_dirty();
-    }
+    ui.horizontal(|ui| {
+        if let Some((slot, visible)) = app.loop_save_target(d) {
+            let can_save = (s.region.is_some() || app.can_reloop(d))
+                && s.loop_in.is_none()
+                && app.pending[d].is_none()
+                && !app.held[d];
+            ui.push_id(("save loop", d, app.deck_epoch[d], slot), |ui| {
+                let save = Button::new(format!("Save L{}", visible + 1));
+                let response = ui.add_enabled(can_save, save)
+                    .on_hover_text("Save the current or last loop here. Replaces the timing and keeps the name and color.");
+                if replacement_clicked(app, d, response) {
+                    app.save_selected_loop(d);
+                }
+            });
+        }
+        if ui.checkbox(&mut app.library.chronological_pads, "Chronological pads")
+            .on_hover_text("Show all decks’ cues and loops in time order. Turn off to restore manual order or swap slots.").changed() {
+            app.mark_settings_dirty();
+        }
+    });
 }
 
 fn replacement_clicked(app: &mut Studio, d: usize, response: Response) -> bool {

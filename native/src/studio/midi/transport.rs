@@ -41,8 +41,8 @@ impl Studio {
                     *value = bpm;
                 }
             }
-            Action::LoopIn => self.edit_loop(d, Deck::loop_in),
-            Action::LoopOut => self.edit_loop(d, Deck::loop_out),
+            Action::LoopIn => self.loop_marker(d, true),
+            Action::LoopOut => self.loop_marker(d, false),
             Action::AutoLoopFour => self.edit_loop(d, |deck| deck.auto_pad(4.)),
             Action::LoopHalf | Action::LoopDouble => self.edit_loop(d, |deck| {
                 deck.resize_loop(matches!(action, Action::LoopDouble))
