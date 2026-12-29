@@ -106,3 +106,40 @@ fn cue_release_before_a_new_click_cannot_latch_the_old_audition() {
     assert!(!app.held[0]);
     assert!(app.library.history().is_empty());
 }
+
+#[test]
+fn short_cue_tap_in_one_frame_returns_a_playing_deck_to_cue() {
+    let path = std::env::temp_dir().join(format!("openplay-tapcue-{}.wav", std::process::id()));
+    let mut file = std::fs::File::create_new(&path).unwrap();
+    std::io::Write::write_all(&mut file, &recovery::fixture_wav()).unwrap();
+    drop(file);
+    let mut app = Studio::new(4, None, false).unwrap();
+    app.import(vec![path.clone()], true);
+    recovery::settle(&mut app);
+    std::fs::remove_file(path).unwrap();
+    app.act(0, engine::Deck::toggle);
+    app.audio.edit(|e| e.render(&mut [[0.; 2]; 256], 8000));
+    let ctx = Context::default();
+    view::style(&ctx);
+    frame(&mut app, &ctx, vec![]);
+    let pos = pos2(32., 391.);
+    let button = |pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    for _ in 0..2 {
+        frame(
+            &mut app,
+            &ctx,
+            vec![Event::PointerMoved(pos), button(true), button(false)],
+        );
+        assert_eq!(
+            app.audio
+                .edit(|e| (e.decks[0].playing, e.decks[0].position)),
+            (false, 0.)
+        );
+        assert!(!app.held[0]);
+    }
+}

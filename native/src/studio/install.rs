@@ -46,13 +46,16 @@ impl Studio {
         }
         let grid = self.library.rows[i].timing.apply(track);
         self.failed.remove(&i);
-        for d in 0..self.count {
-            let autoplay = self.take_advance(d, i);
+        for d in 0..self.pending.len() {
+            let autoplay = d < self.count && self.take_advance(d, i);
             if !autoplay && self.pending[d] != Some(i) {
                 continue;
             }
             let seek = self.take_restore_seek(d, i);
             self.pending[d] = None;
+            if d >= self.count && seek.is_none() {
+                continue;
+            }
             let retired = self.audio.edit(|engine| {
                 let deck = &mut engine.decks[d];
                 if deck.playing

@@ -60,12 +60,16 @@ fn transport(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, strip: Rect) 
     let stop_x = play_x + play_w + gap;
     let cue = button(ui, r(x, y - 17., cue_w, 34.), "cue", "CUE", GOLD, CTRL)
         .on_hover_text("Set while paused · hold to audition · press Space to latch");
-    if cue.is_pointer_button_down_on()
+    if (cue.is_pointer_button_down_on() || cue.clicked_by(PointerButton::Primary))
         && ui.input(|i| i.focused && i.pointer.primary_pressed())
         && ui.is_enabled()
         && !app.held[d]
     {
         app.act(d, Deck::cue_down);
+        // A short tap can arrive entirely within one paint interval.
+        if !ui.input(|i| i.pointer.primary_down()) {
+            app.finish_cues(false);
+        }
     }
     let play = button(
         ui,

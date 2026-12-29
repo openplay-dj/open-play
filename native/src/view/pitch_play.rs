@@ -31,6 +31,7 @@ struct Hold {
     pad: usize,
     source: Source,
     latched: bool,
+    pitched: bool,
 }
 
 #[derive(Default)]
@@ -69,7 +70,7 @@ pub(super) fn release_stale(ctx: &Context, app: &mut Studio) {
     if !down
         || ctx.input(|i| !i.focused || i.key_pressed(Key::Escape))
         || app.pads != Some(d)
-        || !app.pitch_play.enabled[d]
+        || app.pitch_play.enabled[d] != hold.pitched
         || d >= app.count
         || app.pending[d].is_some()
         || app.held[d]
@@ -156,10 +157,7 @@ pub(super) fn pads(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
         .spacing(vec2(5., 5.))
         .show(ui, |ui| {
             for (pad, shift) in shifts.into_iter().enumerate() {
-                let active = app
-                    .pitch_play
-                    .hold
-                    .is_some_and(|h| h.deck == d && h.pad == pad && h.epoch == epoch);
+                let active = active_pad(app, d, pad);
                 let name = char::from(b'A' + pad as u8);
                 let button = Button::new(format!("{name} {shift:+}"))
                     .min_size(vec2(74., 45.))
@@ -172,20 +170,7 @@ pub(super) fn pads(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
                     .add_enabled(ready, button)
                     .on_hover_text(tip)
                     .on_disabled_hover_text("Load a track and release Cue first.");
-                if app.pitch_play.hold.is_none()
-                    && let Some((source, select)) = press(&response)
-                    && app.pitch_pad(d, pad, shift, select)
-                    && !select
-                {
-                    app.pitch_play.hold = Some(Hold {
-                        deck: d,
-                        epoch,
-                        pad,
-                        source,
-                        latched: false,
-                    });
-                    ui.ctx().request_repaint();
-                }
+                handle_pad(&response, app, d, pad, Some(shift));
                 if pad % 4 == 3 {
                     ui.end_row();
                 }
@@ -193,4 +178,43 @@ pub(super) fn pads(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
         });
     ui.small("Shift-press a pad to select or set its cue.");
     ui.small("Hold a pad with the mouse, Space or Enter to play.");
+}
+
+pub(super) fn active_pad(app: &Studio, d: usize, pad: usize) -> bool {
+    app.pitch_play.hold.is_some_and(|h| {
+        h.deck == d
+            && h.pad == pad
+            && h.epoch == app.deck_epoch[d]
+            && h.pitched == app.pitch_play.enabled[d]
+    })
+}
+
+pub(super) fn handle_pad(
+    response: &Response,
+    app: &mut Studio,
+    d: usize,
+    pad: usize,
+    shift: Option<i8>,
+) {
+    if app.pitch_play.hold.is_some() {
+        return;
+    }
+    let Some((source, modified)) = press(response) else {
+        return;
+    };
+    let sounding = match shift {
+        Some(steps) => app.pitch_pad(d, pad, steps, modified),
+        None => app.hot_pad(d, pad, modified),
+    };
+    if sounding {
+        app.pitch_play.hold = Some(Hold {
+            deck: d,
+            epoch: app.deck_epoch[d],
+            pad,
+            source,
+            latched: false,
+            pitched: shift.is_some(),
+        });
+        response.ctx.request_repaint();
+    }
 }

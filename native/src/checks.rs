@@ -9,6 +9,7 @@ mod doubles;
 mod during_import;
 mod folders;
 mod grid_restore;
+mod hot_pads;
 mod identity;
 mod interruption;
 mod library_mix;

@@ -275,3 +275,5 @@ fn offline_deck_keeps_its_place_without_freezing_shared_decks() {
         [20000., 40000., 60000., 28000.].map(|p| (p, false))
     );
 }
+
+mod checkpoint;

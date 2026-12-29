@@ -181,4 +181,14 @@ impl Deck {
 }
 
 #[cfg(test)]
+impl Deck {
+    pub(crate) fn pad_overlay_active(&self) -> bool {
+        matches!(
+            self.overlay.head.as_ref().map(|h| h.kind),
+            Some(Kind::Pitch { .. })
+        )
+    }
+}
+
+#[cfg(test)]
 mod tests;

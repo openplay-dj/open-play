@@ -65,3 +65,59 @@ fn backup_confirmation_preserves_cancel_and_applies_explicitly() {
     assert!(app.search.is_empty());
     assert!(!app.audible);
 }
+
+#[test]
+fn title_selection_follows_track_across_sort_and_filter() {
+    let mut app = Studio::new(4, None, false).unwrap();
+    let ctx = Context::default();
+    crate::view::style(&ctx);
+    let id = app.library.add("zebra.flac".into());
+    app.library.add("apple.wav".into());
+    let prepare = |app: &mut Studio, modifiers| {
+        let events = [true, false].map(|pressed| Event::Key {
+            key: Key::P,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers,
+        });
+        frame(app, &ctx, events.into());
+    };
+    click(&mut app, &ctx, "zebra");
+    click(&mut app, &ctx, "TRACK");
+    let sorted = frame(&mut app, &ctx, vec![]);
+    let marker = sorted
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            Shape::Rect(r) if r.fill == BLUE.gamma_multiply(0.23) => Some(r.rect),
+            _ => None,
+        })
+        .expect("selected track is visibly marked");
+    let position = |name| {
+        sorted
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Text(t) if t.galley.text() == name => {
+                    Some(t.pos + t.galley.rect.center().to_vec2())
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert!(position("apple").y < position("zebra").y);
+    assert!(marker.contains(position("zebra")));
+    app.search = "apple".into();
+    prepare(&mut app, Modifiers::COMMAND);
+    assert!(app.library.prepared().is_empty());
+    app.search.clear();
+    app.library.edit_row(id).tags.title = "aardvark".into();
+    app.mark_dirty();
+    prepare(&mut app, Modifiers::COMMAND | Modifiers::SHIFT);
+    assert!(app.library.prepared().is_empty());
+    prepare(&mut app, Modifiers::COMMAND);
+    assert_eq!(app.library.prepared(), &[id]);
+    assert!(app.loaded.iter().all(Option::is_none));
+    assert!(!app.audible);
+}

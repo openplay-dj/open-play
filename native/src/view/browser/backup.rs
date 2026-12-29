@@ -101,6 +101,7 @@ fn confirm(ui: &Ui, app: &mut Studio, tracks: usize, crates: usize) -> Result<()
             return Err(e);
         }
         ui.data_mut(|data| {
+            data.remove::<usize>(row::selection_id());
             data.remove::<table::ListResults>(ui.id().with("setlist results"));
             data.remove::<crates::Browse>(ui.id().with("crate browser"));
             data.remove::<table::Results>(ui.id().with("library results"));

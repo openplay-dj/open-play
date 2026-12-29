@@ -7,6 +7,40 @@ pub(super) enum Action {
     Open(usize, usize),
     List(setlist::Edit),
 }
+pub(super) fn selection_id() -> Id {
+    Id::new("library track selection")
+}
+
+fn prepare_shortcut(ui: &Ui) -> bool {
+    let ctx = ui.ctx();
+    if Popup::is_any_open(ctx) || ctx.memory(|m| m.top_modal_layer().is_some()) {
+        return false;
+    }
+    if ctx
+        .memory(|m| m.focused())
+        .is_some_and(|id| TextEdit::load_state(ctx, id).is_some())
+    {
+        return false;
+    }
+    ui.input(|input| {
+        input.focused
+            && !input
+                .events
+                .iter()
+                .any(|e| matches!(e, Event::Ime(_) | Event::WindowFocused(false)))
+            && input.events.iter().any(|event| match event {
+                Event::Key {
+                    key: Key::P,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                    ..
+                } => modifiers.matches_exact(Modifiers::COMMAND),
+                _ => false,
+            })
+    })
+}
+
 pub(super) fn row(
     ui: &mut Ui,
     rect: Rect,
@@ -23,7 +57,28 @@ pub(super) fn row(
         .iter()
         .position(|s| s.as_ref() == Some(&t.path))
         .map(|d| CHANNEL[d]);
-    if rect.contains(ui.ctx().pointer_hover_pos().unwrap_or(Pos2::ZERO)) {
+    let layout = columns::Layout::new(rect, &app.library.columns);
+    let target = layout.title.shrink2(vec2(0., 1.));
+    let title = ui.interact(target, ui.id().with(("file", i)), Sense::click_and_drag());
+    let name = table::track_name(t);
+    if title.clicked() || title.secondary_clicked() {
+        ui.data_mut(|d| d.insert_temp(selection_id(), i));
+        ui.ctx().request_repaint();
+    }
+    let selected = ui.data(|d| d.get_temp::<usize>(selection_id()) == Some(i));
+    title.widget_info(|| {
+        WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, name.as_ref())
+    });
+    if selected {
+        ui.painter()
+            .rect_filled(rect, 0., BLUE.gamma_multiply(0.23));
+        ui.painter().rect_filled(
+            r(rect.left() + 6., rect.top() + 4., 3., rect.height() - 8.),
+            0.,
+            ON,
+        );
+    } else if title.has_focus() || rect.contains(ui.ctx().pointer_hover_pos().unwrap_or(Pos2::ZERO))
+    {
         ui.painter().rect_filled(rect, 0., CTRL);
     } else if i.is_multiple_of(2) {
         ui.painter().rect_filled(rect, 0., PANEL);
@@ -54,16 +109,13 @@ pub(super) fn row(
         wave::preview(ui.painter(), preview, &t.overview);
     }
     let end = rect.right();
-    let layout = columns::Layout::new(rect, &app.library.columns);
-    let mut info = layout.title.shrink2(vec2(0., 1.));
-    let target = info;
+    let mut info = target;
     if let Some(art) = &t.tags.cover
         && info.width() >= 105.
     {
         crate::view::artwork::paint(ui, art, r(info.left(), y - 13., 26., 26.));
         info = info.with_min_x(info.left() + 32.);
     }
-    let name = table::track_name(t);
     if let Some(setlist::List::History(session)) = browse.list {
         let play = &history_export::selected(&app.library, session)[slot];
         let stamp = history_export::local_time(play.at_ms);
@@ -88,7 +140,6 @@ pub(super) fn row(
         label(ui, info.with_max_y(y + 1.), &name, 14., INK);
         label(ui, info.with_min_y(y + 1.), t.tags.artist(), 12., SUB);
     }
-    let title = ui.interact(target, ui.id().with(("file", i)), Sense::click_and_drag());
     drag::start(&title, i);
     let picked = crates::containing::menu(&title, app, i, browse.list);
     title.on_hover_ui(|ui| {
@@ -104,6 +155,7 @@ pub(super) fn row(
             }
         }
         ui.weak(t.path.display().to_string());
+        ui.label("Click to select. Cmd/Ctrl+P adds the selected track to Prepare.");
         ui.label("Drag onto a paused deck. Right-click for details, Prepare, History and crates.");
     });
     for (column, rect) in layout.cells() {
@@ -167,6 +219,9 @@ pub(super) fn row(
         {
             return Some(Action::Load(i, d));
         }
+    }
+    if selected && ui.is_rect_visible(rect) && prepare_shortcut(ui) {
+        return Some(Action::List(setlist::Edit::Queue(i)));
     }
     picked
 }

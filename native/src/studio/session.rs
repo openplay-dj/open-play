@@ -14,6 +14,9 @@ struct Assignment {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Session {
+    // Older snapshots only implied a layout from the assigned decks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    four_decks: Option<bool>,
     decks: [Option<Assignment>; 4],
 }
 
@@ -54,7 +57,10 @@ impl Studio {
     }
 
     pub(super) fn checkpoint(&mut self, now: Instant) {
+        // A pending load can fail or be cancelled without resetting checked_at.
+        // Leave the first settled checkpoint due until all requests resolve.
         if self.temporary
+            || self.pending.iter().any(Option::is_some)
             || self.held.contains(&true)
             || self
                 .session_load
@@ -92,7 +98,10 @@ impl Studio {
                 Some(deck.checkpoint_position() / track.rate as f64)
             })
         });
-        let mut saved = Session::default();
+        let mut saved = Session {
+            four_decks: Some(self.count == 4),
+            ..Default::default()
+        };
         for (deck, position) in positions.into_iter().enumerate() {
             match (&self.loaded[deck], self.session_load.loaded[deck], position) {
                 // Keep an offline deck's last assignment while the other decks advance.
@@ -123,15 +132,25 @@ impl Studio {
             self.message = "Restore requires empty decks and no pending loads.".into();
             return;
         }
-        let decks = self.library.session.decks;
-        if self.count < 4 && decks[2..].iter().any(Option::is_some) {
-            self.set_count(4);
-        }
+        let Session { four_decks, decks } = self.library.session;
+        let four =
+            four_decks.unwrap_or_else(|| self.count == 4 || decks[2..].iter().any(Option::is_some));
+        self.set_count(if four { 4 } else { 2 });
         for (deck, saved) in decks.into_iter().enumerate() {
             if let Some(a) = saved {
-                self.request(a.row, deck);
+                // All slots are empty. Restore may also preload hidden C/D paused.
+                self.advance_deck(deck);
+                self.pending[deck] = Some(a.row);
                 self.session_load.seeks.decks[deck] = saved;
                 self.session_load.unresolved[deck] = true;
+            }
+        }
+    }
+
+    pub(super) fn cancel_hidden_loads(&mut self) {
+        for deck in 2..4 {
+            if self.session_load.seeks.decks[deck].map(|s| s.row) != self.pending[deck] {
+                self.pending[deck] = None;
             }
         }
     }

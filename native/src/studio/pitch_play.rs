@@ -32,6 +32,23 @@ impl Studio {
         result.is_ok()
     }
 
+    pub fn hot_pad(&mut self, d: usize, pad: usize, clear: bool) -> bool {
+        if d >= self.count || pad >= 8 || self.pending[d].is_some() || self.held[d] {
+            return false;
+        }
+        let cue = self
+            .timing_row(d)
+            .and_then(|i| self.library.rows[i].cues[pad]);
+        let Some(seconds) = cue.filter(|_| !clear) else {
+            self.hotcue(d, pad, clear);
+            return false;
+        };
+        self.cancel_autoplay(d);
+        let result = self.audio.edit(|e| e.trigger_pad(d, seconds, None));
+        self.message = result.err().unwrap_or_default().into();
+        result.is_ok()
+    }
+
     pub fn latch_pitch(&mut self, d: usize) {
         self.edit_transport(|e| {
             if e.decks[d].pitch_audition() {

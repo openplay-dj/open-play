@@ -4,6 +4,17 @@ use super::{Deck, Engine, Fade};
 
 impl Engine {
     pub fn pitch_pad(&mut self, d: usize, seconds: f64, shift: i8) -> Result<(), &'static str> {
+        self.trigger_pad(d, seconds, Some(shift))
+    }
+
+    // Ordinary Hot Cues share the hold and Slip transport, without forcing
+    // Key Lock or changing the current pitch and Key Sync relationship.
+    pub fn trigger_pad(
+        &mut self,
+        d: usize,
+        seconds: f64,
+        shift: Option<i8>,
+    ) -> Result<(), &'static str> {
         let deck = self.decks.get_mut(d).ok_or("Choose a deck.")?;
         let track = deck.track.as_ref().ok_or("Load a track first.")?;
         let target = seconds * f64::from(track.rate);
@@ -19,7 +30,7 @@ impl Engine {
         if deck.auditioning() || deck.rolling() || deck.censoring() || deck.slip_reverse() {
             return Err("Release Cue, Roll, Censor or Slip Reverse first.");
         }
-        if !(-24..=24).contains(&shift) {
+        if shift.is_some_and(|s| !(-24..=24).contains(&s)) {
             return Err("Choose a valid pitch offset.");
         }
         deck.natural_end = false;
@@ -39,7 +50,9 @@ impl Engine {
             deck.stopped = false;
             deck.playing = true;
         }
-        deck.apply_pitch(true, shift);
+        if let Some(shift) = shift {
+            deck.apply_pitch(true, shift);
+        }
         deck.pitch_return = temporary.then_some(target);
         deck.audition = temporary;
         if !slip && self.master_deck == Some(d) {

@@ -71,28 +71,35 @@ fn hot_cues(ui: &mut Ui, app: &mut Studio, d: usize) {
         .timing_row(d)
         .map(|i| app.library.rows[i].cues)
         .unwrap_or_default();
-    Grid::new(("cues", d)).spacing(vec2(5., 5.)).show(ui, |ui| {
-        for (pad, cue) in cues.into_iter().enumerate() {
-            let name = char::from(b'A' + pad as u8);
-            let label = cue.map_or_else(
-                || format!("{name}   +"),
-                |at| format!("{name}\n{}", time(at)),
-            );
-            let color = if cue.is_some() { BLUE } else { CTRL };
-            let button = ui.add_sized([74., 45.], Button::new(label).fill(color));
-            if button.is_pointer_button_down_on() {
-                app.cancel_autoplay(d);
+    Grid::new(("cues", d, app.deck_epoch[d]))
+        .spacing(vec2(5., 5.))
+        .show(ui, |ui| {
+            for (pad, cue) in cues.into_iter().enumerate() {
+                let name = char::from(b'A' + pad as u8);
+                let label = cue.map_or_else(
+                    || format!("{name}   +"),
+                    |at| format!("{name}\n{}", time(at)),
+                );
+                let color = if cue.is_some() { BLUE } else { CTRL };
+                let active = pitch_play::active_pad(app, d, pad);
+                let button = ui.add_sized([74., 45.], Button::new(label).fill(color).selected(active))
+                    .on_hover_text("Hold to preview or jump. Shift-click clears. A jump releases Sync unless Slip is active during playback.");
+                pitch_play::handle_pad(&button, app, d, pad, None);
+                if cue.is_some() {
+                    button.context_menu(|ui| {
+                        if ui.button("Play from cue").clicked() {
+                            app.hotcue(d, pad, false);
+                            ui.close();
+                        }
+                    });
+                }
+                if pad % 4 == 3 {
+                    ui.end_row();
+                }
             }
-            if button.clicked() {
-                app.hotcue(d, pad, ui.input(|i| i.modifiers.shift));
-            }
-            if pad % 4 == 3 {
-                ui.end_row();
-            }
-        }
-    });
-    ui.small("Click to set or start here. Shift-click to clear.");
-    ui.small("Recalling an exact cue releases Sync on this deck.");
+        });
+    ui.small("Press to set or hold to preview. Shift-click clears.");
+    ui.small("Space keeps playing. Right-click for direct play.");
 }
 
 fn loops(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {

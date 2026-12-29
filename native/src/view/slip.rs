@@ -106,7 +106,7 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
         ui.horizontal(|ui| {
             let mut slip = s.slip;
             if ui.add_enabled(ready, Checkbox::new(&mut slip, "Slip"))
-                .on_hover_text("While playing, Reverse and auto loops keep the track moving underneath. End the effect or disable Slip to return.")
+                .on_hover_text("While playing, held pads, Reverse and auto loops keep the track moving underneath. End the effect or disable Slip to return.")
                 .changed()
             {
                 app.audio.edit(|e| e.decks[d].set_slip(slip));

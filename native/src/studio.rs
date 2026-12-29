@@ -198,7 +198,7 @@ impl Studio {
                 self.cancel_autoplay(i);
                 self.end_scratch(i);
             }
-            self.pending[2..].fill(None);
+            self.cancel_hidden_loads();
             self.pads = None;
             if self.editor.is_some_and(|(d, _)| d >= 2) {
                 self.editor = None;
