@@ -86,7 +86,7 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, s: &Snapshot, rect: Rect) 
                 }
             }
             if app.audio.failed() {
-                ui.colored_label(GOLD, "Output lost. Restart Open Play before recording.");
+                ui.colored_label(GOLD, "Choose an output in the header before recording.");
             }
         });
     if input.db != app.audio.record_input.db && active {
@@ -167,51 +167,9 @@ fn recording_header_saves_one_muted_take_at_minimum_size() {
     app.audio.set_recording_dir(dir.clone());
     let ctx = Context::default();
     style(&ctx);
-    let screen = Rect::from_min_size(Pos2::ZERO, vec2(970., 700.));
-    let draw = |app: &mut Studio, events| {
-        ctx.run(
-            RawInput {
-                screen_rect: Some(screen),
-                events,
-                ..Default::default()
-            },
-            |ctx| app.draw(ctx),
-        )
-    };
-    let find = |app: &mut Studio, name: &str| {
-        draw(app, vec![]);
-        draw(app, vec![])
-            .shapes
-            .iter()
-            .find_map(|item| match &item.shape {
-                Shape::Text(t) if t.galley.text() == name => {
-                    let bounds = t.galley.rect.translate(t.pos.to_vec2());
-                    assert!(screen.contains_rect(bounds), "{name} outside screen");
-                    Some(bounds.center())
-                }
-                _ => None,
-            })
-            .unwrap_or_else(|| panic!("Missing {name}"))
-    };
-    let click = |app: &mut Studio, pos| {
-        for pressed in [true, false] {
-            draw(
-                app,
-                vec![
-                    Event::PointerMoved(pos),
-                    Event::PointerButton {
-                        pos,
-                        button: PointerButton::Primary,
-                        pressed,
-                        modifiers: Modifiers::NONE,
-                    },
-                ],
-            );
-        }
-    };
     for name in ["REC", "Mix · pre-master", "Start recording"] {
-        let pos = find(&mut app, name);
-        click(&mut app, pos);
+        let pos = minimum::find(&ctx, &mut app, name);
+        minimum::click(&ctx, &mut app, pos);
     }
     assert!(
         matches!(app.audio.record_status(), Status::Recording { .. }),
@@ -220,8 +178,8 @@ fn recording_header_saves_one_muted_take_at_minimum_size() {
     );
     assert_eq!(app.audio.record_input.source, Source::Mix);
     app.audio.edit(|e| e.render(&mut [[0.; 2]; 256], 48000));
-    let stop = find(&mut app, "Stop recording");
-    click(&mut app, stop);
+    let stop = minimum::find(&ctx, &mut app, "Stop recording");
+    minimum::click(&ctx, &mut app, stop);
     let deadline = Instant::now() + Duration::from_secs(5);
     let saved = loop {
         app.tick();
@@ -243,8 +201,8 @@ fn recording_header_saves_one_muted_take_at_minimum_size() {
             other => panic!("Unexpected status after Stop: {other:?}"),
         }
     };
-    find(&mut app, "Saved");
-    click(&mut app, stop);
+    minimum::find(&ctx, &mut app, "Saved");
+    minimum::click(&ctx, &mut app, stop);
     assert!(matches!(app.audio.record_status(),Status::Saved{path,..} if path==saved));
     std::fs::remove_file(saved).unwrap();
     std::fs::remove_dir(dir).unwrap();

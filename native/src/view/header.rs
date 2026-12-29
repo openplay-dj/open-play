@@ -1,4 +1,5 @@
 mod master;
+mod output;
 use super::*;
 
 fn zoom(app: &mut Studio, inward: bool) {
@@ -161,23 +162,8 @@ pub(super) fn header(ui: &mut Ui, app: &mut Studio, rect: Rect, s: &Snapshot) {
         quantize::global(ui, app, s, r(phase_x + 97., y + 8., 30., 28.));
     }
     record::controls(ui, app, s, r(phase_x + 134., y + 8., 90., 28.));
-    let state = if app.audio.failed() {
-        "Output lost"
-    } else if !app.audible {
-        "Muted preview"
-    } else if app.audio.underruns() > 0 {
-        "Output gaps"
-    } else {
-        "Audio on"
-    };
-    text(
-        ui,
-        pos2(master_x - if compact { 12. } else { 34. }, y + 22.),
-        Align2::RIGHT_CENTER,
-        state,
-        13.,
-        if app.audio.failed() { GOLD } else { ON },
-    );
+    let width = (master_x - phase_x - 236.).min(110.);
+    output::controls(ui, app, r(master_x - width - 6., y + 8., width, 28.));
     master::controls(ui, app, s, r(master_x, y + 8., end - master_x - 128., 28.));
     let pause = button(
         ui,

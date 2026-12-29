@@ -103,6 +103,16 @@ pub struct Recorder {
 }
 
 impl Recorder {
+    pub(crate) fn busy(&self) -> bool {
+        self.session.is_some()
+    }
+
+    pub(crate) fn inherit_idle(&mut self, old: &mut Self) {
+        debug_assert!(!self.busy() && !old.busy());
+        self.folder = old.folder.take();
+        self.result = old.result.take();
+    }
+
     pub fn new(rate: u32) -> Self {
         Self {
             rate,

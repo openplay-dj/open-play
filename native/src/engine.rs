@@ -10,6 +10,7 @@ mod master_output;
 mod mixer;
 pub use curves::MixerSettings;
 mod monitor;
+mod output_change;
 mod performance;
 mod pitch;
 mod pitch_play;
@@ -25,8 +26,7 @@ mod slip;
 mod sync;
 #[cfg(test)]
 mod tests;
-use crate::grid::Grid;
-use crate::media::Track;
+use crate::{grid::Grid, media::Track};
 use fade::Fade;
 use loops::LoopRegion;
 use mixer::Mixer;

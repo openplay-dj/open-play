@@ -20,7 +20,7 @@ cargo run --locked -- --temporary -- "/path/to/A.mp3" "/path/to/B.wav"
 
 For a local Finder app, run `./mac-preview.sh`. It builds an optimized, ad-hoc signed development bundle beside this file. Move an older copy aside first. This is a local build, with no Developer ID distribution signature or notarization. It does not update the existing application.
 
-Only `--audio` enables sound. With that flag alone, the master uses outputs 1–2 and defaults to stereo. Real output, controller and headphone routing still need live checks. Quit and restart after output loss. There is no automatic failover.
+To enable sound, pause all decks and finish any recording. Click **Audio off ▾ → Find outputs**, choose a device, then **Use output**. Keep speaker levels low before pressing Play. **Mute output** returns to silent preview. If **Output lost** appears, reconnect and scan again. The app does not automatically switch speakers or restart playback. Output selection lasts for this session. The optional `--audio` flag still starts on the default stereo output. Live sound and device recovery need hardware checks.
 
 ### Headphones
 
@@ -28,7 +28,7 @@ Select the headphone **Cue** button in a mixer channel to monitor it after trim,
 
 For a mono sound system, click a mixer letter and turn on **Mono output**. Both speakers receive the average of left and right. The master feed in headphones follows the speaker mix. Independent channel cues, the master meter and recordings keep their stereo signal. Disable Mono output to return to stereo. The setting is saved.
 
-Independent monitoring requires an explicit `--audio --cue-output` launch and a four-channel floating-point output configuration at the device’s current sample rate. It uses master 1–2 and headphones 3–4. Check the device’s channel assignments and start with hardware levels down. A stereo-only device cannot use that configuration. The app never folds headphone audio into master. Without `--audio`, both outputs stay silent.
+For independent monitoring, select **Headphones 3–4** before applying a compatible output, or launch with `--audio --cue-output`. Master uses 1–2 and headphones use 3–4. Check device assignments and start with hardware levels down. A four-channel-only device requires both pairs. Headphone audio is never folded into master. The menu lists uniquely named devices with stereo or four-channel floating-point support at their current rate. Devices with identical names and capabilities cannot be distinguished after replacement.
 
 ### MIDI controls
 

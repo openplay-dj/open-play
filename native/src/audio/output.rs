@@ -1,5 +1,6 @@
+use super::devices::{self, Device};
 use super::{BLOCK, CAPACITY, Frame, Status};
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::traits::{DeviceTrait, StreamTrait};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::{Arc, atomic::Ordering::Relaxed};
 
@@ -44,53 +45,9 @@ impl Output {
 pub(super) fn open(
     status: &Arc<Status>,
     cue_output: bool,
-) -> Result<(cpal::Stream, Output), String> {
-    let host = cpal::default_host();
-    let device = host
-        .default_output_device()
-        .ok_or("No audio output device found.")?;
-    // CPAL 0.16 only installs its Core Audio disconnect listener on explicit devices.
-    // Pin the current output so unplugging it cannot redirect playback to speakers.
-    #[cfg(target_os = "macos")]
-    let device = {
-        let name = device.name().map_err(|e| e.to_string())?;
-        let mut matches = host
-            .output_devices()
-            .map_err(|e| e.to_string())?
-            .filter(|candidate| candidate.name().is_ok_and(|n| n == name));
-        let selected = matches
-            .next()
-            .ok_or("The selected audio output is unavailable.")?;
-        if matches.next().is_some() {
-            return Err(
-                "Multiple audio outputs have the same name. Select a unique output.".into(),
-            );
-        }
-        selected
-    };
-    let default = device.default_output_config().map_err(|e| e.to_string())?;
-    let rate = default.sample_rate();
-    if rate.0 == 0 {
-        return Err("The audio device reported a zero sample rate.".into());
-    }
-    let channels = if cue_output { 4 } else { 2 };
-    let config = if default.channels() == channels
-        && default.sample_format() == cpal::SampleFormat::F32
-    {
-        default.config()
-    } else {
-        device
-            .supported_output_configs()
-            .map_err(|e| e.to_string())?
-            .filter(|c| c.channels() == channels && c.sample_format() == cpal::SampleFormat::F32)
-            .find_map(|c| c.try_with_sample_rate(rate))
-            .ok_or(if cue_output {
-                "Cue output requires a four-channel f32 device at its current sample rate."
-            } else {
-                "The output device needs stereo f32 support at its current sample rate."
-            })?
-            .config()
-    };
+    selected: Option<&Device>,
+) -> Result<(cpal::Stream, Output, Device), String> {
+    let (device, config, info) = devices::resolve(selected, cue_output)?;
     let (stream, queue) = if cue_output {
         let (stream, queue) = stream::<4>(&device, &config, status)?;
         (stream, Queue::Monitor(queue))
@@ -98,13 +55,11 @@ pub(super) fn open(
         let (stream, queue) = stream::<2>(&device, &config, status)?;
         (stream, Queue::Stereo(queue))
     };
-    Ok((
-        stream,
-        Output {
-            queue,
-            rate: rate.0,
-        },
-    ))
+    let output = Output {
+        queue,
+        rate: info.rate,
+    };
+    Ok((stream, output, info))
 }
 
 fn stream<const N: usize>(

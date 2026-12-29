@@ -5,6 +5,8 @@ mod decks;
 mod gain_gesture;
 mod header;
 mod lanes;
+#[cfg(test)]
+mod minimum;
 mod mixer;
 mod monitor;
 mod performance;

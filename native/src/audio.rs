@@ -1,6 +1,8 @@
 use crate::engine::Engine;
+pub(crate) mod devices;
 pub(crate) mod display;
 mod output;
+pub(crate) mod routing;
 use output::Output;
 use std::{
     sync::{
@@ -33,38 +35,11 @@ pub struct Audio {
     worker: Option<JoinHandle<()>>,
     recording: crate::recording::Recorder,
     pub record_input: crate::recording::Input,
+    route: Option<routing::Route>,
     stream: Option<cpal::Stream>,
 }
 
 impl Audio {
-    pub fn with_cue(audible: bool, cue_output: bool) -> Result<Self, String> {
-        let engine = Arc::new(Mutex::new(Engine::default()));
-        let status = Arc::new(Status::default());
-        let (stream, output) = if audible {
-            let (stream, output) = output::open(&status, cue_output)?;
-            (Some(stream), Some(output))
-        } else {
-            (None, None)
-        };
-        let recording =
-            crate::recording::Recorder::new(output.as_ref().map_or(48_000, |out| out.rate));
-        let mixer = Arc::clone(&engine);
-        let signals = Arc::clone(&status);
-        let worker = thread::Builder::new()
-            .name("open-play-mix".into())
-            .spawn(move || mix(&mixer, &signals, output))
-            .map_err(|e| format!("Cannot start mixer: {e}"))?;
-        Ok(Self {
-            previous: Default::default(),
-            engine,
-            status,
-            worker: Some(worker),
-            recording,
-            record_input: Default::default(),
-            stream,
-        })
-    }
-
     #[cfg_attr(any(test, feature = "window-trace"), track_caller)]
     pub fn edit<T>(&self, f: impl FnOnce(&mut Engine) -> T) -> T {
         self.previous.take();

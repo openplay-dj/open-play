@@ -15,6 +15,7 @@ mod install;
 mod loading;
 mod manual;
 pub mod midi;
+mod output;
 mod pads;
 mod performance;
 mod persistence;
@@ -68,6 +69,7 @@ pub struct Studio {
     pub midi: midi::Midi,
     manual: [manual::Memory; 4],
     pub audio: Audio,
+    pub(crate) outputs: crate::audio::routing::Driver,
     pub audible: bool,
     pub cue_output: bool,
     pub count: usize,
@@ -192,6 +194,7 @@ impl Studio {
             midi: Default::default(),
             manual: Default::default(),
             audio,
+            outputs: Default::default(),
             audible,
             cue_output,
             count,

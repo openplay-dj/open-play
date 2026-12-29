@@ -76,7 +76,7 @@ pub(super) fn controls(ui: &mut Ui, app: &Studio, bar: Rect, s: &Snapshot) {
             ui.label(route);
             if !active {
                 ui.small(
-                    "For outputs 3–4, start with --audio --cue-output on a four-channel device.",
+                    "In the header audio menu, select a four-channel device and enable Headphones 3–4.",
                 );
             }
             ui.separator();
