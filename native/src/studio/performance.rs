@@ -1,6 +1,15 @@
 use super::Studio;
 
 impl Studio {
+    pub fn reverse(&mut self, d: usize) {
+        if d >= self.count || self.pending[d].is_some() || self.held[d] {
+            self.message = "Finish loading or release Cue first.".into();
+            return;
+        }
+        let result = self.audio.edit(|e| e.toggle_reverse(d));
+        self.message = result.err().unwrap_or_default().into();
+    }
+
     pub fn jump(&mut self, d: usize, n: i32) {
         let result = self.audio.edit(|e| {
             e.decks[d].jump_beats(n)?;

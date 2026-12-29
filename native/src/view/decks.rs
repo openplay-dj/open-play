@@ -29,8 +29,18 @@ pub fn lane(ui: &Ui, area: Rect, d: usize, state: &Channel, zoom: f64, scroll: &
         17.,
         color,
     );
+    if state.reverse {
+        text(
+            ui,
+            area.right_center() + vec2(-19., 6.),
+            Align2::CENTER_CENTER,
+            "REV",
+            12.,
+            GOLD,
+        );
+    }
     p.circle_filled(
-        area.right_center() - vec2(19., 0.),
+        area.right_center() - vec2(19., if state.reverse { 7. } else { 0. }),
         3.,
         if state.playing { color } else { CTRL },
     );
@@ -205,11 +215,11 @@ pub fn panel(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, area: Rect) {
                 ui,
                 r(x, y + 2., 46., 26.),
                 "pads",
-                &format!("{}  ▾", NAMES[d]),
-                color,
+                &format!("{} {}▾", NAMES[d], if s.reverse { "◀ " } else { " " }),
+                if s.reverse { GOLD } else { color },
                 CTRL,
             )
-            .on_hover_text("Hot cues, beat jump and unload")
+            .on_hover_text("Hot cues, beat jump, Reverse, Repeat and unload")
             .clicked()
             {
                 app.pads = Some(d);

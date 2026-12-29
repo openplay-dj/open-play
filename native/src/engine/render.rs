@@ -5,6 +5,7 @@ pub(super) struct Fade {
     rate: f64,
     mix: f64,
     held: Option<[f32; 2]>,
+    bounds: Option<super::LoopRegion>,
 }
 
 impl Fade {
@@ -19,12 +20,37 @@ impl Fade {
         Self::seam(read(samples, end.ceil() - 1.))
     }
 
-    pub(super) fn new(position: f64, rate: f64) -> Self {
+    pub(super) fn leaving(deck: &Deck) -> Self {
+        let rate = deck.rate * (1. + deck.bend);
+        let mut head = if deck.reverse {
+            Self::new(deck.position - 1., -rate)
+        } else {
+            Self::new(deck.position, rate)
+        };
+        // Preserve the outgoing window even when the new transport exits it.
+        head.bounds = deck.region.filter(|r| deck.position >= r.start);
+        head
+    }
+
+    fn sample(&self, samples: &[[f32; 2]]) -> [f32; 2] {
+        if let Some(held) = self.held {
+            return held;
+        }
+        if let Some(region) = self.bounds {
+            let len = region.end.ceil() as usize;
+            let at = self.position.max(region.start).min((len - 1) as f64);
+            return read(&samples[..len], at);
+        }
+        read(samples, self.position.max(0.))
+    }
+
+    fn new(position: f64, rate: f64) -> Self {
         Self {
             position,
             rate,
             mix: 0.,
             held: None,
+            bounds: None,
         }
     }
 }
@@ -156,6 +182,13 @@ impl Deck {
         let bend = 1. + self.bend;
         let len = track.samples.len() as f64;
         let region = self.render_region(!beats.is_empty());
+        if let Some(active) = self.region {
+            self.position = if self.reverse {
+                active.wrap_back(self.position)
+            } else {
+                active.wrap(self.position)
+            };
+        }
         let samples = match region {
             Some(r) => &track.samples[..r.end.ceil() as usize],
             None => &track.samples[..],
@@ -166,14 +199,17 @@ impl Deck {
             .filter(|_| self.synced && !self.audition)
             .map(|grid| (grid, grid.beat_at(self.position)));
         for (i, frame) in output.iter_mut().enumerate() {
-            if !(0.0..len).contains(&self.position) {
+            if !super::reverse::available(self.reverse, self.position, len) {
                 break;
             }
-            let mut input = read(samples, self.position);
+            let at = if self.reverse {
+                (self.position - 1.).max(region.map_or(0., |r| r.start))
+            } else {
+                self.position
+            };
+            let mut input = read(samples, at);
             if let Some(fade) = &mut self.fade {
-                let old = fade
-                    .held
-                    .unwrap_or_else(|| read(&track.samples, fade.position));
+                let old = fade.sample(&track.samples);
                 input = std::array::from_fn(|ch| old[ch] + (input[ch] - old[ch]) * fade.mix as f32);
                 fade.position += fade.rate * scale;
                 let hz = if fade.held.is_some() { 1000. } else { 200. };
@@ -186,11 +222,14 @@ impl Deck {
                 self.roll
                     .sample(input, &track.samples, self.grid.as_deref(), sample_rate);
             self.mixer.mix(audible, frame, poles, peak);
-            let mut next =
-                self.position + self.rate * bend * track.rate as f64 / sample_rate as f64;
-            if let Some(region) = region {
-                next = region.wrap(next);
-            }
+            let step = self.rate * bend * track.rate as f64 / sample_rate as f64;
+            let mut next = if self.reverse {
+                let pos = self.position - step;
+                region.map_or(pos, |r| r.wrap_back(pos))
+            } else {
+                let pos = self.position + step;
+                region.map_or(pos, |r| r.wrap(pos))
+            };
             if let (Some((grid, start)), Some(elapsed)) = (&mut follower, beats.get(i)) {
                 let mut target = grid.frame_at(*start + elapsed * bend);
                 let mut distance = target - self.position;
@@ -214,7 +253,13 @@ impl Deck {
                     follower = None;
                 }
             }
-            if next < self.position && region.is_some() {
+            if region.is_some()
+                && (if self.reverse {
+                    next > self.position
+                } else {
+                    next < self.position
+                })
+            {
                 // One millisecond from the last rendered stereo frame. Do not
                 // play beyond OUT or consume any extra frames from the loop.
                 self.fade = Some(Fade::seam(input));
@@ -224,14 +269,14 @@ impl Deck {
             }
             self.position = next;
         }
-        if !(0.0..len).contains(&self.position) {
+        if !super::reverse::available(self.reverse, self.position, len) {
             if self.audition {
                 self.cue_up();
             } else {
                 if self.repeat && !beats.is_empty() && region.is_none() {
                     self.sync_loss = Some("Too short to repeat in Sync.");
                 }
-                self.position = len;
+                self.position = if self.reverse { 0. } else { len };
                 self.pause();
             }
         }

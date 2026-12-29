@@ -11,6 +11,7 @@ mod preparation;
 mod quantize;
 mod recovery;
 mod replacement;
+mod reverse;
 mod tempo_controls;
 use super::*;
 use egui::{Context, Event, Pos2, RawInput, Rect, pos2, vec2};

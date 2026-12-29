@@ -9,6 +9,7 @@ pub(super) struct Roll {
 }
 
 struct Cursor {
+    reverse: bool,
     start: f64,
     length: f64,
     beat: f64,
@@ -40,7 +41,11 @@ impl Deck {
             .cursor
             .as_ref()
             .map_or_else(|| grid.beat_at(self.position), |c| c.beat);
-        let start = at.round();
+        let start = if self.reverse {
+            at.round() - beats
+        } else {
+            at.round()
+        };
         let first = grid.frame_at(start);
         let end = grid.frame_at(start + beats);
         if !(0.0..self.frames()).contains(&self.position)
@@ -50,8 +55,14 @@ impl Deck {
         {
             return Err("The selected roll extends outside this track.");
         }
-        // A future snapped IN keeps its lead-in. Past OUT, start at IN.
-        let beat = if at >= start + beats { start } else { at };
+        // Preserve a lead-in on either side of the snapped window.
+        let beat = if self.reverse && at <= start {
+            start + beats
+        } else if !self.reverse && at >= start + beats {
+            start
+        } else {
+            at
+        };
         let last = self.roll.cursor.as_ref().and_then(|c| c.last);
         if self.playing && beat != at {
             self.roll.seam = Some((
@@ -60,6 +71,7 @@ impl Deck {
             ));
         }
         self.roll.cursor = Some(Cursor {
+            reverse: self.reverse,
             start,
             length: beats,
             beat,
@@ -86,8 +98,20 @@ impl Roll {
     ) -> [f32; 2] {
         let mut input = match (&self.cursor, grid) {
             (Some(c), Some(g)) => {
-                let pos = g.frame_at(c.beat).min((c.end_frame as f64).next_down());
-                read(&samples[..c.end_frame], pos)
+                let frame = g.frame_at(c.beat);
+                if c.reverse {
+                    let at = (frame - 1.).max(g.frame_at(c.start));
+                    if frame > c.end_frame as f64 {
+                        read(samples, at)
+                    } else {
+                        read(&samples[..c.end_frame], at)
+                    }
+                } else {
+                    read(
+                        &samples[..c.end_frame],
+                        frame.min((c.end_frame as f64).next_down()),
+                    )
+                }
             }
             _ => hidden,
         };
@@ -108,13 +132,18 @@ impl Roll {
     pub(super) fn advance(&mut self, grid: &Grid, from: f64, to: f64, region: Option<LoopRegion>) {
         let Some(c) = &mut self.cursor else { return };
         let mut delta = grid.beat_at(to) - grid.beat_at(from);
-        if to < from
-            && let Some(r) = region
-        {
-            delta += grid.beat_at(r.end) - grid.beat_at(r.start);
+        if let Some(r) = region {
+            if c.reverse && to > from {
+                delta -= grid.beat_at(r.end) - grid.beat_at(r.start);
+            } else if !c.reverse && to < from {
+                delta += grid.beat_at(r.end) - grid.beat_at(r.start);
+            }
         }
         c.beat += delta;
-        if c.beat >= c.start + c.length {
+        if c.reverse && c.beat <= c.start {
+            c.beat = c.start + c.length - (c.start - c.beat).rem_euclid(c.length);
+            self.seam = c.last.map(|last| (last, 0.));
+        } else if !c.reverse && c.beat >= c.start + c.length {
             c.beat = c.start + (c.beat - c.start).rem_euclid(c.length);
             self.seam = c.last.map(|last| (last, 0.));
         }

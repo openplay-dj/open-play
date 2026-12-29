@@ -28,6 +28,9 @@ fn readout(d: &Channel, reference: Option<Pulse>) -> (String, Option<f64>) {
     if d.track.is_none() {
         return ("Empty".into(), None);
     }
+    if d.reverse {
+        return ("Reverse".into(), None);
+    }
     if !d.playing {
         return (if d.synced { "Armed" } else { "Paused" }.into(), None);
     }

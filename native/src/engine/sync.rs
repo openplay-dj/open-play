@@ -12,7 +12,8 @@ struct Reference {
 impl Deck {
     fn reference(&self) -> Option<Reference> {
         let grid = self.grid.as_ref()?;
-        if !self.playing
+        if self.reverse
+            || !self.playing
             || self.audition
             || self.manual_loop()
             || !(0.0..self.frames()).contains(&self.position)
@@ -32,6 +33,9 @@ impl Deck {
 
     // Validate both the destination and its local tempo before touching the transport.
     fn follow(&mut self, master: Reference, align: bool) -> Result<(), &'static str> {
+        if self.reverse {
+            return Err("Turn Reverse off before syncing.");
+        }
         if self.manual_loop() {
             return Err("Exit the manual loop before syncing.");
         }
@@ -65,7 +69,7 @@ impl Deck {
                 if self.fade.is_some() {
                     return Err("Sync is already aligning this deck.");
                 }
-                self.fade = Some(Fade::new(self.position, self.rate * (1. + self.bend)));
+                self.fade = Some(Fade::leaving(self));
             }
             self.end_roll();
             self.position = target;
@@ -145,7 +149,12 @@ impl Engine {
             // Stop, load and invalidated grids retire the previous reference.
             let linked = self.decks.iter().any(|deck| deck.synced);
             let deck = &mut self.decks[old];
-            if linked && !deck.stopped && deck.grid.is_some() && !deck.manual_loop() {
+            if linked
+                && !deck.reverse
+                && !deck.stopped
+                && deck.grid.is_some()
+                && !deck.manual_loop()
+            {
                 deck.synced = true;
                 deck.armed = true;
             }

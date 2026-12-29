@@ -39,7 +39,33 @@ pub(super) fn panel(ctx: &Context, app: &mut Studio, s: &Snapshot) {
             ui.separator();
             roll::pads(ui, app, d);
             ui.separator();
-            ui.label("Beat jump");
+            ui.horizontal(|ui| {
+                ui.label("Beat jump");
+                let ready = s.decks[d].track.is_some() && app.pending[d].is_none() && !app.held[d];
+                let mut reverse = s.decks[d].reverse;
+                let response = ui
+                    .push_id(("reverse", d, app.deck_epoch[d]), |ui| {
+                        ui.add_enabled(ready, Checkbox::new(&mut reverse, "Reverse"))
+                    })
+                    .inner;
+                if response
+                    .on_hover_text("Toggle backward playback on this deck.")
+                    .on_disabled_hover_text("Load a track and release Cue first.")
+                    .changed()
+                {
+                    app.reverse(d);
+                }
+                let mut repeat = s.decks[d].repeat;
+                if ui
+                    .checkbox(&mut repeat, "Repeat")
+                    .on_hover_text(
+                        "Restart at the end. Sync may skip part of the first beat to stay in time.",
+                    )
+                    .changed()
+                {
+                    app.audio.edit(|e| e.decks[d].repeat = repeat);
+                }
+            });
             ui.horizontal(|ui| {
                 for beats in [-16, -4, -1, 1, 4, 16] {
                     if ui
@@ -58,16 +84,6 @@ pub(super) fn panel(ctx: &Context, app: &mut Studio, s: &Snapshot) {
                     .and_then(|t| t.key.as_deref())
                     .unwrap_or("—");
                 ui.label(format!("Source key  {key}"));
-                let mut repeat = s.decks[d].repeat;
-                if ui
-                    .checkbox(&mut repeat, "Repeat")
-                    .on_hover_text(
-                        "Restart at the end. Sync may skip part of the first beat to stay in time.",
-                    )
-                    .changed()
-                {
-                    app.audio.edit(|e| e.decks[d].repeat = repeat);
-                }
                 if !s.decks[d].playing {
                     self::double_button(ui, app, d);
                 }

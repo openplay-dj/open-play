@@ -37,7 +37,7 @@ impl Deck {
             if self.fade.is_some() {
                 return Err("Wait for the current transition to finish.".into());
             }
-            self.fade = Some(Fade::new(self.position, self.rate * (1. + self.bend)));
+            self.fade = Some(Fade::leaving(self));
         }
         self.region = None;
         self.pending_in = None;
@@ -136,6 +136,8 @@ impl super::Engine {
         dest.position = src.position;
         dest.cue = src.cue;
         dest.rate = src.rate;
+        dest.reverse = src.reverse;
+        dest.repeat = src.repeat;
         dest.playing = src.playing;
         dest.stopped = src.stopped;
         dest.loop_beats = src.loop_beats;

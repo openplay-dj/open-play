@@ -101,6 +101,7 @@ impl Browse {
             self.open = false;
         }
         let can_order = self.open && current.is_some_and(|c| c.tracks.len() > 1);
+        let mut dropped = None;
         if let Some(c) = current {
             let rect = r(
                 x + 80.,
@@ -115,8 +116,13 @@ impl Browse {
                     .min_size(rect.size())
                     .fill(if self.open { BLUE } else { CTRL }),
             );
+            dropped = drag::crate_target(ui, &response);
             if response
-                .on_hover_text(format!("Open {} · {} tracks", c.name, c.tracks.len()))
+                .on_hover_text(format!(
+                    "Open {} · {} tracks. Drop a track title here to add it.",
+                    c.name,
+                    c.tracks.len()
+                ))
                 .clicked()
             {
                 self.open = true;
@@ -177,6 +183,19 @@ impl Browse {
                 focus: true,
                 error: String::new(),
             });
+        }
+        if let (Some(row), Some(c)) = (dropped, current) {
+            if c.tracks.contains(&row) {
+                app.message = format!("Already in {}", c.name);
+            } else {
+                match app.library.append_tracks(self.target, vec![row]) {
+                    Ok(message) => {
+                        app.message = message;
+                        app.mark_dirty();
+                    }
+                    Err(error) => app.message = error,
+                }
+            }
         }
         if can_order {
             order(ui, app, self.target, r(end - 234., y, 58., 28.));

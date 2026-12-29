@@ -6,6 +6,7 @@ mod quantize;
 pub use quantize::Division;
 mod render;
 mod repeat;
+mod reverse;
 mod roll;
 mod sync;
 #[cfg(test)]
@@ -57,6 +58,7 @@ pub struct Deck {
     pub grid: Option<Arc<Grid>>,
     pub synced: bool,
     pub sync_loss: Option<&'static str>,
+    pub reverse: bool,
     pub repeat: bool,
     pub quantize: bool,
     pub division: Division,
@@ -88,6 +90,7 @@ impl Default for Deck {
             grid: None,
             synced: false,
             sync_loss: None,
+            reverse: false,
             repeat: false,
             quantize: true,
             division: Division::default(),
@@ -123,6 +126,7 @@ impl Deck {
         self.stop();
         self.grid = track.grid.clone();
         self.track = Some(track);
+        self.reverse = false;
         self.repeat = false;
         self.rate = 1.;
         self.cue = 0.;
@@ -137,9 +141,7 @@ impl Deck {
             }
         } else if self.frames() > 0. {
             self.audition = false;
-            if self.position >= self.frames() {
-                self.position = 0.;
-            }
+            self.rewind_for_play();
             self.stopped = false;
             self.playing = true;
         }
@@ -174,7 +176,7 @@ impl Deck {
         self.position = fraction.clamp(0., 1.) * self.frames();
         self.audition = false;
         self.mixer = Mixer::default();
-        if self.position >= self.frames() {
+        if !reverse::available(self.reverse, self.position, self.frames()) {
             self.pause();
         }
     }
@@ -193,6 +195,7 @@ impl Deck {
             self.cue = self.cue_position();
             self.position = self.cue;
         } else {
+            self.rewind_for_play();
             self.audition = true;
             self.stopped = false;
             self.playing = true;

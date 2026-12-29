@@ -123,36 +123,60 @@ fn drag_library_title_to_d_but_never_replace_playing_a() {
     settle(&mut app);
     app.act(0, engine::Deck::toggle);
     let ctx = Context::default();
-    let drag = |app: &mut Studio, x, y| {
-        let out = frame(app, &ctx, vec![]);
-        let from = out
-            .shapes
-            .iter()
-            .find_map(|s| match &s.shape {
-                egui::Shape::Text(t) if t.galley.text().starts_with("second") => {
-                    Some(t.pos + t.galley.rect.center().to_vec2())
-                }
-                _ => None,
-            })
-            .expect("second title");
-        pointer(app, &ctx, from.x, from.y, true);
-        frame(
-            app,
-            &ctx,
-            vec![Event::PointerMoved(pos2(from.x + 12., from.y))],
-        );
-        frame(app, &ctx, vec![Event::PointerMoved(pos2(x, y))]);
-        pointer(app, &ctx, x, y, false);
-        settle(app);
-    };
-    drag(&mut app, 180., 325.);
+    drag_title(&mut app, &ctx, "second", pos2(180., 325.));
     assert_eq!(app.loaded[0], Some(first));
     assert!(app.message.contains("pause"), "{}", app.message);
-    drag(&mut app, 925., 535.);
+    drag_title(&mut app, &ctx, "second", pos2(925., 535.));
     assert_eq!(app.loaded[3], Some(second), "{}", app.message);
     assert!(
         app.audio
             .edit(|e| e.decks[0].playing && !e.decks[3].playing)
     );
     fs::remove_dir_all(dir).unwrap();
+}
+
+fn text_position(app: &mut Studio, ctx: &Context, text: &str) -> Pos2 {
+    frame(app, ctx, vec![])
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == text => {
+                Some(t.pos + t.galley.rect.center().to_vec2())
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("Missing {text}"))
+}
+
+fn drag_title(app: &mut Studio, ctx: &Context, title: &str, to: Pos2) {
+    let from = text_position(app, ctx, title);
+    pointer(app, ctx, from.x, from.y, true);
+    frame(app, ctx, vec![Event::PointerMoved(from + vec2(12., 0.))]);
+    frame(app, ctx, vec![Event::PointerMoved(to)]);
+    pointer(app, ctx, to.x, to.y, false);
+    settle(app);
+}
+
+#[test]
+fn drag_library_title_to_crate_appends_once_and_saves_order() {
+    let state =
+        std::env::temp_dir().join(format!("openplay-crate-drop-{}.json", std::process::id()));
+    assert!(!state.exists());
+    let mut app = Studio::new(4, Some(state.clone()), false).unwrap();
+    let first = app.library.add("first.wav".into());
+    let second = app.library.add("second.wav".into());
+    let target = app.library.create_crate("Warm up").unwrap();
+    app.library.append_tracks(target, vec![second]).unwrap();
+    let ctx = Context::default();
+    let to = text_position(&mut app, &ctx, "Warm up");
+    drag_title(&mut app, &ctx, "first", to);
+    assert_eq!(app.library.crates()[target].tracks, [second, first]);
+    let generation = app.generation;
+    drag_title(&mut app, &ctx, "first", to);
+    assert_eq!(app.message, "Already in Warm up");
+    assert_eq!(app.generation, generation);
+    drop(app);
+    let saved = library::Library::open(Some(state.clone())).unwrap();
+    assert_eq!(saved.crates()[target].tracks, [second, first]);
+    fs::remove_file(state).unwrap();
 }

@@ -9,6 +9,19 @@ pub(super) fn start(title: &Response, row: usize) {
     title.clone().on_hover_cursor(CursorIcon::Grab);
 }
 
+pub(super) fn crate_target(ui: &Ui, target: &Response) -> Option<usize> {
+    target.dnd_hover_payload::<TrackRow>()?;
+    if !ui.input(|i| i.focused) {
+        return None;
+    }
+    ui.painter()
+        .rect_stroke(target.rect, 0., (2., ON), StrokeKind::Inside);
+    if !ui.input(|i| i.pointer.primary_released()) {
+        return None;
+    }
+    target.dnd_release_payload::<TrackRow>().map(|row| row.0)
+}
+
 // File events on some platforms only carry paths. A stale pointer position
 // from before the window lost focus must never select a crate or deck.
 pub(super) fn drop_position(ui: &Ui) -> Option<Pos2> {
