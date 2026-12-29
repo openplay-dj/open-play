@@ -96,3 +96,28 @@ fn manual_sections_preserve_phase_at_changes_and_reject_collisions() {
     assert!(original.warped([(12000., 90.), (12001., 144.)]).is_none());
     assert_eq!(original.local_bpm(16000.), 120.);
 }
+
+#[test]
+fn reanalysis_range_selects_half_tempo_without_changing_imports() {
+    let mut samples = vec![[0.; 2]; 8000 * 40];
+    for at in (1280..samples.len()).step_by(4000) {
+        samples[at] = [1., -1.];
+    }
+    let reanalyze = |min, max| BpmRange { min, max }.analyze(&samples, 8000);
+    for (min, max) in [(0, 120), (30, 301), (90, 90), (190, 70), (130, 140)] {
+        assert!(reanalyze(min, max).is_none());
+    }
+    for upper in [65, 119] {
+        let half = reanalyze(55, upper).unwrap();
+        assert!((half.bpm - 60.).abs() < 0.1);
+    }
+    let imported = analyze(&samples, 8000).unwrap();
+    assert!((imported.bpm - 120.).abs() < 0.1);
+    assert_eq!(
+        imported.draft_sections(),
+        BpmRange::default()
+            .analyze(&samples, 8000)
+            .unwrap()
+            .draft_sections()
+    );
+}

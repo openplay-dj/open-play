@@ -50,7 +50,7 @@ pub(super) fn envelope(
 
 // Pick a recurring pulse across the entire recording. Smooth only the
 // autocorrelation input so the phase fit retains the original attack times.
-pub(super) fn period(flux: &[f64], hz: f64) -> Option<(f64, f64)> {
+pub(super) fn period(flux: &[f64], hz: f64, range: super::BpmRange) -> Option<(f64, f64)> {
     let mean = flux.iter().sum::<f64>() / flux.len() as f64;
     let centered: Vec<_> = flux
         .windows(5)
@@ -60,8 +60,8 @@ pub(super) fn period(flux: &[f64], hz: f64) -> Option<(f64, f64)> {
     if energy < 1e-9 {
         return None;
     }
-    let lo = (60. * hz / 190.).floor() as usize;
-    let hi = (60. * hz / 70.).ceil() as usize;
+    let lo = (60. * hz / f64::from(range.max)).floor() as usize;
+    let hi = (60. * hz / f64::from(range.min)).ceil() as usize;
     let correlate = |lag: usize| {
         centered
             .iter()
@@ -71,19 +71,27 @@ pub(super) fn period(flux: &[f64], hz: f64) -> Option<(f64, f64)> {
             / energy
     };
     let correlations: Vec<_> = (lo - 1..=hi + 1).map(correlate).collect();
-    let best = correlations
-        .windows(3)
-        .filter(|w| w[1] > w[0] && w[1] >= w[2])
-        .map(|w| w[1])
-        .fold(0., f64::max);
+    // Rounded lag endpoints can include a stronger octave just outside
+    // the requested range. Exclude it before ranking supported peaks.
+    let peaks = correlations.windows(3).enumerate().filter_map(|(i, w)| {
+        let [a, b, c] = [w[0], w[1], w[2]];
+        if b <= a || b < c {
+            return None;
+        }
+        let delta = 0.5 * (a - c) / (a - 2. * b + c);
+        let period = (lo + i) as f64 + delta;
+        let tolerance = 0.5;
+        (range == super::BpmRange::default()
+            || (period + tolerance >= 60. * hz / f64::from(range.max)
+                && period - tolerance <= 60. * hz / f64::from(range.min)))
+        .then_some((period, b))
+    });
+    let best = peaks.clone().map(|(_, b)| b).fold(0., f64::max);
     if best < 0.11 {
         return None;
     }
-    for (i, w) in correlations.windows(3).enumerate() {
-        let [a, b, c] = [w[0], w[1], w[2]];
-        if b >= best * 0.9 && b > a && b >= c {
-            let delta = 0.5 * (a - c) / (a - 2. * b + c);
-            let mut period = (lo + i) as f64 + delta;
+    for (mut period, b) in peaks {
+        if b >= best * 0.9 {
             // A longer baseline resolves sub-hop differences in the estimated tempo.
             for multiple in [8., 32.] {
                 let lag = (period * multiple).round() as usize;

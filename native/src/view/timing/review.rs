@@ -1,5 +1,5 @@
 use super::*;
-use crate::grid::{Grid, drift};
+use crate::grid::{BpmRange, Grid, drift};
 use crate::studio::timing::Marker;
 use std::sync::{Arc, Weak, mpsc};
 
@@ -20,6 +20,7 @@ pub(crate) struct DriftCheck {
     result: Option<Outcome>,
     staged: bool,
     failed: bool,
+    range: BpmRange,
 }
 
 impl DriftCheck {
@@ -46,6 +47,7 @@ impl DriftCheck {
     fn start(&mut self, ctx: &Context, track: Arc<Track>, reference: Option<Arc<Grid>>) {
         let (tx, rx) = mpsc::sync_channel(1);
         let wake = ctx.clone();
+        let range = self.range;
         let task = std::thread::Builder::new()
             .name("open-play-grid-review".into())
             .spawn(move || {
@@ -54,12 +56,12 @@ impl DriftCheck {
                         let (report, sections) = drift::check(&track.samples, &grid);
                         Outcome::Drift(report, sections)
                     }
-                    None => Outcome::Fresh(crate::grid::analyze(&track.samples, track.rate).map(
-                        |grid| Analysis {
+                    None => Outcome::Fresh(range.analyze(&track.samples, track.rate).map(|grid| {
+                        Analysis {
                             sections: grid.draft_sections(),
                             grid,
-                        },
-                    )),
+                        }
+                    })),
                 };
                 drop(track);
                 let _ = tx.send(report);
@@ -93,13 +95,34 @@ impl DriftCheck {
         }
         let Some(result) = &self.result else {
             ui.horizontal(|ui| {
+                ui.label("BPM range");
+                let min = ui.label("Min");
+                ui.add(DragValue::new(&mut self.range.min).range(30..=299))
+                    .labelled_by(min.id);
+                let max = ui.label("Max");
+                ui.add(DragValue::new(&mut self.range.max).range(31..=300))
+                    .labelled_by(max.id);
+                if ui
+                    .small_button("Reset range")
+                    .on_hover_text("Use the import range of 70–190 BPM")
+                    .clicked()
+                {
+                    self.range = BpmRange::default();
+                }
+            });
+            if !self.range.valid() {
+                ui.small("Minimum BPM must be below maximum BPM.");
+            }
+            ui.horizontal(|ui| {
                 let drift = ui
                     .add_enabled(grid.is_some(), Button::new("Check drift"))
                     .on_hover_text("Compare the grid with attacks across this track.")
                     .clicked();
                 let fresh = ui
-                    .button("Reanalyze beats")
-                    .on_hover_text("Preview a new grid before saving it.")
+                    .add_enabled(self.range.valid(), Button::new("Reanalyze beats"))
+                    .on_hover_text(
+                        "Search this BPM range for a new grid. Imports keep their default range.",
+                    )
                     .clicked();
                 if drift || fresh {
                     self.owner = Some((d, epoch, current));
@@ -234,3 +257,6 @@ fn draft(ui: &mut Ui, sections: &[(f64, f64)]) -> (Option<Timing>, bool) {
         discard,
     )
 }
+
+#[cfg(test)]
+mod tests;

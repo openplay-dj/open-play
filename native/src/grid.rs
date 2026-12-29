@@ -2,6 +2,8 @@
 mod attack;
 pub(crate) mod drift;
 mod proposal;
+mod range;
+pub use range::BpmRange;
 #[path = "grid/pulse.rs"]
 mod pulse;
 #[cfg(test)]
@@ -150,19 +152,24 @@ impl Grid {
     }
 }
 
+#[cfg(test)]
 pub fn analyze(samples: &[[f32; 2]], rate: u32) -> Option<Grid> {
     analyze_with(samples, rate, Phase::BassAttack)
 }
 
 /// Fit the entire track off the audio thread. Unreliable regions add no timing anchors.
 pub fn analyze_with(samples: &[[f32; 2]], rate: u32, detector: Phase) -> Option<Grid> {
+    estimate(samples, rate, detector, BpmRange::default())
+}
+
+fn estimate(samples: &[[f32; 2]], rate: u32, detector: Phase, range: BpmRange) -> Option<Grid> {
     if !(8000..=384000).contains(&rate) || samples.len() < 6 * rate as usize {
         return None;
     }
     let hop = (rate as f64 / 200.).round() as usize;
     let hz = rate as f64 / hop as f64;
     let (flux, broadband) = pulse::envelope(samples, rate, hop)?;
-    let (period, confidence) = pulse::period(&broadband, hz)?;
+    let (period, confidence) = pulse::period(&broadband, hz, range)?;
     let (events, block, period) = match detector {
         Phase::Legacy => (None, hop, period),
         Phase::BassAttack => {
