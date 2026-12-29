@@ -53,7 +53,9 @@ For an **Instant double**, choose **Double** on the empty destination or click a
 
 **Library ▾ → Instant Doubles** is off by default. Turn it on to copy the same track when you load it with a library button or drag its title to another deck. A matching paired deck wins, then the first matching deck in the current layout. The destination starts muted. Startup, external imports and session recovery keep their own positions.
 
-The library reads title, artist and album where available. Search by tag, filename or estimated musical key. Click a column to sort by track, BPM, key or length. Click again to reverse, then return to original order. The key estimate can be blank on weak material. Earlier imports get these fields the next time they load.
+The library reads title, artist and album where available. Search by tag, filename or estimated musical key. Click a column heading to sort, click again to reverse, then once more to return to the original order. The key estimate can be blank on weak material. Earlier imports get these fields the next time they load.
+
+Open **Library ▾ → Columns…** to show or reorder BPM, key, length, artist, album and play count. Use **Left** and **Right** to move a field. The title and waveform stay in place. **Restore defaults** brings back BPM, key and length. Your choices apply to crates, Prepare and History and are saved with the library. Hiding the active sort field clears that sort.
 
 ## Timing, loops and preparation
 

@@ -7,6 +7,7 @@ use eframe::egui::*;
 
 mod autoplay;
 mod backup;
+mod columns;
 mod crates;
 pub(super) mod drag;
 mod history_export;
@@ -61,7 +62,7 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     }
     let toolbar = import + 134.;
     let mut browse = crates::toolbar(ui, app, r(toolbar, y + 9., end - toolbar - 272., 28.));
-    if !modal {
+    if modal.is_none() {
         crates::dropped(ui, app, area, &browse);
     }
     table::search(ui, &mut app.search, end, y);
@@ -69,7 +70,14 @@ pub fn browser(ui: &mut Ui, app: &mut Studio, area: Rect) {
     ui.painter().rect_filled(columns, 0., PANEL);
     setlist::tabs(ui, columns, app, &mut browse);
     let filtered = table::header(ui, columns, app, &browse);
-    autoplay::control(ui, app, columns, browse.list, &filtered, modal);
+    autoplay::control(
+        ui,
+        app,
+        columns,
+        browse.list,
+        &filtered,
+        matches!(modal, Some(backup::Dialog::Backup)),
+    );
     let list = Rect::from_min_max(columns.left_bottom(), area.right_bottom());
     let mut rows = ui.new_child(UiBuilder::new().max_rect(list));
     rows.spacing_mut().item_spacing.y = 0.;

@@ -1,17 +1,9 @@
 mod entries;
 mod refresh;
 use super::*;
-use crate::library::{Library, Row};
+use crate::library::{Column, Library, Row};
 pub(super) use entries::ListResults;
 use std::{borrow::Cow, cmp::Ordering, sync::Arc};
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Column {
-    Track,
-    Bpm,
-    Key,
-    Length,
-}
 
 #[derive(Clone, PartialEq)]
 struct Query {
@@ -131,13 +123,18 @@ impl Query {
         let Some((column, descending)) = self.sort else {
             return ids;
         };
-        let track = |&i: &T| track_name(&rows[key(i)]).to_lowercase();
-        match column {
-            Column::Track if descending => ids.sort_by_cached_key(|i| std::cmp::Reverse(track(i))),
-            Column::Track => ids.sort_by_cached_key(track),
-            other => {
-                ids.sort_by(|&a, &b| other.compare_rows(&rows[key(a)], &rows[key(b)], descending))
+        let text_key = |&i: &T| column.sort_key(&rows[key(i)]);
+        if matches!(column, Column::Artist | Column::Album | Column::Track) {
+            if descending {
+                ids.sort_by_cached_key(|i| std::cmp::Reverse(text_key(i)));
+            } else {
+                ids.sort_by_cached_key(|i| {
+                    let v = text_key(i);
+                    (v.is_none(), v)
+                });
             }
+        } else {
+            ids.sort_by(|&a, &b| column.compare_rows(&rows[key(a)], &rows[key(b)], descending));
         }
         ids
     }
@@ -157,7 +154,11 @@ pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, browse: &crates::Bro
     let x = rect.left() + 14.;
     let y = rect.center().y;
 
-    text(ui, pos2(x, y), Align2::LEFT_CENTER, "PREVIEW", 11., SUB);
+    let layout = columns::Layout::new(rect, &app.library.columns);
+    sort = sort.filter(|&(col, _)| app.library.columns.contains(col));
+    if !layout.compact {
+        text(ui, pos2(x, y), Align2::LEFT_CENTER, "PREVIEW", 11., SUB);
+    }
     if browse.list.is_none() && !app.library.crates().is_empty() {
         text(
             ui,
@@ -176,26 +177,34 @@ pub(super) fn header(ui: &mut Ui, rect: Rect, app: &Studio, browse: &crates::Bro
         11.,
         SUB,
     );
-    if sort.is_some()
-        && button(
+    if sort.is_some() {
+        let (width, caption) = if layout.compact {
+            (34., "↺")
+        } else {
+            (102., "Reset sort")
+        };
+        let reset = button(
             ui,
-            r(x + 87., rect.top(), 102., 24.),
+            r(x + 190. - width, rect.top(), width, 24.),
             "reset order",
-            "Reset sort",
+            caption,
             ON,
             CTRL,
-        )
-        .clicked()
-    {
-        sort = None;
+        );
+        reset.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Reset sort"));
+        if reset.on_hover_text("Reset sort").clicked() {
+            sort = None;
+        }
     }
-    for (col, name, left, width) in [
-        (Column::Track, "TRACK", x + 206., end - x - 892.),
-        (Column::Bpm, "BPM", end - 526., 66.),
-        (Column::Key, "KEY", end - 458., 56.),
-        (Column::Length, "LENGTH", end - 400., 66.),
-    ] {
-        let cell = r(left - 4., rect.top(), width, 24.);
+    let track = if layout.compact {
+        layout.title
+    } else {
+        layout.title.with_max_x(layout.tabs - 4.)
+    };
+    for (col, bounds) in std::iter::once((Column::Track, track)).chain(layout.cells()) {
+        let name = col.heading();
+        let left = bounds.left();
+        let cell = bounds.translate(vec2(-4., 0.));
         let response = ui.interact(cell, id.with(col), Sense::click());
         response.widget_info(|| {
             WidgetInfo::labeled(WidgetType::Button, true, format!("Sort by {name}"))

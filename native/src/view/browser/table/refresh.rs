@@ -62,17 +62,14 @@ impl Results {
             return;
         }
 
-        let name =
-            matches!(query.sort, Some((Column::Track, _))).then(|| track_name(row).to_lowercase());
+        let name = query.sort.and_then(|(col, _)| col.sort_key(row));
         let precedes = |i: usize| {
             let other = &library.rows[i];
             let order = match query.sort {
                 None => Ordering::Equal,
-                Some((Column::Track, desc)) => compare(
-                    Some(track_name(other).to_lowercase().as_str()),
-                    name.as_deref(),
-                    desc,
-                ),
+                Some((col @ (Column::Track | Column::Artist | Column::Album), desc)) => {
+                    compare(col.sort_key(other).as_deref(), name.as_deref(), desc)
+                }
                 Some((column, desc)) => column.compare_rows(other, row, desc),
             };
             order.then_with(|| rank(i).cmp(&rank(id))).is_lt()
@@ -95,6 +92,15 @@ impl Results {
 }
 
 impl Column {
+    pub(super) fn sort_key(self, row: &Row) -> Option<String> {
+        match self {
+            Column::Track => Some(track_name(row).to_lowercase()),
+            Column::Artist if !row.tags.artist.is_empty() => Some(row.tags.artist.to_lowercase()),
+            Column::Album if !row.tags.album.is_empty() => Some(row.tags.album.to_lowercase()),
+            _ => None,
+        }
+    }
+
     pub(super) fn compare_rows(self, a: &Row, b: &Row, desc: bool) -> Ordering {
         match self {
             Column::Bpm => compare(a.timing.fixed.or(a.bpm), b.timing.fixed.or(b.bpm), desc),
@@ -104,7 +110,10 @@ impl Column {
                 desc,
             ),
             Column::Key => compare(a.key.as_deref(), b.key.as_deref(), desc),
-            Column::Track => unreachable!("title sorts use cached lowercase keys"),
+            Column::Plays => compare(Some(a.plays), Some(b.plays), desc),
+            Column::Track | Column::Artist | Column::Album => {
+                unreachable!("text sorts use cached lowercase keys")
+            }
         }
     }
 }

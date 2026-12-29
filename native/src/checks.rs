@@ -1,6 +1,7 @@
 mod audition;
 mod autoplay;
 mod backup;
+mod columns;
 pub(crate) mod cost;
 mod crate_management;
 mod doubles;

@@ -91,9 +91,10 @@ pub(super) fn remove(ui: &mut Ui, rect: Rect, list: List, row: usize, slot: usiz
 pub(super) fn tabs(ui: &mut Ui, rect: Rect, app: &mut Studio, browse: &mut crates::Browse) {
     let before = browse.list;
     let end = rect.right();
+    let tabs = columns::Layout::new(rect, &app.library.columns).tabs;
     for (name, x, list) in [
-        ("Prepare", end - 688., List::Prepare),
-        ("History", end - 610., List::History(None)),
+        ("Prepare", tabs, List::Prepare),
+        ("History", tabs + 78., List::History(None)),
     ] {
         let selected = matches!(browse.list, Some(List::History(_))) && list == List::History(None)
             || browse.list == Some(list);

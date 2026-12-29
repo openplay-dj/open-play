@@ -54,7 +54,8 @@ pub(super) fn row(
         wave::preview(ui.painter(), preview, &t.overview);
     }
     let end = rect.right();
-    let info = r(x + 206., y - 16., end - x - 744., 32.);
+    let layout = columns::Layout::new(rect, &app.library.columns);
+    let info = layout.title.shrink2(vec2(0., 1.));
     let name = table::track_name(t);
     if let Some(setlist::List::History(session)) = browse.list {
         let play = &history_export::selected(&app.library, session)[slot];
@@ -68,7 +69,9 @@ pub(super) fn row(
             12.,
             SUB,
         );
-    } else if t.tags.artist.is_empty() {
+    } else if t.tags.artist.is_empty()
+        || app.library.columns.contains(crate::library::Column::Artist)
+    {
         label(ui, info, &name, 14., INK);
     } else {
         label(ui, info.with_max_y(y + 1.), &name, 14., INK);
@@ -88,32 +91,9 @@ pub(super) fn row(
         ui.weak(t.path.display().to_string());
         ui.label("Drag onto a paused deck. Right-click for Prepare, History and crates.");
     });
-    let bpm = t
-        .timing
-        .fixed
-        .or(t.bpm)
-        .map_or_else(|| "—".into(), |b| format!("{b:.2}"));
-    text(
-        ui,
-        pos2(end - 526., y),
-        Align2::LEFT_CENTER,
-        bpm,
-        13.,
-        if t.timing.fixed.is_some() { ON } else { INK },
-    );
-    label(
-        ui,
-        r(end - 458., y - 12., 52., 24.),
-        t.key.as_deref().unwrap_or("—"),
-        13.,
-        if t.key.is_some() { INK } else { SUB },
-    );
-    let len = if t.seconds > 0. {
-        time(t.seconds)
-    } else {
-        "—".into()
-    };
-    text(ui, pos2(end - 400., y), Align2::LEFT_CENTER, len, 13., SUB);
+    for (column, rect) in layout.cells() {
+        column.paint(ui, rect, t);
+    }
     if let Some(list) = browse.list {
         if let Some(edit) = setlist::remove(ui, r(end - 332., y - 12., 68., 24.), list, i, slot) {
             return Some(Action::List(edit));

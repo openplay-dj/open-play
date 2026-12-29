@@ -5,8 +5,13 @@ fn picker() -> rfd::FileDialog {
     rfd::FileDialog::new().add_filter("Open Play library", &["json"])
 }
 
-fn choose(ui: &mut Ui, app: &mut Studio) -> Result<(), String> {
+fn choose(ui: &mut Ui, app: &mut Studio, opener: Id) -> Result<(), String> {
     ui.set_width(245.);
+    if ui.button("Columns…").clicked() {
+        ui.data_mut(|d| d.insert_temp(opener.with("columns"), true));
+        ui.close();
+        ui.ctx().request_repaint();
+    }
     let mut doubles = app.library.instant_doubles;
     if ui.checkbox(&mut doubles, "Instant Doubles").changed() {
         app.set_instant_doubles(doubles);
@@ -105,10 +110,18 @@ fn confirm(ui: &Ui, app: &mut Studio, tracks: usize, crates: usize) -> Result<()
     Ok(())
 }
 
-pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> bool {
+pub(super) enum Dialog {
+    Columns,
+    Backup,
+}
+
+pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> Option<Dialog> {
     history_export::poll(ui, app);
     let opener = button(ui, rect, "library backup", "Library ▾", INK, CTRL)
-        .on_hover_text("Instant Doubles, Prepare and library backups");
+        .on_hover_text("Columns, Instant Doubles, Prepare and library backups");
+    if columns::configure(ui, app, &opener) {
+        return Some(Dialog::Columns);
+    }
     let error_id = opener.id.with("error");
     if let Some(error) = ui.data(|d| d.get_temp::<String>(error_id)) {
         let dialog = Modal::new(error_id).show(ui.ctx(), |ui| {
@@ -123,20 +136,20 @@ pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> bool {
             ui.data_mut(|d| d.remove::<String>(error_id));
             opener.request_focus();
         }
-        return true;
+        return Some(Dialog::Backup);
     }
     let staged = app.restore_summary();
     let result = if let Some((tracks, crates)) = staged {
         confirm(ui, app, tracks, crates)
     } else {
         Popup::menu(&opener)
-            .show(|ui| choose(ui, app))
+            .show(|ui| choose(ui, app, opener.id))
             .map_or(Ok(()), |r| r.inner)
     };
     if let Err(error) = result {
         ui.data_mut(|d| d.insert_temp(error_id, error));
         ui.ctx().request_repaint();
-        return true;
+        return Some(Dialog::Backup);
     }
     let showing = app.restore_summary().is_some();
     if staged.is_some() != showing {
@@ -145,7 +158,7 @@ pub(super) fn menu(ui: &mut Ui, app: &mut Studio, rect: Rect) -> bool {
         }
         ui.ctx().request_repaint();
     }
-    staged.is_some() || showing
+    (staged.is_some() || showing).then_some(Dialog::Backup)
 }
 
 #[cfg(test)]

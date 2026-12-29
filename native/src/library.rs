@@ -6,8 +6,10 @@ use std::path::{self, Path, PathBuf};
 use std::sync::Arc;
 
 mod backup;
+mod columns;
 mod crates;
 mod setlist;
+pub use columns::{Column, Columns};
 pub use crates::Crate;
 pub use setlist::{Play, Session};
 
@@ -48,6 +50,8 @@ pub struct Row {
 pub struct Library {
     version: u32,
     pub rows: Vec<Arc<Row>>,
+    #[serde(default, skip_serializing_if = "Columns::is_default")]
+    pub columns: Columns,
     #[serde(default)]
     pub instant_doubles: bool,
     #[serde(default)]
@@ -110,6 +114,7 @@ impl Library {
         let mut library = Self {
             version: VERSION,
             rows: Vec::new(),
+            columns: Columns::default(),
             instant_doubles: false,
             platter_speed: Default::default(),
             division: Default::default(),

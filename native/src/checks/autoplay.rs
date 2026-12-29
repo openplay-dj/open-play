@@ -110,6 +110,10 @@ fn autoplay_visible_order_and_manual_press_win_in_the_browser() {
         frame(app, &ctx, vec![]);
     };
     app.act(2, Deck::toggle);
+    click_label(&mut app, &ctx, "Library ▾");
+    click_label(&mut app, &ctx, "Columns…");
+    frame(&mut app, &ctx, vec![]);
+    text_position(&mut app, &ctx, "Library columns");
     finish(&mut app);
     assert_eq!(app.autoplay_pending(2), Some(3));
     settle(&mut app);
@@ -117,6 +121,7 @@ fn autoplay_visible_order_and_manual_press_win_in_the_browser() {
     assert!(app.audio.edit(|e| e.decks[2].playing));
     assert_eq!(app.library.rows[3].plays, 1);
     assert_eq!(app.library.history().last().unwrap().deck, 2);
+    click_label(&mut app, &ctx, "Done");
 
     let pos = frame(&mut app, &ctx, vec![])
         .shapes

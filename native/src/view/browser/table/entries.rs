@@ -16,7 +16,6 @@ impl Query {
             List::Prepare => library.prepared().len(),
             List::History(session) => history_export::selected(library, session).len(),
         };
-        // A transport start appends a play without changing library metadata.
         // Manual edits also bump generation, even if the net length is unchanged.
         if let Some(last) = ui.data(|d| d.get_temp::<ListResults>(id))
             && last.list == list

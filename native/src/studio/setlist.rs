@@ -23,7 +23,7 @@ impl Studio {
                     && let Some(row) = self.timing_row(deck)
                     && self.library.record_play(row, deck, false)
                 {
-                    self.mark_settings_dirty();
+                    self.mark_row(row, false);
                 }
             }
         }
