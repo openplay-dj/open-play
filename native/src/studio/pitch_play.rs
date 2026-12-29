@@ -30,6 +30,10 @@ impl Studio {
         };
         let result = self.audio.edit(|e| e.pitch_pad(d, seconds, shift));
         self.message = result.err().unwrap_or_default().into();
+        if result.is_ok() {
+            self.midi.retire_pitch(d);
+            self.pitch_play.retire_ui(d);
+        }
         result.is_ok()
     }
 
@@ -47,6 +51,10 @@ impl Studio {
         self.cancel_autoplay(d);
         let result = self.audio.edit(|e| e.trigger_pad(d, seconds, None));
         self.message = result.err().unwrap_or_default().into();
+        if result.is_ok() {
+            self.midi.retire_pitch(d);
+            self.pitch_play.retire_ui(d);
+        }
         result.is_ok()
     }
 

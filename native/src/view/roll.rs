@@ -24,6 +24,17 @@ pub(crate) struct Holds {
     first: [usize; 4],
 }
 
+impl Holds {
+    pub(crate) fn beats(&self, d: usize, pad: usize) -> f64 {
+        (1 << (self.first[d] + pad)) as f64 / 32.
+    }
+    pub(crate) fn retire_ui(&mut self, d: usize) {
+        if self.active.is_some_and(|h| h.deck == d) {
+            self.active = None;
+        }
+    }
+}
+
 impl Default for Holds {
     fn default() -> Self {
         Self {
@@ -160,6 +171,7 @@ pub(super) fn pads(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel) {
         let beats = (1 << hold.length) as f64 / 32.;
         match app.audio.edit(|e| e.decks[d].begin_roll(beats)) {
             Ok(()) => {
+                app.midi.retire_roll(d);
                 app.rolls.active = Some(hold);
                 app.message.clear();
                 ui.ctx().request_repaint();

@@ -44,9 +44,15 @@ pub(crate) struct State {
 
 impl State {
     pub(crate) fn reset(&mut self, d: usize) {
-        self.digit[d] = None;
         self.enabled[d] = false;
         self.range[d] = Range::default();
+        self.retire_ui(d);
+    }
+    pub(crate) fn shift(&self, d: usize, pad: usize) -> i8 {
+        self.range[d].shifts()[pad]
+    }
+    pub(crate) fn retire_ui(&mut self, d: usize) {
+        self.digit[d] = None;
         if self.hold.is_some_and(|h| h.deck == d) {
             self.hold = None;
         }

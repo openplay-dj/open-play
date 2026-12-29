@@ -1,6 +1,7 @@
 mod browse;
 mod jog;
 mod mixer;
+mod pads;
 mod transport;
 use super::*;
 use studio::midi::{Mapping, simulated};

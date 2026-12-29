@@ -28,6 +28,11 @@ impl Studio {
         self.held[d] = self.edit_transport(|e| {
             e.decks[d].end_scratch();
             action(&mut e.decks[d]);
+            // Play latches the pad. Cue ignores an audition, so return it here
+            // when the local action has retired the controller release.
+            if source != CueSource::Midi && e.decks[d].pitch_audition() {
+                e.decks[d].release_pitch();
+            }
             e.transport_changed();
             e.decks[d].auditioning()
         });

@@ -37,7 +37,7 @@ impl Picker {
             ui.label("Enables Play, Cue, loops and shifted controls on A/B. Play can start audio.");
         }
         if self.mapping == Mapping::HerculesMixer {
-            ui.label("Move mixer controls through their displayed positions to take over. Load replaces a paused deck. Jog wheels can scratch.");
+            ui.label("Move mixer controls through their displayed positions to take over. Load replaces a paused deck. Jog wheels can scratch. Shift + Hot Cue clears a cue.");
         }
         if ui.button("Scan MIDI inputs").clicked() {
             self.sources.clear();
@@ -81,6 +81,11 @@ impl Picker {
         });
         let decks = app.count.min(input.mapping.decks());
         if input.mapping == Mapping::HerculesMixer {
+            ui.checkbox(
+                &mut app.midi.full_loop_pads,
+                "Use all eight Auto Loop and Roll pads",
+            )
+            .on_hover_text("Off assigns pads 5–8 to jump back, halve, double and jump forward.");
             ui.horizontal(|ui|{
                 for (d,name) in NAMES.iter().enumerate().take(decks) {
                     let mut vinyl=app.midi.vinyl(d);

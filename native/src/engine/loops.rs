@@ -1,5 +1,13 @@
 use super::{Deck, Grid};
 
+#[cfg(test)]
+mod pads;
+
+pub(super) fn pad_length(beats: f64) -> bool {
+    let ticks = beats * 32.;
+    (1.0..=4096.).contains(&ticks) && ticks.fract() == 0. && (ticks as u32).is_power_of_two()
+}
+
 #[derive(Copy, Clone)]
 pub(super) struct LoopRegion {
     pub start: f64,
@@ -46,6 +54,42 @@ impl Deck {
         self.region.or(self.roll.latched).map(|r| (r.start, r.end))
     }
 
+    pub fn active_beats(&self) -> Option<f64> {
+        self.region.or(self.roll.latched)?.beats
+    }
+
+    pub fn auto_pad(&mut self, beats: f64) -> Result<(), String> {
+        if !pad_length(beats) {
+            return Err("Choose a loop pad from 1/32 to 128 beats.".into());
+        }
+        if self.active_beats() == Some(beats) {
+            return self.toggle_loop();
+        }
+        self.check_loop_edit()?;
+        self.install_loop(beats)?;
+        // The toolbar remembers its last representable preset.
+        if (1.0..=32.).contains(&beats) {
+            self.loop_beats = beats as u8;
+        }
+        Ok(())
+    }
+
+    pub fn resize_loop(&mut self, double: bool) -> Result<(), String> {
+        if self.manual_loop() {
+            return Err("Exit the manual loop before changing beat size.".into());
+        }
+        let factor = if double { 2. } else { 0.5 };
+        if let Some(size) = self.active_beats() {
+            let next = size * factor;
+            if pad_length(next) {
+                self.auto_pad(next)?;
+            }
+            return Ok(());
+        }
+        let next = (f64::from(self.loop_beats) * factor).clamp(1., 32.);
+        self.set_loop_beats(next as u8)
+    }
+
     pub fn slip_loop(&self) -> bool {
         self.roll.latched.is_some()
     }
@@ -55,52 +99,55 @@ impl Deck {
             self.end_roll();
             return Ok(());
         }
-        if self.overlay.active() {
-            return Err("Release Censor or Slip Reverse first.".into());
-        }
-        if self.rolling() {
-            return Err("Release roll first.".into());
-        }
+        self.check_loop_edit()?;
         if self.region.is_some() {
             self.region = None;
         } else {
-            let region = self.loop_at(self.loop_beats)?;
-            if self.slip && self.playing {
-                self.latch_loop(region);
-            } else {
-                self.region = Some(region);
-            }
-            self.pending_in = None;
+            self.install_loop(f64::from(self.loop_beats))?;
         }
         Ok(())
     }
 
-    pub fn set_loop_beats(&mut self, beats: u8) -> Result<(), String> {
+    fn check_loop_edit(&self) -> Result<(), &'static str> {
         if self.overlay.active() {
-            return Err("Release Censor or Slip Reverse first.".into());
+            return Err("Release Censor or Slip Reverse first.");
         }
         if self.rolling() && !self.slip_loop() {
-            return Err("Release roll first.".into());
+            return Err("Release roll first.");
         }
+        Ok(())
+    }
+
+    fn install_loop(&mut self, beats: f64) -> Result<(), &'static str> {
+        let region = self.loop_at(beats)?;
+        if self.slip_loop() || (self.region.is_none() && self.slip && self.playing) {
+            self.latch_loop(region);
+        } else {
+            self.region = Some(region);
+        }
+        self.pending_in = None;
+        Ok(())
+    }
+
+    pub fn set_loop_beats(&mut self, beats: u8) -> Result<(), String> {
+        self.check_loop_edit()?;
         if !matches!(beats, 1 | 2 | 4 | 8 | 16 | 32) {
             return Err("Choose a loop of 1, 2, 4, 8, 16 or 32 beats.".into());
         }
-        if self.slip_loop() {
-            self.latch_loop(self.loop_at(beats)?);
-        } else if self.region.is_some() {
-            self.region = Some(self.loop_at(beats)?);
+        if self.loop_range().is_some() {
+            self.install_loop(f64::from(beats))?;
         }
         self.loop_beats = beats;
         Ok(())
     }
 
     pub(super) fn refresh_loop(&mut self) {
-        if self.region.is_some() && !self.manual_loop() {
-            self.region = self.loop_at(self.loop_beats).ok();
+        if let Some(beats) = self.region.and_then(|r| r.beats) {
+            self.region = self.loop_at(beats).ok();
         }
     }
 
-    fn loop_at(&self, beats: u8) -> Result<LoopRegion, &'static str> {
+    fn loop_at(&self, beats: f64) -> Result<LoopRegion, &'static str> {
         let grid = self.grid.as_ref().ok_or("Set a beatgrid before looping.")?;
         if self.scratching() {
             return Err("Release scratch first.");
@@ -108,18 +155,19 @@ impl Deck {
         if self.audition {
             return Err("Release cue preview before looping.");
         }
-        // On shrink keep the subdivision containing the playhead. Neither
-        // resize nor release should jump back to a previous phrase.
-        let beats = f64::from(beats);
+        // A short pad can fit several times between quantized marks. Keep
+        // the subdivision under the playhead, or play up to a future IN.
         let position = self.loop_position(grid);
-        let now = grid.beat_at(position);
-        let start = if let Some(region) = self.region.or(self.roll.latched) {
-            let anchor = grid.beat_at(region.start);
-            let first = anchor + ((now - anchor) / beats).floor().max(0.) * beats;
-            grid.frame_at(first).max(0.)
+        let anchor = self
+            .region
+            .or(self.roll.latched)
+            .map_or_else(|| self.mark_position(), |r| r.start);
+        let first = grid.beat_at(anchor);
+        let elapsed = ((grid.beat_at(position) - first) / beats).floor();
+        let start = if elapsed > 0. {
+            grid.frame_at(first + elapsed * beats).max(0.)
         } else {
-            // Keep playing up to a future snapped IN without skipping the lead-in.
-            self.mark_position()
+            anchor
         };
         let length = self.frames();
         let start = LoopRegion::edge(start, length);

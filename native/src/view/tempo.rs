@@ -148,6 +148,8 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, str
     let mut command = None;
     let label = if s.manual {
         "Exit".into()
+    } else if s.loop_beats < 1. {
+        format!("Loop 1/{}", s.loop_beats.recip())
     } else {
         format!("Loop {}", s.loop_beats)
     };
@@ -165,11 +167,16 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, str
         command = Some(None);
     }
     let half = (width - 2.) * 0.5;
-    for (i, (title, n)) in [("½", s.loop_beats / 2), ("×2", s.loop_beats * 2)]
+    for (i, (title, n)) in [("½", s.loop_beats / 2.), ("×2", s.loop_beats * 2.)]
         .into_iter()
         .enumerate()
     {
-        let enabled = !s.manual && (1..=32).contains(&n);
+        let enabled = !s.manual
+            && if s.region.is_some() {
+                (0.03125..=128.).contains(&n)
+            } else {
+                (1.0..=32.).contains(&n)
+            };
         if button(
             ui,
             r(lx + i as f32 * (half + 2.), center + 2., half, 25.),
@@ -181,21 +188,14 @@ pub(super) fn controls(ui: &mut Ui, app: &mut Studio, d: usize, s: &Channel, str
         .clicked()
             && enabled
         {
-            command = Some(Some(n));
+            command = Some(Some(i == 1));
         }
     }
     if let Some(length) = command {
-        let result = app.audio.edit(|e| {
-            let deck = &mut e.decks[d];
-            if let Some(n) = length {
-                deck.set_loop_beats(n)?;
-            } else {
-                deck.toggle_loop()?;
-            }
-            e.transport_changed();
-            Ok::<(), String>(())
+        app.edit_loop(d, |deck| match length {
+            Some(double) => deck.resize_loop(double),
+            None => deck.toggle_loop(),
         });
-        app.message = result.err().unwrap_or_default();
     }
     if x - strip.left() > 315. {
         text(

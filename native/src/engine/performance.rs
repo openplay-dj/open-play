@@ -1,12 +1,42 @@
-use super::{Arc, Deck, Fade, Track};
+use super::{Arc, Deck, Fade, LoopRegion, Track, loops::pad_length};
 
 impl super::Engine {
     pub fn jump_beats(&mut self, d: usize, beats: i32) -> Result<(), String> {
+        self.jump_by(d, f64::from(beats), false)
+    }
+
+    pub fn jump_pad(&mut self, d: usize, beats: f64) -> Result<(), String> {
+        if !pad_length(beats.abs()) {
+            return Err("Choose a jump pad from 1/32 to 128 beats.".into());
+        }
+        self.jump_by(d, beats, true)
+    }
+
+    fn jump_by(&mut self, d: usize, beats: f64, shift_loop: bool) -> Result<(), String> {
         let deck = self.decks.get(d).ok_or("Choose a deck.")?;
         let grid = deck.grid.as_ref().ok_or("Set a beatgrid before jumping.")?;
-        let target = grid.frame_at(grid.beat_at(deck.position) + f64::from(beats));
+        let shift = |at| grid.frame_at(grid.beat_at(at) + beats);
+        let target = shift(deck.position);
+        // Pad jumps carry both loop edges over local tempo changes. Validate
+        // before move_to starts a fade and clears the old loop.
+        let region = if let Some(r) = deck.region.filter(|_| shift_loop) {
+            let length = deck.frames();
+            let start = LoopRegion::edge(shift(r.start), length);
+            let end = LoopRegion::edge(shift(r.end), length);
+            let minimum = deck
+                .track
+                .as_ref()
+                .map_or(1., |t| (t.rate as f64 * 0.001).max(1.));
+            if start < 0. || end > length || end - start + LoopRegion::tolerance(length) < minimum {
+                return Err("Beat Jump would move the loop outside its valid range.".into());
+            }
+            Some(LoopRegion { start, end, ..r })
+        } else {
+            None
+        };
         let rate = self.rate_at_seek(d, target)?;
         self.decks[d].move_to(target)?;
+        self.decks[d].region = region;
         self.decks[d].rate = rate;
         self.transport_changed();
         Ok(())

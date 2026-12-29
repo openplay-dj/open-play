@@ -2,6 +2,7 @@ mod fader;
 mod input;
 mod jog;
 mod mixer;
+mod pads;
 mod presence;
 mod preset;
 mod transport;
@@ -22,6 +23,8 @@ pub struct Midi {
     faders: [Fader; 4],
     jogs: [jog::Jog; 4],
     mixer: mixer::Mixer,
+    pads: [pads::Bank; 4],
+    pub full_loop_pads: bool,
     browse: VecDeque<BrowseAction>,
     watch: Option<(presence::Presence, Instant)>,
 }
@@ -67,6 +70,7 @@ impl Midi {
 
     pub(super) fn invalidate(&mut self, deck: usize) {
         self.retire_jog(deck);
+        self.pads[deck].release_controls();
         if let Some(input) = &mut self.input {
             input.since[deck] = Instant::now();
         }
@@ -117,6 +121,7 @@ impl Studio {
 
     pub fn disconnect_midi(&mut self) {
         self.drop_wheels();
+        self.drop_pads();
         self.midi.select(None);
         self.release_from(super::CueSource::Midi, None);
     }
@@ -155,6 +160,10 @@ impl Studio {
                     return;
                 }
             };
+            if let Action::Pad { note, down: false } = action {
+                self.release_midi_pad(d, note);
+                continue;
+            }
             if matches!(action, Action::Cue(false)) {
                 self.release_from(super::CueSource::Midi, Some(d));
                 continue;

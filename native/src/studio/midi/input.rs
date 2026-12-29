@@ -52,6 +52,7 @@ pub struct Input {
     // MSB and LSB must belong to the same input, channel and deck generation.
     halves: [[Option<(Instant, u8)>; 2]; 4],
     pressed: [[Option<Instant>; 14]; 6],
+    pads: [[Option<Instant>; 128]; 2],
     pub(super) since: [Instant; 4],
 }
 
@@ -80,6 +81,7 @@ impl Input {
                 overflow: overflow.clone(),
                 halves: Default::default(),
                 pressed: Default::default(),
+                pads: [[None; 128]; 2],
                 since: [Instant::now(); 4],
             },
             Sender {
@@ -147,8 +149,8 @@ impl Input {
             // controls on channels 1 and 4 have no deck generation.
             let (d, since) = match (self.mapping, ch) {
                 (Mapping::PitchBend, _) => (usize::from(ch), Some(self.since[usize::from(ch)])),
-                (_, 1 | 4) => (0, Some(self.since[0])),
-                (_, 2 | 5) => (1, Some(self.since[1])),
+                (_, 1 | 4 | 6) => (0, Some(self.since[0])),
+                (_, 2 | 5 | 7) => (1, Some(self.since[1])),
                 _ => (0, None),
             };
             let stale = |t| since.is_some_and(|epoch| t <= epoch);
@@ -167,7 +169,11 @@ impl Input {
                     }
                     // A Stop or load invalidates actions, not the physical
                     // button. Wait for its release even if the press was stale.
-                    let Some(held) = self.pressed[usize::from(ch)].get_mut(usize::from(n)) else {
+                    let bank: &mut [_] = match action {
+                        Action::Pad { .. } => &mut self.pads[d],
+                        _ => &mut self.pressed[usize::from(ch)],
+                    };
+                    let Some(held) = bank.get_mut(usize::from(n)) else {
                         continue;
                     };
                     if down {
@@ -186,6 +192,7 @@ impl Input {
                         }
                         match action {
                             Action::Cue(_) => Action::Cue(false),
+                            Action::Pad { note, .. } => Action::Pad { note, down: false },
                             Action::Touch { fast, .. } => Action::Touch { fast, down: false },
                             _ => continue,
                         }
