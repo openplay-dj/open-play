@@ -207,3 +207,4 @@ fn restored_selection_only_loads_while_visible() {
     drop(app);
     fs::remove_dir_all(dir).unwrap();
 }
+mod batch;

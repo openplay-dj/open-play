@@ -19,6 +19,7 @@ pub(super) fn restore(ui: &Ui, saved: Option<usize>, browse: &mut crates::Browse
     if current(ui) == saved {
         return;
     }
+    selection::clear(ui);
     // A fresh library owns its row IDs. Never inherit keyboard focus or a
     // particular occurrence of a repeated song from another session.
     ui.data_mut(|d| {
@@ -38,6 +39,7 @@ pub(super) fn title_focus(ui: &Ui, id: Id) {
 }
 
 pub(super) fn select(ui: &Ui, list: Option<List>, track: usize, slot: usize) {
+    selection::clear(ui);
     ui.data_mut(|d| {
         d.insert_temp(row::selection_id(), track);
         d.insert_temp(row::selection_id().with("history entry"), entry(list, slot));

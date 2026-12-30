@@ -48,12 +48,18 @@ pub(super) fn cell(ui: &mut Ui, app: &Studio, row: usize, rect: Rect, name: &str
 // egui counts successive clicks across widgets. Never let a click in another
 // row or a Retry that just disappeared count as the first half of a load.
 pub(super) fn double_click(title: &Response, app: &Studio, row: usize) -> Option<Action> {
-    if !title.clicked_by(PointerButton::Primary) || !title.ctx.input(|i| i.modifiers.is_none()) {
+    let id = Id::new("library load click");
+    if title.clicked() && !title.ctx.input(|i| i.modifiers.is_none()) {
+        title
+            .ctx
+            .data_mut(|d| d.remove::<((Id, usize, u64), Pos2, f64)>(id));
+        return None;
+    }
+    if !title.clicked_by(PointerButton::Primary) {
         return None;
     }
     let deck = app.active_deck.filter(|&d| d < app.count)?;
     let pos = title.interact_pointer_pos()?;
-    let id = Id::new("library load click");
     let key = (title.id, deck, app.deck_epoch[deck]);
     let now = title.ctx.input(|i| i.time);
     let first = title.ctx.data_mut(|d| {

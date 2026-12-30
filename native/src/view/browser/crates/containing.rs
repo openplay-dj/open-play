@@ -11,6 +11,7 @@ pub(in crate::view::browser) fn menu(
     Popup::context_menu(title)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
+            let batch = selection::includes(ui, row);
             let picker = ui.id().with(("add to crate", row));
             if title.secondary_clicked() {
                 ui.data_mut(|d| d.remove::<bool>(picker));
@@ -18,13 +19,14 @@ pub(in crate::view::browser) fn menu(
             if ui.data(|d| d.get_temp::<bool>(picker)).unwrap_or_default() {
                 ui.set_width(260.);
                 ui.add(
-                    Label::new(format!(
-                        "Add {} to crate",
-                        table::track_name(&app.library.rows[row])
-                    ))
+                    Label::new(if batch {
+                        "Add selected tracks to crate".into()
+                    } else {
+                        format!("Add {} to crate", table::track_name(&app.library.rows[row]))
+                    })
                     .truncate(),
                 );
-                if let Some(target) = destinations(ui, app, row) {
+                if let Some(target) = destinations(ui, app, row, batch) {
                     picked = Some(Action::AddToCrate(target, row));
                     ui.close();
                 }
@@ -39,7 +41,14 @@ pub(in crate::view::browser) fn menu(
             }
             picked = setlist::menu(ui, app, row, list).map(Action::List);
             ui.separator();
-            if ui.button("Add to crate…").clicked() {
+            if ui
+                .button(if batch {
+                    "Add selection to crate…"
+                } else {
+                    "Add to crate…"
+                })
+                .clicked()
+            {
                 reset_destinations(ui, row);
                 ui.data_mut(|d| d.insert_temp(picker, true));
                 ui.ctx().request_repaint();
@@ -94,6 +103,7 @@ pub(in crate::view::browser) fn destinations(
     ui: &mut Ui,
     app: &Studio,
     row: usize,
+    batch: bool,
 ) -> Option<usize> {
     let id = ui.id().with(("destinations", row));
     let stored = ui.data(|d| d.get_temp::<String>(id));
@@ -137,7 +147,7 @@ pub(in crate::view::browser) fn destinations(
         for pos in range {
             let (i, depth) = choices[pos];
             let c = &crates[i];
-            let member = c.tracks.contains(&row);
+            let member = !batch && c.tracks.contains(&row);
             ui.push_id(i, |ui| {
                 ui.horizontal(|ui| {
                     ui.add_space(depth.min(6) as f32 * 12.);

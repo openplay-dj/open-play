@@ -107,6 +107,15 @@ impl Studio {
         if row >= self.library.rows.len() || dest >= self.count {
             return;
         }
+        // A paused deck can still be sending a scratch or Slicer audition to
+        // the mix. A library click must not retire it, even via Instant Double.
+        if self.audio.edit(|e| {
+            let deck = &e.decks[dest];
+            deck.scratching() || deck.slicing()
+        }) {
+            self.message = "Release scratch or Slicer before loading.".into();
+            return;
+        }
         if self.library.instant_doubles
             && let Some(src) = self.matching_source(dest, Some(row))
         {

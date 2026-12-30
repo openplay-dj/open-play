@@ -34,11 +34,13 @@ pub(super) fn row(
     ui: &mut Ui,
     rect: Rect,
     app: &Studio,
-    i: usize,
+    rows: &table::Rows,
     browse: &crates::Browse,
-    slot: usize,
+    at: usize,
     header: &columns::Layout,
 ) -> Option<Action> {
+    let i = rows.row(at);
+    let slot = rows.slot(at);
     let t = &app.library.rows[i];
     let x = rect.left() + 14.;
     let y = rect.center().y;
@@ -63,9 +65,9 @@ pub(super) fn row(
     let load = preview::double_click(&title, app, i);
     if title.clicked() || title.secondary_clicked() {
         title.request_focus();
-        navigation::select(ui, browse.list, i, slot);
+        selection::click(ui, rows, browse, at, &app.search, title.secondary_clicked());
     }
-    let selected = navigation::selected(ui, browse.list, i, slot);
+    let selected = navigation::selected(ui, browse.list, i, slot) || selection::includes(ui, i);
     if title.has_focus() {
         navigation::title_focus(ui, title.id);
     }
@@ -122,7 +124,7 @@ pub(super) fn row(
         label(ui, info.with_max_y(y + 1.), &name, 14., INK);
         label(ui, info.with_min_y(y + 1.), t.tags.artist(), 12., SUB);
     }
-    drag::start(&title, i);
+    drag::start(ui, &title, rows, i);
     let picked = crates::containing::menu(&title, app, i, browse.list)
         .or(load)
         .or(retry.then_some(Action::Preview(i)));
@@ -147,6 +149,10 @@ pub(super) fn row(
         }
         ui.weak(t.path.display().to_string());
         ui.label("Click to select. ↑/↓ moves through matching tracks.");
+        if !matches!(browse.list, Some(setlist::List::History(_))) {
+            ui.label("Shift-click a range. Cmd/Ctrl-click to toggle tracks.");
+            ui.label("Drag the selection to Prepare or a crate. Decks load one track.");
+        }
         if let Some(deck) = app.active_deck {
             ui.label(format!("Double-click to load paused deck {}.", NAMES[deck]));
         }

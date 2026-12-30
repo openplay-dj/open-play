@@ -1,6 +1,8 @@
 use super::*;
 use std::{fs, sync::Arc};
 
+mod library_load;
+
 #[test]
 fn replacing_d_does_not_transfer_play_or_cue_to_a_different_load() {
     let path = std::env::temp_dir().join(format!("openplay-ownership-{}.wav", std::process::id()));

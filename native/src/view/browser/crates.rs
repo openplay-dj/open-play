@@ -21,14 +21,15 @@ pub(super) struct Browse {
     pub editing_smart: bool,
 }
 
-pub(super) fn add_track(app: &mut Studio, target: usize, row: usize) {
-    if let Some(c) = app.library.crates().get(target)
-        && c.tracks.contains(&row)
+pub(super) fn add_tracks(app: &mut Studio, target: usize, rows: Vec<usize>) {
+    if let [row] = rows.as_slice()
+        && let Some(c) = app.library.crates().get(target)
+        && c.tracks.contains(row)
     {
         app.message = format!("Already in {}", c.name);
         return;
     }
-    match app.library.append_tracks(target, vec![row]) {
+    match app.library.append_tracks(target, rows) {
         Ok(message) => {
             app.message = message;
             app.mark_dirty();
@@ -100,7 +101,7 @@ impl Browse {
                     c.name
                 )
             } else {
-                dropped = drag::track_target(ui, &response);
+                dropped = drag::tracks_target(ui, &response);
                 format!(
                     "Open {} · {} tracks. Drop a track title here to add it.",
                     c.name,
@@ -120,8 +121,8 @@ impl Browse {
                 CTRL,
             )
             .on_hover_text("Choose or manage crates. Drag a track here to choose where to add it.");
-            if let Some((target, row)) = drag::crate_picker(ui, &menu, app) {
-                add_track(app, target, row);
+            if let Some((target, tracks)) = drag::crate_picker(ui, &menu, app) {
+                add_tracks(app, target, tracks);
                 return;
             }
             if let Some(choice) = chooser::pick(
@@ -248,8 +249,8 @@ impl Browse {
             self.open = true;
             self.reset_tracks(ui, app);
         }
-        if let Some(row) = dropped {
-            add_track(app, self.target, row);
+        if let Some(tracks) = dropped {
+            add_tracks(app, self.target, tracks);
         }
         if can_order {
             order::order(ui, app, self.target, r(end - 234., y, 58., 28.));

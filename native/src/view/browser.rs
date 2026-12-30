@@ -18,6 +18,7 @@ mod navigation;
 pub(crate) mod picker;
 mod preview;
 mod row;
+mod selection;
 mod setlist;
 mod table;
 use row::{Action, row};
@@ -93,6 +94,7 @@ pub(super) fn draw(
     let clearing_prepare = setlist::tabs(ui, columns, app, &mut browse, layout.tabs);
     controller::dispatch(ui, app, &mut browse, editing || search.has_focus());
     let filtered = table::header(ui, columns, app, &mut browse, &layout);
+    let selected_count = selection::reconcile(ui, &browse, &app.search, &filtered);
     if search.changed() {
         navigation::follow_selection(ui, &mut browse);
     }
@@ -143,6 +145,8 @@ pub(super) fn draw(
             status.into()
         } else if app.busy() {
             format!("Preparing · {count}")
+        } else if selected_count > 1 {
+            format!("{selected_count} selected")
         } else if count == 1 {
             "1 track".into()
         } else {
@@ -189,11 +193,11 @@ pub(super) fn draw(
                 let a = if let Some(list) = browse.list {
                     let slot = filtered.slot(i);
                     ui.push_id((list, slot, id), |ui| {
-                        row(ui, rect, app, id, &browse, slot, &layout)
+                        row(ui, rect, app, &filtered, &browse, i, &layout)
                     })
                     .inner
                 } else {
-                    row(ui, rect, app, id, &browse, i, &layout)
+                    row(ui, rect, app, &filtered, &browse, i, &layout)
                 };
                 if let Some(a) = a {
                     action = Some(a);
@@ -210,8 +214,13 @@ pub(super) fn draw(
         ui.data_mut(|d| d.insert_temp(row::selection_id().with("scratch"), (pass, selection)));
     }
     match action {
+        Some(Action::List(setlist::Edit::Queue(i))) => {
+            selection::prepare(app, selection::ordered(ui, &filtered, i))
+        }
         Some(Action::List(edit)) => edit.apply(app, ui),
-        Some(Action::AddToCrate(target, i)) => crates::add_track(app, target, i),
+        Some(Action::AddToCrate(target, i)) => {
+            crates::add_tracks(app, target, selection::ordered(ui, &filtered, i))
+        }
         Some(Action::Open(target, i)) => crates::containing::open(ui, target, i),
         Some(Action::Preview(i)) => app.request_preview(i),
         Some(Action::Claim(d)) => app.cancel_autoplay(d),

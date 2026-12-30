@@ -88,6 +88,19 @@ impl Library {
         true
     }
 
+    pub(crate) fn queue_tracks(&mut self, tracks: Vec<usize>) -> usize {
+        if let [row] = tracks.as_slice() {
+            return self.add_to_prepare(*row) as usize;
+        }
+        let mut seen: HashSet<_> = self.prepared.iter().copied().collect();
+        let before = self.prepared.len();
+        let extra = tracks
+            .into_iter()
+            .filter(|&i| i < self.rows.len() && seen.insert(i));
+        Arc::make_mut(&mut self.prepared).extend(extra);
+        self.prepared.len() - before
+    }
+
     pub fn clear_prepare(&mut self) {
         self.prepared = Arc::default();
     }

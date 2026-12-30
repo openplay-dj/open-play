@@ -2,15 +2,27 @@ use super::*;
 use crate::view::Channel;
 
 // Library rows have stable IDs even if the displayed order changes during a drag.
-struct TrackRow(usize);
+struct TrackRow {
+    lead: usize,
+    tracks: Vec<usize>,
+}
 
-pub(super) fn start(title: &Response, row: usize) {
-    title.dnd_set_drag_payload(TrackRow(row));
+pub(super) fn start(ui: &Ui, title: &Response, rows: &table::Rows, row: usize) {
+    if title.drag_started() {
+        title.dnd_set_drag_payload(TrackRow {
+            lead: row,
+            tracks: selection::ordered(ui, rows, row),
+        });
+    }
     title.clone().on_hover_cursor(CursorIcon::Grab);
 }
 
 pub(super) fn track_target(ui: &Ui, target: &Response) -> Option<usize> {
-    drop_target::<TrackRow>(ui, target).map(|row| row.0)
+    drop_target::<TrackRow>(ui, target).map(|row| row.lead)
+}
+
+pub(super) fn tracks_target(ui: &Ui, target: &Response) -> Option<Vec<usize>> {
+    drop_target::<TrackRow>(ui, target).map(|row| row.tracks.clone())
 }
 
 pub(super) fn drop_target<T: Send + Sync + 'static>(
@@ -75,8 +87,8 @@ pub(in crate::view) fn deck(ui: &mut Ui, app: &mut Studio, d: usize, area: Rect,
     if ui.input(|i| i.pointer.primary_released())
         && let Some(row) = DragAndDrop::take_payload::<TrackRow>(ui.ctx())
     {
-        if idle && row.0 < app.library.rows.len() {
-            app.load_from_library(row.0, d);
+        if idle && row.lead < app.library.rows.len() {
+            app.load_from_library(row.lead, d);
         } else {
             app.message = format!(
                 "Wait for deck {} to finish loading or pause it first.",
@@ -87,16 +99,16 @@ pub(in crate::view) fn deck(ui: &mut Ui, app: &mut Studio, d: usize, area: Rect,
 }
 
 // Only keep this chooser visible for the drag that reached the arrow.
-pub(super) fn crate_picker(ui: &Ui, menu: &Response, app: &Studio) -> Option<(usize, usize)> {
+pub(super) fn crate_picker(ui: &Ui, menu: &Response, app: &Studio) -> Option<(usize, Vec<usize>)> {
     let key = menu.id.with("drop onto another crate");
     let Some(payload) = DragAndDrop::payload::<TrackRow>(ui.ctx()) else {
         ui.data_mut(|d| d.remove::<usize>(key));
         return None;
     };
-    if !ui.input(|i| i.focused) || !ui.is_enabled() || payload.0 >= app.library.rows.len() {
+    if !ui.input(|i| i.focused) || !ui.is_enabled() || payload.lead >= app.library.rows.len() {
         return None;
     }
-    let row = payload.0;
+    let row = payload.lead;
     let opening = ui.data(|d| d.get_temp::<usize>(key)) != Some(row);
     if opening {
         menu.dnd_hover_payload::<TrackRow>()?;
@@ -112,10 +124,10 @@ pub(super) fn crate_picker(ui: &Ui, menu: &Response, app: &Studio) -> Option<(us
                 crates::containing::reset_destinations(ui, row);
             }
             ui.strong("Add to crate");
-            crates::containing::destinations(ui, app, row)
+            crates::containing::destinations(ui, app, row, payload.tracks.len() > 1)
         })?
         .inner
-        .map(|target| (target, row))
+        .map(|target| (target, payload.tracks.clone()))
 }
 
 pub(super) fn file_target(ui: &Ui, row: &Response) -> bool {

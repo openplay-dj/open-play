@@ -208,6 +208,7 @@ fn confirm(ui: &Ui, app: &mut Studio, tracks: usize, crates: usize) -> Result<()
             data.remove::<crates::Browse>(ui.id().with("crate browser"));
             data.remove::<table::Results>(ui.id().with("library results"));
         });
+        selection::clear(ui);
         DragAndDrop::clear_payload(ui.ctx());
     }
     Ok(())

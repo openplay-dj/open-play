@@ -75,9 +75,12 @@ fn held(button: &Response) -> bool {
 }
 
 pub(super) fn menu(ui: &mut Ui, app: &Studio, row: usize, list: Option<List>) -> Option<Edit> {
-    let queued = app.library.prepared().contains(&row);
+    let batch = selection::includes(ui, row);
+    let queued = !batch && app.library.prepared().contains(&row);
     let mut edit = None;
-    let toggle = ui.button(if queued {
+    let toggle = ui.button(if batch {
+        "Add selection to Prepare"
+    } else if queued {
         "Remove from Prepare"
     } else {
         "Add to Prepare"
@@ -155,14 +158,9 @@ pub(super) fn tabs(
             if selected { BLUE } else { CTRL },
         );
         if list == List::Prepare
-            && let Some(row) = drag::track_target(ui, &tab)
+            && let Some(tracks) = drag::tracks_target(ui, &tab)
         {
-            if app.library.prepared().contains(&row) {
-                app.message = "Already in Prepare".into();
-            } else if row < app.library.rows.len() {
-                Edit::Queue(row).apply(app, ui);
-                app.message = "Added to Prepare".into();
-            }
+            selection::prepare(app, tracks);
         }
         if tab.clicked() {
             browse.open = false;

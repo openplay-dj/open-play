@@ -83,11 +83,9 @@ impl Studio {
             let retired = self.audio.edit(|engine| {
                 let deck = &mut engine.decks[d];
                 if deck.playing
-                    || (autoplay
-                        && (deck.repeat
-                            || deck.scratching()
-                            || deck.fraction() < 1.
-                            || deck.reverse))
+                    || deck.scratching()
+                    || deck.slicing()
+                    || (autoplay && (deck.repeat || deck.fraction() < 1. || deck.reverse))
                 {
                     return None;
                 }
