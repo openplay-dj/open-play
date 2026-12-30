@@ -71,7 +71,7 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             view::style(&cc.egui_ctx);
             let mut app = studio::Studio::with_cue(decks, library, audible, cue_output)?;
-            app.import(paths, true);
+            app.launch(paths);
             Ok(Box::new(app))
         }),
     )

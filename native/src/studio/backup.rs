@@ -95,7 +95,12 @@ impl Studio {
             .staged_backup
             .as_mut()
             .ok_or("Select a backup to restore.")?;
-        let recovery = backup.install_backup(&current)?;
+        let recovery = if self.startup.is_some() {
+            backup.install_first(&current)?;
+            None
+        } else {
+            backup.install_backup(&current)?
+        };
         // Unload against the old library so its assignments cannot overwrite the new ones.
         for d in 0..4 {
             self.unload(d);
@@ -133,6 +138,9 @@ impl Studio {
                 "Library restored. Previous library saved to {}",
                 path.display()
             ),
+            None if self.startup.is_some() => {
+                "Library recovered. The unfinished save was kept.".into()
+            }
             None => "Library restored for this temporary session.".into(),
         };
         Ok(())

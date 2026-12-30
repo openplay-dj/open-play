@@ -9,6 +9,7 @@ mod alternate;
 mod backup;
 mod columns;
 mod crates;
+mod interrupted;
 mod pads;
 pub mod playlist;
 mod row;

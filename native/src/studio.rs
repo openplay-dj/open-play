@@ -66,6 +66,7 @@ struct Job {
 }
 
 pub struct Studio {
+    pub(crate) startup: Option<crate::view::startup::Startup>,
     autoplay: autoplay::Autoplay,
     backup_io: Option<backup::Job>,
     pub(crate) backup_error: Option<String>,
@@ -192,6 +193,7 @@ impl Studio {
             }
         });
         Ok(Self {
+            startup: None,
             retire,
             relocation: Default::default(),
             unloaded: Default::default(),

@@ -19,6 +19,7 @@ mod record;
 pub(crate) mod roll;
 pub(crate) mod scratch;
 pub(crate) mod slip;
+pub(crate) mod startup;
 mod status;
 pub(crate) mod tempo;
 pub(crate) mod timing;
@@ -195,6 +196,10 @@ impl Studio {
         self.draw_at(ctx, std::time::Instant::now());
     }
     pub(crate) fn draw_at(&mut self, ctx: &Context, input_at: std::time::Instant) {
+        if self.startup.is_some() {
+            startup::show(ctx, self);
+            return;
+        }
         if self.quit == crate::studio::Quit::Ready {
             quit::handle(ctx, self);
             return;
